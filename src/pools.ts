@@ -263,7 +263,7 @@ function matchHaulers(room: Room, free: Creep[]): void {
   pickups.sort((a, b) => b.amount - a.amount);
   const busy = pooled(room, "hauler").filter((h) => h.memory.task);
   for (const p of pickups) {
-    let left = p.amount - busy.filter((h) => h.memory.task!.id === p.target.id).reduce((s, h) => s + h.store.getFreeCapacity(), 0);
+    let left = p.amount - busy.filter((h) => h.memory.task!.target === p.target.id).reduce((s, h) => s + h.store.getFreeCapacity(), 0);
     while (left >= 50 && empty.length > 0) {
       const h = p.target.pos.findClosestByRange(empty) ?? empty[0];
       empty.splice(empty.indexOf(h), 1);

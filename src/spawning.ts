@@ -185,7 +185,7 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
     counts[role]++;
     const cost = bodyCost(c.body.map((p) => p.type));
     if (!c.spawning && isOutdated(cost, fullCost(role))) {
-      outdated.push({ name: c.name, role, sourceId: role === "miner" ? c.memory.task?.id : undefined, cost });
+      outdated.push({ name: c.name, role, sourceId: role === "miner" ? c.memory.task?.target : undefined, cost });
     } else {
       fresh[role]++;
       freshCreeps.push(c);
@@ -201,7 +201,7 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
       miners: freshCreeps.filter(
         (c) =>
           c.memory.role === "miner" &&
-          c.memory.task?.id === s.id &&
+          c.memory.task?.target === s.id &&
           (c.ticksToLive === undefined || c.ticksToLive > s.distance + 20),
       ).length,
     };
@@ -253,7 +253,7 @@ export function runSpawning(): void {
 
     const name = `${req.role[0]}${Game.time.toString(36)}`;
     const memory: CreepMemory = { role: req.role, homeRoom: room.name };
-    if (req.role === "miner" && req.sourceId) memory.task = { type: "mine", id: req.sourceId, since: Game.time };
+    if (req.role === "miner" && req.sourceId) memory.task = { type: "mine", target: req.sourceId, since: Game.time };
     const result = spawn.spawnCreep(req.body, name, { memory });
     if (result === OK) {
       log.info("spawn", `${room.name}: ${name} (${req.role}, ${req.body.length} parts, ${cost}${req.emergency ? ", emergency" : ""})`);

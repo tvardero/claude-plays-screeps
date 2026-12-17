@@ -5,7 +5,7 @@
 Gated by `staticMining` (RCL 2) and by the source having a built container.
 
 - **Miner:** up to 5 WORK and 1 MOVE (550 energy saturates a source), plus a CARRY when affordable.
-  It spawns with a never-ending `mine` task whose `id` is its source. It parks on the container and harvests; energy drops into the container. With a CARRY and a link
+  It spawns with a never-ending `mine` task whose `target` is its source. It parks on the container and harvests; energy drops into the container. With a CARRY and a link
   next to it, it fills the link. It repairs its container below 80% when it carries energy.
   A replacement is spawned when the old miner has fewer than `distance + 20` ticks to live.
 - **Hauler:** CARRY+MOVE pairs, in a room pool (not bound to a source). The pool sends the closest free empty

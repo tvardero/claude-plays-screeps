@@ -1,6 +1,6 @@
 /**
  * Tasks. A creep's current task is `creep.memory.task`, a flat object: `type` picks the logic in `TASKS`,
- * `id` is the target, `since` the start tick, and any other field is type-specific (`range` for wait,
+ * `target` is the target's id, fixed at assignment (never re-searched), `since` the start tick, and any other field is type-specific (`range` for wait,
  * `until` for repair). No task means the creep is free and its pool (src/pools.ts) assigns one.
  * Each task's own logic decides when it ends (`ended`); pools may also erase a task (emergencies).
  */
@@ -172,8 +172,8 @@ function count(c: Creep, t: Task | undefined, k: number): void {
   if (!t) return;
   const key = `${c.memory.homeRoom}:${t.type}`;
   census.byType.set(key, (census.byType.get(key) ?? 0) + k);
-  if (t.id) census.byTarget.set(t.id, (census.byTarget.get(t.id) ?? 0) + k);
-  if (t.type === "mine" && t.id) census.mined.add(t.id);
+  if (t.target) census.byTarget.set(t.target, (census.byTarget.get(t.target) ?? 0) + k);
+  if (t.type === "mine" && t.target) census.mined.add(t.target);
 }
 
 /** Creeps of this home room holding a task of this type now. */
@@ -200,7 +200,7 @@ export function isMined(source: Source): boolean {
 export function setTask(creep: Creep, type: TaskType, target: Target, extra: Partial<Task> = {}): Task {
   refresh();
   count(creep, creep.memory.task, -1);
-  const task: Task = { type, id: target.id as string, since: Game.time, ...extra };
+  const task: Task = { type, target: target.id as string, since: Game.time, ...extra };
   creep.memory.task = task;
   count(creep, task, 1);
   creep.say(bubble(type), Memory.publicSay ?? false);
@@ -215,7 +215,7 @@ export function clearTask(creep: Creep): void {
 }
 
 function targetOf(task: Task): Target | null {
-  return task.id ? (Game.getObjectById(task.id as Id<Target>) as Target | null) : null;
+  return task.target ? (Game.getObjectById(task.target as Id<Target>) as Target | null) : null;
 }
 
 /** True when the creep's task has ended (or is unknown). Does not clear it. */

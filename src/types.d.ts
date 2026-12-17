@@ -3,12 +3,12 @@ interface CreepMemory {
   role: string;
   homeRoom: string;
   /**
-   * Current task (src/tasks.ts), flat: `type` picks the logic, `id` is the target, `since` the start tick,
+   * Current task (src/tasks.ts), flat: `type` picks the logic, `target` the target's id (fixed at assignment), `since` the start tick,
    * other fields are type-specific. None: the creep is free and its pool (src/pools.ts) assigns one.
    */
   task?: {
     type: string;
-    id?: string;
+    target?: string;
     since: number;
     /** wait: distance kept from the busy source. */
     range?: number;

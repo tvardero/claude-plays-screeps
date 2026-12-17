@@ -11,8 +11,9 @@ Creep memory is just `{ role, homeRoom, task?, recycle? }`.
 
 ## Tasks
 
-A creep's task is a flat object in memory: `{ type, id, since, ...fields }`. `type` picks the logic in
-`TASKS` (`src/tasks.ts`), `id` is the target, `since` the start tick. Other fields are type-specific:
+A creep's task is a flat object in memory: `{ type, target, since, ...fields }`. `type` picks the logic in
+`TASKS` (`src/tasks.ts`), `target` is the target's id, set once at assignment: the creep moves to and
+works on that object and never searches again (target gone or invalid: the task ends), `since` the start tick. Other fields are type-specific:
 `range` (wait), `until` (repair, hits to reach). No task means the creep is **free**.
 
 Each task's logic has `ended(creep, target, task)` and `run`. A task ends only by its own logic, or when a
