@@ -9,7 +9,7 @@
 import { wallsToDismantle } from "./construction";
 import { buildPriority } from "./construction/layout";
 import { isCriticalRoom, mayRun, noteShed, roomsByImportance } from "./core/budget";
-import { claimFillTarget, sourceContainer } from "./roles/logistics";
+import { claimFillTarget } from "./roles/logistics";
 import { towersUnderAttack } from "./defense";
 import {
   findBarrierRepair,
@@ -28,6 +28,7 @@ import {
   findControllerContainer,
   findStorage,
   findStore,
+  findHaulSource,
   holding,
   planned,
   setNext,
@@ -112,12 +113,12 @@ const stockpile = to("stockpile", (_x, c) => findStorage(c));
 const emergencyDeliver = to("emergency_deliver", (_x, c) => findEmergencyDeliver(c));
 const upgrade = to("upgrade_controller", (x) => (x.room.controller?.my ? x.room.controller : null));
 
-/** Ticks a gather-and-spend cycle needs on top of the walk back to the spawn. */
-export const CYCLE_TICKS = 60;
+/** End of life: under 200 ticks or 5% of a creep's lifetime (1500), whichever is lower. */
+export const END_OF_LIFE = Math.min(200, Math.floor(0.05 * CREEP_LIFE_TIME));
 
-/** Too little life left to gather and spend a load, then still walk to the spawn. Pure. */
-export function nearEndOfLife(ttl: number | undefined, toSpawn: number): boolean {
-  return ttl !== undefined && ttl < 2 * toSpawn + CYCLE_TICKS;
+/** Too little life left: recycle instead of gathering again. Pure. */
+export function nearEndOfLife(ttl: number | undefined): boolean {
+  return ttl !== undefined && ttl < END_OF_LIFE;
 }
 
 /** Closest own spawn of the creep's home room. */
@@ -147,23 +148,41 @@ export const WORKER_CONDITIONS: Condition[] = [
     when: (x) => !x.carrying,
     find: (x) => {
       const spawn = homeSpawn(x);
-      if (!spawn || !nearEndOfLife(x.creep.ticksToLive, x.pos.getRangeTo(spawn))) return null;
+      if (!spawn || !nearEndOfLife(x.creep.ticksToLive)) return null;
       return { type: "recycle_self", target: spawn };
     },
   },
   // Gather.
   { name: "closest dropped energy, tombstone or ruin", when: (x) => x.low && !x.virtual, find: loose },
   { name: "harvesters below free tiles + 1", when: (x) => x.low, find: harvestPick },
+  // Dismantling needs no energy and yields some: a gather task.
+  {
+    name: "unneeded leftover wall",
+    when: (x) => x.low,
+    find: to("dismantle", (_x, c) => c.pos.findClosestByRange(wallsToDismantle(c.room).filter((w) => targeting(w.id) === 0))),
+  },
   { name: "closest storage or container with energy", when: (x) => x.low, find: to("take", (_x, c) => findStore(c)) },
   // Spend.
   { name: "damaged tower or spawn", when: (x) => x.carrying, find: to("repair", (x) => findCriticalRepair(x.room)) },
   { name: "spawn or tower below minimum", when: (x) => x.carrying, find: emergencyDeliver },
   { name: "tower not full during an attack", when: (x) => x.carrying && towersUnderAttack(x.room), find: fillTower },
   { name: "barrier about to be lost", when: (x) => x.carrying, find: barrierRepair(true) },
-  { name: "fewer than 2 upgraders", when: (x) => x.carrying && x.holding("upgrade_controller") < 2, find: upgrade },
-  { name: "spawn, tower or extension not full", when: (x) => x.carrying, find: fill },
+  // Counts every creep with an upgrade_controller task, current or planned next (`planned` holds the next ones).
+  {
+    name: "fewer than 2 upgraders",
+    when: (x) => x.carrying && x.holding("upgrade_controller") + (x.virtual ? 0 : planned(x.room.name, "upgrade_controller")) < 2,
+    find: upgrade,
+  },
+  { name: "spawn, tower or extension not full (towers at least 80%)", when: (x) => x.carrying, find: fill },
   { name: "construction site", when: (x) => x.carrying, find: to("build", (_x, c) => findSite(c, buildPriority)) },
-  { name: "damaged non-decaying structure", when: (x) => x.carrying, find: to("repair", (_x, c) => findRepair(c)) },
+  {
+    name: "damaged non-decaying structure or barrier below target",
+    when: (x) => x.carrying,
+    find: (x) => {
+      const s = findRepair(seen(x));
+      return s ? { type: "repair", target: s } : barrierRepair(false)(x);
+    },
+  },
   {
     name: "worn road or container",
     when: (x) => x.carrying,
@@ -172,22 +191,15 @@ export const WORKER_CONDITIONS: Condition[] = [
       return r ? { type: "repair", target: r.target, fields: { until: r.until } } : null;
     },
   },
-  { name: "barrier below target", when: (x) => x.carrying, find: barrierRepair(false) },
-  {
-    name: "unneeded leftover wall",
-    when: (x) => x.carrying,
-    find: to("dismantle", (_x, c) => c.pos.findClosestByRange(wallsToDismantle(c.room).filter((w) => targeting(w.id) === 0))),
-  },
-  // At max RCL the controller takes only 15 energy per tick: the rest is stockpiled.
-  { name: "upgrade", when: (x) => x.carrying && (x.room.controller?.level ?? 0) < 8, find: upgrade },
-  { name: "stockpile", when: (x) => x.carrying, find: stockpile },
+  // Always upgrade, also at RCL 8. No stockpile rule: a worker would take from storage and put it back.
+  { name: "upgrade", when: (x) => x.carrying, find: upgrade },
 ];
 
 /** Conditions for a free hauler that carries energy. Empty haulers are matched to pickups by distance. */
 export const HAULER_CONDITIONS: Condition[] = [
-  { name: "spawn or tower below minimum", when: (x) => x.carrying, find: emergencyDeliver },
-  { name: "tower not full during an attack", when: (x) => x.carrying && towersUnderAttack(x.room), find: fillTower },
-  { name: "spawn, tower or extension not full", when: (x) => x.carrying, find: fill },
+  { name: "spawn below minimum", when: (x) => x.carrying, find: to("emergency_deliver", (_x, c) => findEmergencyDeliver(c, "spawn")) },
+  { name: "tower below minimum", when: (x) => x.carrying, find: to("emergency_deliver", (_x, c) => findEmergencyDeliver(c, "tower")) },
+  { name: "spawn, extension or tower not full (towers at least 80%)", when: (x) => x.carrying, find: fill },
   { name: "controller container has room, below RCL 8", when: (x) => x.carrying && (x.room.controller?.level ?? 0) < 8, find: toControllerContainer },
   { name: "stockpile", when: (x) => x.carrying, find: stockpile },
 
@@ -317,8 +329,8 @@ export function assignFree(creep: Creep): string | null {
 
 // ---- pools process ----
 
-/** Hauler pickups: closest loose energy per hauler first, then source containers, biggest first, net of haulers already going. */
-function matchHaulers(room: Room, free: Creep[]): void {
+/** Hauler pickups: per free empty hauler, the closest loose energy worth the trip, else the closest store with a quarter load. */
+function matchHaulers(free: Creep[]): void {
   const empty = free.filter((h) => h.store[RESOURCE_ENERGY] === 0);
   if (empty.length === 0) return;
   // Each free empty hauler first takes the closest loose energy worth the trip (anywhere in the room).
@@ -329,23 +341,12 @@ function matchHaulers(room: Room, free: Creep[]): void {
     setTask(h, "amount" in t ? "pickup" : "take", t, { reason: "closest loose energy" });
     planNext(h);
   }
-  if (empty.length === 0) return;
-  const pickups: { type: TaskType; target: StructureContainer; amount: number }[] = [];
-  for (const s of room.find(FIND_SOURCES)) {
-    const box = sourceContainer(s);
-    if (box && box.store[RESOURCE_ENERGY] >= 100) pickups.push({ type: "take", target: box, amount: box.store[RESOURCE_ENERGY] });
-  }
-  pickups.sort((a, b) => b.amount - a.amount);
-  const busy = pooled(room, "hauler").filter((h) => h.memory.currentTask);
-  for (const p of pickups) {
-    let left = p.amount - busy.filter((h) => h.memory.currentTask!.target === p.target.id).reduce((s, h) => s + h.store.getFreeCapacity(), 0);
-    while (left >= 50 && empty.length > 0) {
-      const h = p.target.pos.findClosestByRange(empty) ?? empty[0];
-      empty.splice(empty.indexOf(h), 1);
-      setTask(h, p.type, p.target, { reason: "hauler pickup" });
-      planNext(h);
-      left -= h.store.getFreeCapacity(RESOURCE_ENERGY);
-    }
+  // Then the closest container or storage holding a quarter load (not the controller container).
+  for (const h of empty) {
+    const box = findHaulSource(h);
+    if (!box) continue;
+    setTask(h, "take", box, { reason: "closest store with a quarter load" });
+    planNext(h);
   }
 }
 
@@ -360,6 +361,6 @@ export function runPools(): void {
     for (const w of pooled(room, "worker")) if (!w.memory.currentTask) assignFree(w);
     const freeHaulers = pooled(room, "hauler").filter((h) => !h.memory.currentTask);
     for (const h of freeHaulers) if (h.store[RESOURCE_ENERGY] > 0) assignFree(h);
-    matchHaulers(room, freeHaulers.filter((h) => !h.memory.currentTask));
+    matchHaulers(freeHaulers.filter((h) => !h.memory.currentTask));
   }
 }

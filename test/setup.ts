@@ -16,6 +16,7 @@ Object.assign(g, {
   STRUCTURE_RAMPART: "rampart",
   STRUCTURE_EXTENSION: "extension",
   STRUCTURE_TOWER: "tower",
+  CREEP_LIFE_TIME: 1500,
   STRUCTURE_SPAWN: "spawn",
   MAX_CREEP_SIZE: 50,
   CARRY_CAPACITY: 50,

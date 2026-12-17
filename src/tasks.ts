@@ -319,12 +319,12 @@ function belowMin(s: StructureSpawn | StructureTower): boolean {
   return have < emergencyMin(s);
 }
 
-/** Closest own spawn or tower below its minimum that nobody is already topping up. */
-export function findEmergencyDeliver(creep: Creep): StructureSpawn | StructureTower | null {
+/** Closest own spawn or tower (`only` narrows to one kind) below its minimum that nobody is already topping up. */
+export function findEmergencyDeliver(creep: Creep, only?: "spawn" | "tower"): StructureSpawn | StructureTower | null {
   const room = creep.room;
   const low = [
-    ...structures<StructureSpawn>(room, STRUCTURE_SPAWN),
-    ...structures<StructureTower>(room, STRUCTURE_TOWER),
+    ...(only === "tower" ? [] : structures<StructureSpawn>(room, STRUCTURE_SPAWN)),
+    ...(only === "spawn" ? [] : structures<StructureTower>(room, STRUCTURE_TOWER)),
   ].filter((s) => s.my && belowMin(s) && targeting(s.id) === 0);
   return creep.pos.findClosestByRange(low);
 }
@@ -630,6 +630,29 @@ export function findStore(creep: Creep): StructureStorage | StructureContainer |
   return creep.pos.findClosestByRange(stores);
 }
 
+/** Containers and storage worth a hauler trip hold at least this share of its capacity (net of haulers going). */
+export const HAUL_MIN_SHARE = 0.25;
+
+/**
+ * Closest container or storage (never the controller container) a hauler can fill a quarter load from, net of
+ * haulers already heading there. Storage only while something needs energy, so haulers don't carry it in circles.
+ */
+export function findHaulSource(creep: Creep): StructureContainer | StructureStorage | null {
+  const room = creep.room;
+  const cap = creep.store.getCapacity(RESOURCE_ENERGY);
+  const ctrlBox = controllerContainer(room);
+  const demand =
+    room.energyAvailable < room.energyCapacityAvailable ||
+    structures<StructureTower>(room, STRUCTURE_TOWER).some((t) => t.store[RESOURCE_ENERGY] < t.store.getCapacity(RESOURCE_ENERGY) * 0.8) ||
+    ((room.controller?.level ?? 0) < 8 && !!ctrlBox && ctrlBox.store.getFreeCapacity(RESOURCE_ENERGY) > 0);
+  const stores: (StructureContainer | StructureStorage)[] = structures<StructureContainer>(room, STRUCTURE_CONTAINER).filter(
+    (s) => s.id !== ctrlBox?.id,
+  );
+  if (demand && room.storage?.my) stores.push(room.storage);
+  const ok = stores.filter((s) => s.store[RESOURCE_ENERGY] - targeting(s.id) * cap >= cap * HAUL_MIN_SHARE);
+  return creep.pos.findClosestByRange(ok);
+}
+
 /** Damaged own tower or spawn, most damaged first, nobody repairing it yet. */
 export function findCriticalRepair(room: Room): StructureTower | StructureSpawn | null {
   const damaged = [
@@ -643,7 +666,6 @@ export function findCriticalRepair(room: Room): StructureTower | StructureSpawn 
 const DECAYING = new Set<string>([STRUCTURE_ROAD, STRUCTURE_CONTAINER, STRUCTURE_RAMPART]);
 /** Roads and containers are picked below this share of hits (ramparts: see `findBarrierRepair`). */
 export const DECAY_REPAIR_BELOW = 0.6;
-export const DECAY_REPAIR_TO = 0.9;
 
 /** Closest damaged non-decaying structure (extensions, storage, links, ...) nobody is repairing yet. */
 export function findRepair(creep: Creep): Structure | null {
@@ -653,7 +675,7 @@ export function findRepair(creep: Creep): Structure | null {
   return creep.pos.findClosestByRange(damaged);
 }
 
-/** Closest road or container below its threshold, nobody repairing it yet; with the hits to reach. */
+/** Closest road or container below its threshold, nobody repairing it yet; repaired to full (or until the creep is empty). */
 export function findDecayRepair(creep: Creep): { target: Structure; until: number } | null {
   const damaged = roomStructures(creep.room).filter(
     (s) =>
@@ -664,7 +686,7 @@ export function findDecayRepair(creep: Creep): { target: Structure; until: numbe
   );
   const target = creep.pos.findClosestByRange(damaged);
   if (!target) return null;
-  return { target, until: Math.floor(target.hitsMax * DECAY_REPAIR_TO) };
+  return { target, until: target.hitsMax };
 }
 
 /**

@@ -21,7 +21,7 @@ Gated by `staticMining` (RCL 2) and by the source having a built container.
 
 One carrier claims a spawn, extension or tower per tick, so several creeps do not race to the same one.
 Towers are topped up only below 80%. Upgraders take from the controller link or container first.
-Builders repair roads and containers below 60% when there is nothing to build.
+Workers repair roads and containers below 60% (to full) when there is nothing to build.
 
 ## Spawn priority
 

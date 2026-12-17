@@ -47,23 +47,21 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 
 | # | Condition | Task |
 | --- | --- | --- |
-| 0 | Empty, ticks to live under 2 × range to the spawn + 60 | recycle_self (even if another creep is already recycling) |
+| 0 | Empty, ticks to live under 75 (200 or 5% of 1500, whichever is lower) | recycle_self (even if another creep is already recycling) |
 | 1 | Low, the closest dropped energy, tombstone or ruin worth the trip | pickup (drop) or take (tombstone, ruin) |
 | 2 | Low, a non-exhausted, not statically mined source has fewer harvesters than free tiles + 1 | harvest |
-| 3 | Low, otherwise | take from the closest storage or container with energy |
-| 4 | Carrying, damaged tower or spawn | repair (to full) |
-| 5 | Carrying, spawns plus extensions under 300 (target: spawn), or a tower under 500 | emergency_deliver |
-| 6 | Carrying, a dangerous hostile in the room and a tower not full | deliver (towers only, filled to the brim) |
-| 7 | Carrying, an own rampart, planned or kept wall under 5k hits (or under the RCL target if lower) | repair (to the RCL target) |
-| 8 | Carrying, fewer than 2 upgraders | upgrade_controller |
-| 9 | Carrying, a spawn, tower or extension not full | deliver (closest) |
-| 10 | Carrying, a construction site | build (most urgent type, then closest) |
-| 11 | Carrying, a damaged non-decaying structure (walls excluded) | repair (to full) |
-| 12 | Carrying, a road or container below 60% | repair (to 90%) |
-| 13 | Carrying, an own rampart, planned or kept wall below 75% of the RCL target (weakest first) | repair (to the target) |
-| 14 | Carrying, a leftover wall in no barrier line marked for dismantling | dismantle (ends when it is gone or the creep is full) |
-| 15 | Carrying, below RCL 8 | upgrade_controller |
-| 16 | Carrying | stockpile (at RCL 8 the controller takes only 15 energy per tick, so the rest goes to storage) |
+| 3 | Low, a leftover wall in no barrier line marked for dismantling | dismantle (needs no energy and yields some; ends when it is gone or the creep is full) |
+| 4 | Low, otherwise | take from the closest storage or container with energy |
+| 5 | Carrying, damaged tower or spawn | repair (to full) |
+| 6 | Carrying, spawns plus extensions under 300 (target: spawn), or a tower under 500 | emergency_deliver |
+| 7 | Carrying, a dangerous hostile in the room and a tower not full | deliver (towers only, filled to the brim) |
+| 8 | Carrying, an own rampart, planned or kept wall under 5k hits (or under the RCL target if lower) | repair (to the RCL target) |
+| 9 | Carrying, fewer than 2 creeps with an upgrade_controller task (current or planned next) | upgrade_controller |
+| 10 | Carrying, a spawn or extension not full, or a tower below 80% | deliver (closest; towers filled to full) |
+| 11 | Carrying, a construction site | build (most urgent type, then closest) |
+| 12 | Carrying, a damaged non-decaying structure (walls excluded), else an own rampart, planned or kept wall below 75% of the RCL target | repair (to full; barriers to the target) |
+| 13 | Carrying, a road or container below 60% | repair (to full, or until the creep is empty) |
+| 14 | Carrying | upgrade_controller (also at RCL 8; workers never stockpile, or they would cycle with rule 4) |
 
 Barrier targets are on [Defense and survival](Defense-and-survival#barriers). Leftover walls from earlier owners
 are repaired only when they are part of the outer line.
@@ -97,11 +95,12 @@ ceil(amount / 1000) per tick; a tombstone or ruin keeps its energy until it expi
 Energy other creeps are already heading for is subtracted.
 
 - **Hauler pool**: each free empty hauler first takes the closest dropped energy, tombstone or ruin worth the trip,
-  anywhere in the room. Then source containers with 100+ are sorted by amount; each goes to the closest free empty
-  hauler while energy is left after what busy haulers will take. Free
-  carrying haulers run `HAULER_CONDITIONS`: emergency_deliver, towers to the brim while a dangerous hostile is in the room, deliver to a spawn/tower/extension, deliver
-  to the controller container (below RCL 8 only), then stockpile in storage. With
-  nowhere to deposit, a hauler keeps its load and parks.
+  anywhere in the room; else the closest container or storage (never the controller container) holding a quarter of
+  its capacity, net of haulers already heading there. Storage counts only while something needs energy (spawns or
+  extensions not full, a tower below 80%, or the controller container with room below RCL 8). Free carrying haulers
+  run `HAULER_CONDITIONS`: spawn below minimum, tower below minimum (500), spawn/extension/tower not full (towers at
+  least 80%), the controller container (below RCL 8 only), then stockpile in storage. With nowhere to deposit, a
+  hauler keeps its load and parks.
 - To add behavior, add a condition (and a task type in `TASKS` if needed).
 - Delivery targets are sticky claims: a carrier keeps its extension until it is full, and its load counts
   against it for every other carrier.

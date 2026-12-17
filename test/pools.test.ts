@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { HAULER_CONDITIONS, LOW_SHARE, nearEndOfLife, type PoolCtx, WORKER_CONDITIONS } from "../src/pools";
+import { END_OF_LIFE, HAULER_CONDITIONS, LOW_SHARE, nearEndOfLife, type PoolCtx, WORKER_CONDITIONS } from "../src/pools";
 import { emergencyMin, type TaskType } from "../src/tasks";
 import { mockGame } from "./setup";
 
@@ -24,6 +24,7 @@ describe("WORKER_CONDITIONS", () => {
       "empty and near end of life",
       "closest dropped energy, tombstone or ruin",
       "harvesters below free tiles + 1",
+      "unneeded leftover wall",
       "closest storage or container with energy",
     ]);
   });
@@ -40,21 +41,18 @@ describe("WORKER_CONDITIONS", () => {
       "spawn or tower below minimum",
       "barrier about to be lost",
       "fewer than 2 upgraders",
-      "spawn, tower or extension not full",
+      "spawn, tower or extension not full (towers at least 80%)",
       "construction site",
-      "damaged non-decaying structure",
+      "damaged non-decaying structure or barrier below target",
       "worn road or container",
-      "barrier below target",
-      "unneeded leftover wall",
       "upgrade",
-      "stockpile",
     ]);
   });
 
-  it("at RCL 8 the default is stockpile, not upgrade", () => {
+  it("upgrades by default at RCL 8 too, and never stockpiles", () => {
     const names = passing(100, 100, { upgrade_controller: 2 }, 8);
-    expect(names).not.toContain("upgrade");
-    expect(names[names.length - 1]).toBe("stockpile");
+    expect(names[names.length - 1]).toBe("upgrade");
+    expect(names).not.toContain("stockpile");
   });
 
   it("skips the upgrader rule with 2 upgraders", () => {
@@ -68,11 +66,11 @@ describe("WORKER_CONDITIONS", () => {
     expect(names).toContain("upgrade");
   });
 
-  it("haulers: emergency, fill, controller container, stockpile", () => {
+  it("haulers: spawn and tower minimums, fill, controller container, stockpile", () => {
     expect(HAULER_CONDITIONS.map((c) => c.name)).toEqual([
-      "spawn or tower below minimum",
-      "tower not full during an attack",
-      "spawn, tower or extension not full",
+      "spawn below minimum",
+      "tower below minimum",
+      "spawn, extension or tower not full (towers at least 80%)",
       "controller container has room, below RCL 8",
       "stockpile",
     ]);
@@ -88,9 +86,10 @@ describe("emergencyMin", () => {
 });
 
 describe("nearEndOfLife", () => {
-  it("recycles when the TTL can't cover a cycle plus the walk back", () => {
-    expect(nearEndOfLife(100, 10)).toBe(false);
-    expect(nearEndOfLife(70, 10)).toBe(true);
-    expect(nearEndOfLife(undefined, 10)).toBe(false);
+  it("recycles under min(200, 5% of 1500) = 75 ticks", () => {
+    expect(END_OF_LIFE).toBe(75);
+    expect(nearEndOfLife(75)).toBe(false);
+    expect(nearEndOfLife(74)).toBe(true);
+    expect(nearEndOfLife(undefined)).toBe(false);
   });
 });
