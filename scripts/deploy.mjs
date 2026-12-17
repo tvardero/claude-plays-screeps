@@ -29,6 +29,23 @@ if (!token) {
   process.exit(1);
 }
 
+// A deploy is a global reset: the new code compiles and every heap cache rebuilds, which costs bucket.
+// Refuse when the bucket is low (several deploys in a row drained it once); --force for survival hotfixes.
+const shard = process.env.SCREEPS_SHARD ?? "shard3";
+const minBucket = Number(process.env.DEPLOY_MIN_BUCKET ?? 3000);
+if (!process.argv.includes("--force") && minBucket > 0) {
+  try {
+    const seg = await fetch(`${server}/api/user/memory-segment?segment=90&shard=${shard}`, { headers: { "X-Token": token, "X-Username": token } });
+    const bucket = JSON.parse((await seg.json()).data || "{}").current?.cpu?.bucket;
+    if (typeof bucket === "number" && bucket < minBucket) {
+      console.error(`CPU bucket ${bucket} < ${minBucket}: not deploying. Wait for it to refill, or pass --force for a survival hotfix.`);
+      process.exit(1);
+    }
+  } catch {
+    // No stats (private server, empty segment): deploy anyway.
+  }
+}
+
 const main = await readFile(new URL("../dist/main.js", import.meta.url), "utf8");
 const result = await api("user/code", { branch, modules: { main } }, { "X-Token": token, "X-Username": token });
 if (result.ok !== 1) {

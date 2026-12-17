@@ -28,7 +28,8 @@ defense and offense serve that income. The colony must always survive, and survi
 | `npm run check` | Typecheck, lint, vitest, build |
 | `npm test` | Unit tests only (`test/`, Screeps globals mocked in `test/setup.ts`) |
 | `npm run build` | Bundle `src/` to `dist/main.js` |
-| `npm run deploy` | Build and upload via the Screeps API |
+| `npm run deploy` | Build and upload via the Screeps API (refuses at bucket < 3000; `-- --force` for hotfixes) |
+| `npm run status` | Live snapshot: OK/WARN/URGENT verdict, rooms, grouped WARN/ERROR log; `-- --history` adds history summaries |
 
 ## Deploy and game access
 
@@ -44,8 +45,9 @@ defense and offense serve that income. The colony must always survive, and survi
 - Advance one stage at a time; finish a stage's exit criteria before starting the next.
   Exception: TL-21 (pixels, selling them, buying keys and unlocks) runs alongside the current stage.
 - Priority order: survival, credit income (TL-21, TL-18 market, TL-17 commodities), growth. Offense (TL-19) only where it pays.
-- Schedules: an hourly emergency check (colony alive, spawning, no hostiles winning, no error
-  spam), and an evolution run 4 times a day (review stats, improve the bot, deploy).
+- Schedules: an hourly emergency check (`npm run status`; acts only on URGENT), and an evolution run 4 times a day
+  (`npm run status -- --history`, one improvement, at most one deploy per run). Keep scheduled runs cheap: start from
+  `npm run status`, not ad-hoc API probing.
 
 ## Docs
 
