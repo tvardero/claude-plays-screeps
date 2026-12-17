@@ -10,7 +10,8 @@
   - upgrade need: 2 at RCL 1, 3 from RCL 2, 2 once bodies have 4+ WORK; +1 above 50k stored energy, +1 above 200k.
   - build need: 2 when more than 5000 energy of building is left and bodies are small, 1 for less, 1 if roads
     or containers need repair, else 0.
-- **Normal:** waits until the room's energy covers the full body (capacity), then spawns.
+- **Normal:** waits until the spawn and every extension are full (energy = capacity), then spawns the full body.
+  Only emergencies (no workers and no haulers) spawn earlier, from whatever energy is there.
 - **Recovery:** with no workers and no haulers it spawns from whatever energy is there.
 - Creep names are role initial plus game time in base 36. Memory holds only `role`, `homeRoom`, `task` (object, see
   [Creep roles](Creep-roles#tasks)). Miners spawn with their `infinite_mine` task.

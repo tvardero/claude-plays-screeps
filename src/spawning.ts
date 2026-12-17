@@ -249,7 +249,8 @@ export function runSpawning(): void {
     if (!req || req.body.length === 0) continue;
     const cost = bodyCost(req.body);
     if (room.energyAvailable < cost) continue;
-    if (!req.emergency && room.energyAvailable < Math.min(cost, room.energyCapacityAvailable)) continue;
+    // Normal spawns wait until the spawn and every extension are full; emergencies use what is there.
+    if (!req.emergency && room.energyAvailable < room.energyCapacityAvailable) continue;
 
     const name = `${req.role[0]}${Game.time.toString(36)}`;
     const memory: CreepMemory = { role: req.role, homeRoom: room.name };
