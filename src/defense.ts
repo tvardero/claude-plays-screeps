@@ -4,6 +4,30 @@ function isDangerous(c: Creep): boolean {
   return c.body.some((p) => p.type === ATTACK || p.type === RANGED_ATTACK || p.type === WORK || p.type === CLAIM);
 }
 
+/** Ticks between nuke scans; nukes fly 50,000 ticks, so this is plenty. */
+const NUKE_SCAN_INTERVAL = 100;
+
+/** Logs incoming nukes as errors and records them in room memory and stats for the emergency check. */
+export function scanNukes(): void {
+  if (Game.time % NUKE_SCAN_INTERVAL !== 0) return;
+  for (const room of Object.values(Game.rooms)) {
+    if (!room.controller?.my) continue;
+    const mem = (Memory.rooms[room.name] ??= {});
+    const nukes = room.find(FIND_NUKES);
+    if (nukes.length === 0) {
+      delete mem.nukes;
+      continue;
+    }
+    mem.nukes = nukes.map((n) => `${n.pos.x},${n.pos.y},${Game.time + n.timeToLand},${n.launchRoomName}`);
+    for (const n of nukes) {
+      log.error(
+        "defense",
+        `${room.name}: NUKE from ${n.launchRoomName} lands at ${n.pos.x},${n.pos.y} on tick ${Game.time + n.timeToLand} (in ${n.timeToLand})`,
+      );
+    }
+  }
+}
+
 /** Towers shoot hostiles, heal and repair; safe mode as the last resort. */
 export function runDefense(): void {
   for (const room of Object.values(Game.rooms)) {

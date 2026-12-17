@@ -14,6 +14,8 @@ export interface RoomStats {
   energyCapacity: number;
   storedEnergy: number;
   creeps: number;
+  /** Incoming nukes, "x,y,landingTick,launchRoom". */
+  nukes: string[];
 }
 
 export interface TickStats {
@@ -62,6 +64,7 @@ export function collectStats(): TickStats {
       energyCapacity: room.energyCapacityAvailable,
       storedEnergy: room.storage?.store[RESOURCE_ENERGY] ?? 0,
       creeps: 0,
+      nukes: Memory.rooms?.[room.name]?.nukes ?? [],
     };
   }
   for (const creep of Object.values(Game.creeps)) {

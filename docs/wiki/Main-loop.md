@@ -19,6 +19,7 @@ Registered in `src/processes.ts`, in run order:
 | 0 | `memory` | Sets the memory version, deletes memory of dead creeps |
 | 1 | `features` | Tracks room RCL and logs which [features](Construction) switch on |
 | 10 | `defense` | Towers and safe mode |
+| 11 | `nukes` | Every 100 ticks, logs and records incoming nukes |
 | 20 | `spawning` | Keeps each room's creep population at target |
 | 25 | `links` | Moves energy between links ([Economy](Economy)) |
 | 30 | `creeps` | Runs each creep's role |

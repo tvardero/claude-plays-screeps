@@ -23,4 +23,6 @@ interface Memory {
 interface RoomMemory {
   /** Last seen controller level, to detect level-ups. */
   rcl?: number;
+  /** Incoming nukes: "x,y,landingTick,launchRoom". Cleared when none are left. */
+  nukes?: string[];
 }
