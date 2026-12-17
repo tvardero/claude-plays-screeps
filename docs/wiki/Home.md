@@ -42,4 +42,5 @@ is left. Stats go to memory segment 90 for monitoring.
 - [Defense and survival](Defense-and-survival)
 - [Logging and stats](Logging-and-stats)
 - [Deployment](Deployment)
+- [Memory toggles](Memory-toggles)
 - [Roadmap](Roadmap)
