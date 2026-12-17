@@ -1,6 +1,7 @@
 import { PLAN_SEGMENT, requestSegments } from "../core/segments";
 import { isEnabled, rclChanged } from "../core/features";
 import { log } from "../core/log";
+import { planned, sitePlaced } from "../history";
 import { STORAGE_RESERVE } from "../barriers";
 import { type BarrierLayer, type DefensePlan, planDefense } from "./defense";
 import { around, floodFill, keepsAccess, key, pickNear, type Point, stampSlots } from "./layout";
@@ -228,6 +229,8 @@ interface Placer {
   occupied: Set<string>;
   budget: number;
   counts: Partial<Record<BuildableStructureConstant, number>>;
+  /** Why sites are placed now (the feature step), for the build history. */
+  why: string;
 }
 
 const WALKABLE: string[] = [STRUCTURE_ROAD, STRUCTURE_CONTAINER, STRUCTURE_RAMPART];
@@ -259,6 +262,7 @@ function place(p: Placer, type: BuildableStructureConstant, at: Point): boolean 
       p.reach = undefined;
     }
     p.counts[type] = (p.counts[type] ?? 0) + 1;
+    sitePlaced(p.room.name, type, at.x, at.y, p.why);
     log.info("construction", `${p.room.name}: ${type} site at ${at.x},${at.y}`);
     return true;
   }
@@ -303,7 +307,10 @@ function planRoom(room: Room): void {
   const spawn = room.find(FIND_MY_SPAWNS)[0];
   if (!ctrl?.my || !spawn) return;
   if (!plans[room.name] || plans[room.name].anchor.x !== spawn.pos.x || plans[room.name].anchor.y !== spawn.pos.y) {
+    const why = plans[room.name] ? "spawn moved" : "no plan";
+    const cpu = Game.cpu.getUsed();
     plans[room.name] = makePlan(room, spawn);
+    planned(room.name, "layout", why, Game.cpu.getUsed() - cpu);
     dirty = true;
   }
   const plan = plans[room.name];
@@ -336,6 +343,7 @@ function planRoom(room: Room): void {
     occupied,
     counts,
     budget: Math.min(MAX_ROOM_SITES - sites.length, accountRoom),
+    why: "",
   };
   const rcl = ctrl.level;
 
@@ -343,15 +351,20 @@ function planRoom(room: Room): void {
   // Plans from before kept walls were tracked are redone once.
   if (plan.defense && !plan.defense.dismantle) plan.defense = undefined;
   if (plan.defense === undefined && Game.cpu.bucket >= DEFENSE_PLAN_BUCKET) {
+    const cpu = Game.cpu.getUsed();
     plan.defense = planDefense(room, plan.anchor, plan.slots.slice(0, RESERVED_SLOTS), keepTiles(plan));
+    planned(room.name, "defense", plan.defense ? "barrier line" : "no barrier line found", Game.cpu.getUsed() - cpu);
     dirty = true;
   }
   const towerSpots = plan.defense?.towers ?? [];
   const towerKeys = new Set(towerSpots.map((t) => key(t.x, t.y)));
   const freeSlots = plan.slots.filter((s) => !towerKeys.has(key(s.x, s.y)));
 
+  p.why = `towers rcl${rcl}`;
   if (isEnabled(room, "towers")) fillSlots(p, STRUCTURE_TOWER, towerSpots.length ? towerSpots : plan.slots, rcl);
+  p.why = `storage rcl${rcl}`;
   if (isEnabled(room, "storage")) fillSlots(p, STRUCTURE_STORAGE, freeSlots, rcl);
+  p.why = `extensions rcl${rcl}`;
   if (isEnabled(room, "extensions")) fillSlots(p, STRUCTURE_EXTENSION, freeSlots, rcl);
   // Order: extensions, then containers, then roads.
   const extensionsBuilt = room.find(FIND_MY_STRUCTURES, {
@@ -361,6 +374,7 @@ function planRoom(room: Room): void {
     !isEnabled(room, "extensions") || extensionsBuilt >= (CONTROLLER_STRUCTURES[STRUCTURE_EXTENSION][rcl] ?? 0);
   // Containers are done when no container site is open and nothing more could be placed.
   const budgetBefore = p.budget;
+  p.why = "containers";
   if (extensionsDone && isEnabled(room, "sourceContainers")) fillSlots(p, STRUCTURE_CONTAINER, plan.sourceContainers, rcl);
   if (extensionsDone && isEnabled(room, "controllerContainer") && plan.controllerContainer) {
     fillSlots(p, STRUCTURE_CONTAINER, [plan.controllerContainer], rcl);
@@ -369,9 +383,12 @@ function planRoom(room: Room): void {
   const containersDone = extensionsDone && containerSites === 0 && p.budget === budgetBefore && p.budget > 0;
   if (containersDone && isEnabled(room, "roads")) {
     if (!plan.roads) {
+      const cpu = Game.cpu.getUsed();
       plan.roads = planRoads(room, plan);
+      planned(room.name, "roads", "containers done", Game.cpu.getUsed() - cpu);
       dirty = true;
     }
+    p.why = "roads";
     const roadKeys = new Set(
       room
         .find(FIND_STRUCTURES, { filter: (s) => s.structureType === STRUCTURE_ROAD })
@@ -385,7 +402,9 @@ function planRoom(room: Room): void {
       place(p, STRUCTURE_ROAD, r);
     }
   }
+  p.why = "defense";
   if (extensionsDone && plan.defense) placeDefense(p, plan.defense, room);
+  p.why = "exit roads";
   if (containersDone && plan.defense && isEnabled(room, "exitRoads")) {
     for (const r of plan.defense.exitRoads) {
       if (p.budget <= 0) break;
@@ -395,14 +414,20 @@ function planRoom(room: Room): void {
   }
   if (isEnabled(room, "links")) {
     if (!plan.roads) {
+      const cpu = Game.cpu.getUsed();
       plan.roads = planRoads(room, plan);
+      planned(room.name, "roads", "links", Game.cpu.getUsed() - cpu);
       dirty = true;
     }
     // Recompute once storage exists, so the hub link gets a spot.
     if (!plan.links || (room.storage && plan.links.length <= plan.sourceContainers.length + 1)) {
+      const cpu = Game.cpu.getUsed();
+      const why = plan.links ? "storage built" : `links rcl${rcl}`;
       plan.links = planLinks(room, plan);
+      planned(room.name, "links", why, Game.cpu.getUsed() - cpu);
       dirty = true;
     }
+    p.why = `links rcl${rcl}`;
     fillSlots(p, STRUCTURE_LINK, plan.links, rcl);
   }
 }
@@ -430,6 +455,7 @@ function placeRampart(p: Placer, at: Point): void {
   const res = p.room.createConstructionSite(at.x, at.y, STRUCTURE_RAMPART);
   if (res === OK) {
     p.budget--;
+    sitePlaced(p.room.name, STRUCTURE_RAMPART, at.x, at.y, p.why);
     log.info("construction", `${p.room.name}: rampart site at ${at.x},${at.y}`);
   } else if (res !== ERR_RCL_NOT_ENOUGH) {
     log.warn("construction", `${p.room.name}: rampart at ${at.x},${at.y} -> ${res}`);
@@ -460,7 +486,9 @@ function layerBuilt(room: Room, layer: BarrierLayer): boolean {
  */
 function placeDefense(p: Placer, plan: DefensePlan, room: Room): void {
   const core = room.find(FIND_MY_STRUCTURES, { filter: (s) => CORE.includes(s.structureType) });
+  p.why = "core ramparts";
   if (isEnabled(room, "coreRamparts")) for (const s of core) placeRampart(p, { x: s.pos.x, y: s.pos.y });
+  p.why = "outer line";
   if (!isEnabled(room, "barriers")) return;
   placeLayer(p, plan, room);
   const coreDone = !isEnabled(room, "coreRamparts") ||
@@ -468,7 +496,8 @@ function placeDefense(p: Placer, plan: DefensePlan, room: Room): void {
   // Inner lines cost energy that income needs more: only with a storage reserve.
   const reserve = (room.storage?.store[RESOURCE_ENERGY] ?? 0) >= STORAGE_RESERVE;
   if (!coreDone || !reserve || !layerBuilt(room, plan)) return;
-  for (const layer of plan.inner ?? []) {
+  for (const [i, layer] of (plan.inner ?? []).entries()) {
+    p.why = `inner line ${i + 1}`;
     placeLayer(p, layer, room);
     if (!layerBuilt(room, layer)) return;
   }

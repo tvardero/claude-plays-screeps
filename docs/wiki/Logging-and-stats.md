@@ -12,7 +12,7 @@ safe mode activations (warn), process and creep errors with stack (error), memor
 
 - `current`: CPU used, limit and bucket; GCL and GPL; creep count; credits; memory size;
   per owned room RCL, controller progress, energy available and capacity, stored energy,
-  creeps; per-process CPU and status; `shed` (rooms and creeps skipped this tick for lack of CPU, see [Main loop](Main-loop#cpu-budget-and-shedding)).
+  creeps; per-process CPU and status; `history` (lines in the creep and build history, and the current cap); `shed` (rooms and creeps skipped this tick for lack of CPU, see [Main loop](Main-loop#cpu-budget-and-shedding)).
 - `history`: the last 100 samples, one every 10 ticks (about 1000 ticks). Each sample's `processes` holds CPU per process averaged over its 10-tick window, plus `total` (average CPU used).
 
 History lives in the global heap, so it starts over after a global reset.
@@ -25,3 +25,31 @@ WARN and ERROR lines are also kept in a ring buffer of the last 100 entries (mes
 written to raw memory segment 92 at the end of any tick that adds one:
 `{ entries: [{ t: tick, l: "WARN" | "ERROR", s: scope, m: message }] }`. It survives global resets (the old
 entries are merged back once the segment is readable). The emergency check reads it to see warnings between runs.
+
+## History (segments 70-89)
+
+`src/core/history.ts`, `src/history.ts`. Two append-only logs of plain text lines, meant for the evolution run:
+
+- **Creep history** (segments 70-81): one line per finished creep task.
+  `end|creep|role|task|target|why|how|from>to|dist|start|ticks|cpu`
+  - `target`: `source@24,31`, `extension@20,30`, `drop@E6S28:3,4` (room only when not the creep's room), or `#` plus the id's tail when the target is gone.
+  - `why`: the task's reason (pool condition name, `spawn`, `outdated`, ...). `how`: `done` (ended by its own logic), `replaced` (another task took over), `died`.
+  - `from>to`: `room:x,y` where the task started and ended (`?` when the start was lost to a global reset). `dist`: tiles moved during the task.
+  - `start`, `end`, `ticks`: game ticks. `cpu`: CPU the creep used while on the task.
+- **Build history** (segments 82-89): `tick|room|kind|what|why|start|done|ticks|result`
+  - `plan` lines: a planning step ran (`layout`, `defense`, `roads`, `links`); start and done are the same tick, `result` is `cpu N`.
+  - `site` lines: a construction site placed at `start` (`why` is the step: `extensions rcl3`, `roads`, `outer line`, ...)
+    resolved at `done` as `built` or `removed`. Open sites wait in `Memory.history.sites` (checked every 10 ticks).
+
+Storage: each log is a ring of pages, one page per segment, text `#creep <seq>` then one line per entry. Only the
+newest page lives in the heap; it is written every 5 ticks (up to 5 ticks of lines can be lost to a global reset).
+`Memory.history.creep` / `.build` hold the index: `{ cap, seq, pages: [[segment, seq, lines], ...] }`, oldest first.
+Read the pages in that order. Lines live in segments, not `Memory`, because Memory is parsed every tick: 1 MB of
+history there would cost several CPU per tick.
+
+Cap: at most 10000 lines per log, kept by dropping whole oldest pages (a page holds cap/5 lines, at least 40).
+Every 100 ticks the cap follows memory pressure (Memory size against its 2 MB limit, or heap use against the heap
+limit, whichever is higher): above 80% it shrinks by a fifth, down to 200; below 60% it grows back by a tenth.
+
+Read from outside: `GET /api/user/memory?path=history&shard=shard3` for the index, then
+`GET /api/user/memory-segment?segment=<id>&shard=shard3` per page.

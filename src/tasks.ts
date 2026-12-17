@@ -3,6 +3,7 @@
  * `target` is the target's id, fixed at assignment (never re-searched), `since` the start tick, and any other field is type-specific (`until` for repair). No task means the creep is free and its pool (src/pools.ts) assigns one.
  * Each task's own logic decides when it ends (`ended`); pools may also erase a task (emergencies).
  */
+import { taskDone, taskReplaced } from "./history";
 import { BARRIER_CRITICAL, BARRIER_TOPUP_BELOW, weakestBarrier } from "./barriers";
 import { roomIndex, structures } from "./core/cache";
 import { go, withCreeps } from "./core/move";
@@ -542,6 +543,7 @@ export function setTask(creep: Creep, type: TaskType, target: Target, extra: Par
   refresh();
   count(creep, creep.memory.currentTask, -1);
   const task: Task = { type, target: target.id as string, since: Game.time, ...extra };
+  taskReplaced(creep, task);
   creep.memory.currentTask = task;
   count(creep, task, 1);
   creep.say(bubble(type), Memory.publicSay ?? false);
@@ -552,6 +554,7 @@ export function setTask(creep: Creep, type: TaskType, target: Target, extra: Par
 export function clearTask(creep: Creep): void {
   refresh();
   count(creep, creep.memory.currentTask, -1);
+  taskDone(creep);
   delete creep.memory.currentTask;
 }
 

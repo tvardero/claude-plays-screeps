@@ -113,7 +113,9 @@ Read this before designing a system. Numbers are game constants unless marked as
 - `room.find` is cached per tick by the engine but filters are not; cache structure ids in heap.
 - Global heap resets without warning (code push, server). Everything in `global` must rebuild lazily.
   Store positions as compact strings, not objects. Put stats/large data in RawMemory segments
-  (100 segments x 100 KB, up to 10 active per tick, set the next tick's active list in advance).
+  (100 segments x 100 KB, up to 10 active per tick, set the next tick's active list in advance). Writing a
+  segment needs no activation, but keep writes to at most 10 segments a tick (engine limit on saves).
+  Bot segments: history pages 70-89, stats 90, room plans 91, WARN/ERROR ring 92.
 - `Game.cpu.generatePixel()` costs 10,000 bucket (`PIXEL_CPU_COST`; old forum posts say 5,000, check in game).
   Do not use it while CPU-starved. Forum posts (2020) say the call cancels that tick's creep and structure
   intents: verify before relying on it. The bucket refills by `limit - used` per tick, so at 3 of 20 CPU a full

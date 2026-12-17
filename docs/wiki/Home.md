@@ -57,7 +57,7 @@ What is left per stage is on the [Roadmap](Roadmap) page.
 - **Defense:** towers attack, heal and repair; safe mode is the last resort; incoming nukes are detected and
   logged. See [Defense and survival](Defense-and-survival).
 - **Caching:** per-tick room index, cached structure ids, heap paths and cost matrices.
-- **Monitoring:** stats in segment 90 ([Logging and stats](Logging-and-stats)); manual switches in
+- **Monitoring:** stats in segment 90, creep task and construction history in segments 70-89 ([Logging and stats](Logging-and-stats)); manual switches in
   [Memory toggles](Memory-toggles).
 
 ## Scheduled runs

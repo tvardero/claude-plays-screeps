@@ -1,4 +1,5 @@
 import { mayRun, shed } from "./budget";
+import { flushHistory } from "./history";
 import { describeError, flushLogRing, log } from "./log";
 import { recordProcess, writeStats } from "./stats";
 
@@ -63,5 +64,10 @@ export function runTick(processes: Process[]): void {
     flushLogRing();
   } catch (err) {
     console.log(`log ring: ${describeError(err)}`);
+  }
+  try {
+    flushHistory();
+  } catch (err) {
+    log.error("history", describeError(err));
   }
 }

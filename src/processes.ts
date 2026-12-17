@@ -7,6 +7,7 @@ import { runPools } from "./pools";
 import { runLinks } from "./links";
 import { runPixels } from "./pixels";
 import { runCreeps } from "./roles";
+import { checkSites } from "./history";
 import { runSpawning } from "./spawning";
 
 export const processes: Process[] = [
@@ -20,4 +21,5 @@ export const processes: Process[] = [
   { name: "creeps", priority: 30, run: runCreeps, critical: true },
   { name: "construction", priority: 40, run: runConstruction, minBucket: 1000 },
   { name: "pixels", priority: 90, run: runPixels },
+  { name: "history", priority: 95, run: checkSites },
 ];

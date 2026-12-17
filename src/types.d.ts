@@ -36,6 +36,25 @@ interface Memory {
   sayEveryTick?: boolean;
   /** Show task bubbles to other players too. */
   publicSay?: boolean;
+  /** History log index (src/core/history.ts); the lines live in raw segments 70-89. */
+  history?: {
+    creep?: HistoryIndex;
+    build?: HistoryIndex;
+    /** Construction sites placed and not yet resolved: "room:x,y:type" -> "placedTick|why". */
+    sites?: Record<string, string>;
+  };
+}
+
+/** A history page: [segment, sequence number, lines]. */
+type HistoryPage = [number, number, number];
+
+interface HistoryIndex {
+  /** Lines kept at most (10000, shrinks to 200 under memory pressure). */
+  cap: number;
+  /** Sequence number of the newest page. */
+  seq: number;
+  /** Pages, oldest first. */
+  pages: HistoryPage[];
 }
 
 interface RoomMemory {

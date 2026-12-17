@@ -1,6 +1,7 @@
 import { isCriticalRoom, mayRun, noteShed, orderCreeps, roomRank } from "../core/budget";
 import { describeError, log } from "../core/log";
 import { bubble, go } from "./common";
+import { noteCreepTick } from "../history";
 import { cleanTraffic } from "../core/move";
 import { assignFree, promoteNext } from "../pools";
 import { isMined, runTask, setTask, targeting } from "../tasks";
@@ -55,7 +56,9 @@ export function runCreeps(): void {
     const role = creep.memory.currentTask?.type === "recycle_self" ? runTask : roles[creep.memory.role];
     if (!role) continue;
     try {
+      const start = Game.cpu.getUsed();
       role(creep);
+      noteCreepTick(creep, Game.cpu.getUsed() - start);
       // Optional: show the current task every tick, not only when it changes.
       if (Memory.sayEveryTick) creep.say(bubble(creep.memory.currentTask?.type ?? "idle"), Memory.publicSay ?? false);
     } catch (err) {

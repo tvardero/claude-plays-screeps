@@ -1,3 +1,4 @@
+import { creepDied } from "../history";
 import { log } from "./log";
 
 export const MEMORY_VERSION = 13;
@@ -80,6 +81,8 @@ export function cleanMemory(): void {
     Memory.version = MEMORY_VERSION;
   }
   for (const name in Memory.creeps) {
-    if (!(name in Game.creeps)) delete Memory.creeps[name];
+    if (name in Game.creeps) continue;
+    creepDied(name, Memory.creeps[name]);
+    delete Memory.creeps[name];
   }
 }

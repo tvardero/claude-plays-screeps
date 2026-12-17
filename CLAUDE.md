@@ -68,7 +68,7 @@ defense and offense serve that income. The colony must always survive, and survi
   which ends by its own logic; `nextTask` is the lookahead (see the Creep-roles wiki); free creeps (no task) get one from their pool's ordered conditions (`src/pools.ts`). Do not add per-creep state outside the task.
 - Trade memory for CPU (person's standing preference): cache aggressively. Hot data in the global heap
   (`src/core/cache.ts`: per-tick room index, cached structure ids; `src/core/move.ts`: paths and cost
-  matrices), large static data in raw segments (stats: 90, room plans: 91, WARN/ERROR log ring: 92; readers request them via
+  matrices), large static data in raw segments (creep and build history pages: 70-89, stats: 90, room plans: 91, WARN/ERROR log ring: 92; readers request them via
   `src/core/segments.ts`), and `Memory` only for small
   persistent state, since Memory is parsed every tick at a cost that grows with its size. Everything in the
   heap must rebuild lazily after a global reset. Measure CPU per process (stats history) before and after
