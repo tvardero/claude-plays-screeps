@@ -26,6 +26,8 @@ import {
   findStorage,
   findStore,
   holding,
+  planned,
+  setNext,
   setTask,
   worthGoing,
   type TaskType,
@@ -80,44 +82,66 @@ function seen(x: PoolCtx): Creep {
     room: x.room,
     memory: x.creep.memory,
     ticksToLive: x.creep.ticksToLive,
-    store: { [RESOURCE_ENERGY]: energy, getCapacity: () => cap, getFreeCapacity: () => cap - energy },
+    store: {
+      [RESOURCE_ENERGY]: energy,
+      getCapacity: () => cap,
+      getFreeCapacity: () => cap - energy,
+    },
   } as unknown as Creep;
 }
 
-const to = (type: TaskType, find: (x: PoolCtx, c: Creep) => Target | null) =>
+const to =
+  (type: TaskType, find: (x: PoolCtx, c: Creep) => Target | null) =>
   (x: PoolCtx): Pick | null => {
     const target = find(x, seen(x));
     return target ? { type, target } : null;
   };
 
 const fill = to("deliver", (x, c) => claimFillTarget(c, undefined, x.virtual));
-const toControllerContainer = to("deliver", (_x, c) => findControllerContainer(c));
+const toControllerContainer = to("deliver", (_x, c) =>
+  findControllerContainer(c),
+);
 const stockpile = to("stockpile", (_x, c) => findStorage(c));
-const emergencyDeliver = to("emergency_deliver", (_x, c) => findEmergencyDeliver(c));
-const upgrade = to("upgrade_controller", (x) => (x.room.controller?.my ? x.room.controller : null));
+const emergencyDeliver = to("emergency_deliver", (_x, c) =>
+  findEmergencyDeliver(c),
+);
+const upgrade = to("upgrade_controller", (x) =>
+  x.room.controller?.my ? x.room.controller : null,
+);
 
 /** Ticks a gather-and-spend cycle needs on top of the walk back to the spawn. */
 export const CYCLE_TICKS = 60;
 
 /** Too little life left to gather and spend a load, then still walk to the spawn. Pure. */
-export function nearEndOfLife(ttl: number | undefined, toSpawn: number): boolean {
+export function nearEndOfLife(
+  ttl: number | undefined,
+  toSpawn: number,
+): boolean {
   return ttl !== undefined && ttl < 2 * toSpawn + CYCLE_TICKS;
 }
 
 /** Closest own spawn of the creep's home room. */
 function homeSpawn(x: PoolCtx): StructureSpawn | null {
-  return x.pos.findClosestByRange(FIND_MY_SPAWNS) ?? x.room.find(FIND_MY_SPAWNS)[0] ?? null;
+  return (
+    x.pos.findClosestByRange(FIND_MY_SPAWNS) ??
+    x.room.find(FIND_MY_SPAWNS)[0] ??
+    null
+  );
 }
 
 /** Harvest: a source with room (free tiles + 1) and a reserved tile; predicted: just the closest source. */
 function harvestPick(x: PoolCtx): Pick | null {
   const c = seen(x);
   if (x.virtual) {
-    const src = x.pos.findClosestByRange(FIND_SOURCES, { filter: (s) => s.energy > 0 && !isMined(s) });
+    const src = x.pos.findClosestByRange(FIND_SOURCES, {
+      filter: (s) => s.energy > 0 && !isMined(s),
+    });
     return src ? { type: "harvest", target: src } : null;
   }
   const src = findHarvestSpot(c);
-  return src ? { type: "harvest", target: src, fields: harvestFields(c, src) } : null;
+  return src
+    ? { type: "harvest", target: src, fields: harvestFields(c, src) }
+    : null;
 }
 
 /**
@@ -131,46 +155,112 @@ export const WORKER_CONDITIONS: Condition[] = [
     when: (x) => !x.carrying,
     find: (x) => {
       const spawn = homeSpawn(x);
-      if (!spawn || !nearEndOfLife(x.creep.ticksToLive, x.pos.getRangeTo(spawn))) return null;
+      if (
+        !spawn ||
+        !nearEndOfLife(x.creep.ticksToLive, x.pos.getRangeTo(spawn))
+      )
+        return null;
       return { type: "recycle_self", target: spawn };
     },
   },
   // Gather.
-  { name: "dropped energy", when: (x) => x.low && !x.virtual, find: to("pickup", (_x, c) => findDropped(c)) },
-  { name: "tombstone or ruin with energy", when: (x) => x.low && !x.virtual, find: to("take", (_x, c) => findRemains(c)) },
-  { name: "harvesters below free tiles + 1", when: (x) => x.low, find: harvestPick },
-  { name: "closest storage or container with energy", when: (x) => x.low, find: to("take", (_x, c) => findStore(c)) },
+  {
+    name: "dropped energy",
+    when: (x) => x.low && !x.virtual,
+    find: to("pickup", (_x, c) => findDropped(c)),
+  },
+  {
+    name: "tombstone or ruin with energy",
+    when: (x) => x.low && !x.virtual,
+    find: to("take", (_x, c) => findRemains(c)),
+  },
+  {
+    name: "harvesters below free tiles + 1",
+    when: (x) => x.low,
+    find: harvestPick,
+  },
+  {
+    name: "closest storage or container with energy",
+    when: (x) => x.low,
+    find: to("take", (_x, c) => findStore(c)),
+  },
   // Spend.
-  { name: "damaged tower or spawn", when: (x) => x.carrying, find: to("repair", (x) => findCriticalRepair(x.room)) },
-  { name: "spawn or tower below minimum", when: (x) => x.carrying, find: emergencyDeliver },
-  { name: "fewer than 2 upgraders", when: (x) => x.carrying && x.holding("upgrade_controller") < 2, find: upgrade },
-  { name: "spawn, tower or extension not full", when: (x) => x.carrying, find: fill },
-  { name: "construction site", when: (x) => x.carrying, find: to("build", (_x, c) => findSite(c, buildPriority)) },
-  { name: "damaged non-decaying structure", when: (x) => x.carrying, find: to("repair", (_x, c) => findRepair(c)) },
+  {
+    name: "damaged tower or spawn",
+    when: (x) => x.carrying,
+    find: to("repair", (x) => findCriticalRepair(x.room)),
+  },
+  {
+    name: "spawn or tower below minimum",
+    when: (x) => x.carrying,
+    find: emergencyDeliver,
+  },
+  {
+    name: "fewer than 2 upgraders",
+    when: (x) => x.carrying && x.holding("upgrade_controller") < 2,
+    find: upgrade,
+  },
+  {
+    name: "spawn, tower or extension not full",
+    when: (x) => x.carrying,
+    find: fill,
+  },
+  {
+    name: "construction site",
+    when: (x) => x.carrying,
+    find: to("build", (_x, c) => findSite(c, buildPriority)),
+  },
+  {
+    name: "damaged non-decaying structure",
+    when: (x) => x.carrying,
+    find: to("repair", (_x, c) => findRepair(c)),
+  },
   {
     name: "worn road, container or rampart",
     when: (x) => x.carrying,
     find: (x) => {
       const r = findDecayRepair(seen(x));
-      return r ? { type: "repair", target: r.target, fields: { until: r.until } } : null;
+      return r
+        ? { type: "repair", target: r.target, fields: { until: r.until } }
+        : null;
     },
   },
   // At max RCL the controller takes only 15 energy per tick: the rest is stockpiled.
-  { name: "upgrade", when: (x) => x.carrying && (x.room.controller?.level ?? 0) < 8, find: upgrade },
+  {
+    name: "upgrade",
+    when: (x) => x.carrying && (x.room.controller?.level ?? 0) < 8,
+    find: upgrade,
+  },
   { name: "stockpile", when: (x) => x.carrying, find: stockpile },
 ];
 
 /** Conditions for a free hauler that carries energy. Empty haulers are matched to pickups by distance. */
 export const HAULER_CONDITIONS: Condition[] = [
-  { name: "spawn or tower below minimum", when: (x) => x.carrying, find: emergencyDeliver },
-  { name: "spawn, tower or extension not full", when: (x) => x.carrying, find: fill },
-  { name: "controller container has room", when: (x) => x.carrying, find: toControllerContainer },
+  {
+    name: "spawn or tower below minimum",
+    when: (x) => x.carrying,
+    find: emergencyDeliver,
+  },
+  {
+    name: "spawn, tower or extension not full",
+    when: (x) => x.carrying,
+    find: fill,
+  },
+  {
+    name: "controller container has room",
+    when: (x) => x.carrying,
+    find: toControllerContainer,
+  },
   { name: "stockpile", when: (x) => x.carrying, find: stockpile },
 ];
 
 function pooled(room: Room, role: string): Creep[] {
   return Object.values(Game.creeps).filter(
-    (c) => c.memory.role === role && c.memory.homeRoom === room.name && c.memory.currentTask?.type !== "recycle_self" && !c.spawning,
+    (c) =>
+      c.memory.role === role &&
+      c.memory.homeRoom === room.name &&
+      c.memory.currentTask?.type !== "recycle_self" &&
+      !c.spawning,
   );
 }
 
@@ -190,10 +280,25 @@ export function contextFor(creep: Creep): PoolCtx {
 }
 
 /** Predicted context after the creep's current task: at its target, empty after spending or full after gathering. */
-function predictedContext(creep: Creep, then: "gather" | "spend", at: RoomPosition): PoolCtx {
+function predictedContext(
+  creep: Creep,
+  then: "gather" | "spend",
+  at: RoomPosition,
+): PoolCtx {
   const room = Game.rooms[creep.memory.homeRoom] ?? creep.room;
   const spend = then === "spend";
-  return { room, creep, pos: at, carrying: spend, low: !spend, holding: (type) => holding(room.name, type), virtual: true };
+  // Counts what others hold now plus what they already plan next, so caps like "fewer than 2 upgraders" hold across plans.
+  const held = (type: TaskType) =>
+    holding(room.name, type) + planned(room.name, type);
+  return {
+    room,
+    creep,
+    pos: at,
+    carrying: spend,
+    low: !spend,
+    holding: held,
+    virtual: true,
+  };
 }
 
 function conditionsFor(creep: Creep): Condition[] | null {
@@ -203,7 +308,10 @@ function conditionsFor(creep: Creep): Condition[] | null {
 }
 
 /** First condition that passes and finds a task, with its name. */
-function firstPick(x: PoolCtx, conditions: Condition[]): { name: string; pick: Pick } | null {
+function firstPick(
+  x: PoolCtx,
+  conditions: Condition[],
+): { name: string; pick: Pick } | null {
   for (const c of conditions) {
     if (!c.when(x)) continue;
     const pick = c.find(x);
@@ -217,15 +325,32 @@ function firstPick(x: PoolCtx, conditions: Condition[]): { name: string; pick: P
  * current task had just ended at its target. Haulers that will be empty get pickups from the pool instead.
  */
 export function planNext(creep: Creep): void {
-  delete creep.memory.nextTask;
+  setNext(creep, undefined);
   const cur = creep.memory.currentTask;
   const conditions = conditionsFor(creep);
   const then = cur ? TASKS[cur.type as TaskType]?.then : undefined;
-  if (!cur || !conditions || !then || (creep.memory.role === "hauler" && then === "gather")) return;
-  const target = cur.target ? Game.getObjectById(cur.target as Id<Target>) : null;
-  const found = firstPick(predictedContext(creep, then, target?.pos ?? creep.pos), conditions);
+  if (
+    !cur ||
+    !conditions ||
+    !then ||
+    (creep.memory.role === "hauler" && then === "gather")
+  )
+    return;
+  const target = cur.target
+    ? Game.getObjectById(cur.target as Id<Target>)
+    : null;
+  const found = firstPick(
+    predictedContext(creep, then, target?.pos ?? creep.pos),
+    conditions,
+  );
   if (!found) return;
-  creep.memory.nextTask = { type: found.pick.type, target: found.pick.target.id as string, since: Game.time, reason: found.name, ...found.pick.fields };
+  setNext(creep, {
+    type: found.pick.type,
+    target: found.pick.target.id as string,
+    since: Game.time,
+    reason: found.name,
+    ...found.pick.fields,
+  });
 }
 
 /** Gives the creep a task found by its pool, then plans its nextTask. */
@@ -235,7 +360,10 @@ function give(creep: Creep, name: string, pick: Pick): void {
 }
 
 /** Runs a free creep through `conditions`. Returns the name of the condition that assigned, or null. */
-export function assignFrom(creep: Creep, conditions: Condition[]): string | null {
+export function assignFrom(
+  creep: Creep,
+  conditions: Condition[],
+): string | null {
   const found = firstPick(contextFor(creep), conditions);
   if (!found) return null;
   give(creep, found.name, found.pick);
@@ -249,19 +377,30 @@ export function assignFrom(creep: Creep, conditions: Condition[]): string | null
  */
 export function promoteNext(creep: Creep): boolean {
   const next = creep.memory.nextTask;
-  delete creep.memory.nextTask;
+  setNext(creep, undefined);
   if (!next) return false;
-  const target = next.target ? (Game.getObjectById(next.target as Id<Target>) as Target | null) : null;
+  // The condition that planned it must still pass for the real creep now (e.g. still fewer than 2 upgraders).
+  const cond = conditionsFor(creep)?.find((c) => c.name === next.reason);
+  if (cond && !cond.when(contextFor(creep))) return false;
+  const target = next.target
+    ? (Game.getObjectById(next.target as Id<Target>) as Target | null)
+    : null;
   if (!target) return false;
   const def = TASKS[next.type as TaskType];
   if (!def || def.ended(creep, target, next)) return false;
   let fields: Partial<CreepTask> = { reason: next.reason, until: next.until };
   if (next.type === "harvest") {
     const src = target as Source;
-    if (src.energy === 0 || isMined(src) || targeting(src.id) >= sourceSlots(src) + 1) return false;
+    if (
+      src.energy === 0 ||
+      isMined(src) ||
+      targeting(src.id) >= sourceSlots(src) + 1
+    )
+      return false;
     fields = { ...fields, ...harvestFields(creep, src) };
   }
-  if (next.type === "upgrade_controller" && !(target as StructureController).my) return false;
+  if (next.type === "upgrade_controller" && !(target as StructureController).my)
+    return false;
   setTask(creep, next.type as TaskType, target, fields);
   planNext(creep);
   return true;
@@ -269,8 +408,10 @@ export function promoteNext(creep: Creep): boolean {
 
 /** Assigns a free creep from its pool. Empty haulers wait for the pickup matching in `runPools`. */
 export function assignFree(creep: Creep): string | null {
-  if (creep.memory.role === "worker") return assignFrom(creep, WORKER_CONDITIONS);
-  if (creep.memory.role === "hauler") return assignFrom(creep, HAULER_CONDITIONS);
+  if (creep.memory.role === "worker")
+    return assignFrom(creep, WORKER_CONDITIONS);
+  if (creep.memory.role === "hauler")
+    return assignFrom(creep, HAULER_CONDITIONS);
   return null;
 }
 
@@ -280,24 +421,42 @@ export function assignFree(creep: Creep): string | null {
 function matchHaulers(room: Room, free: Creep[]): void {
   const empty = free.filter((h) => h.store[RESOURCE_ENERGY] === 0);
   if (empty.length === 0) return;
-  const pickups: { type: TaskType; target: Resource | StructureContainer | Tombstone | Ruin; amount: number }[] = [];
+  const pickups: {
+    type: TaskType;
+    target: Resource | StructureContainer | Tombstone | Ruin;
+    amount: number;
+  }[] = [];
   const remains = (r: Tombstone | Ruin) => r.store[RESOURCE_ENERGY] >= 50;
   type Decaying = Resource | Tombstone | Ruin;
-  const decays = (t: unknown): t is Decaying => "amount" in (t as object) || "ticksToDecay" in (t as object);
-  for (const r of [...room.find(FIND_TOMBSTONES, { filter: remains }), ...room.find(FIND_RUINS, { filter: remains })]) {
+  const decays = (t: unknown): t is Decaying =>
+    "amount" in (t as object) || "ticksToDecay" in (t as object);
+  for (const r of [
+    ...room.find(FIND_TOMBSTONES, { filter: remains }),
+    ...room.find(FIND_RUINS, { filter: remains }),
+  ]) {
     pickups.push({ type: "take", target: r, amount: r.store[RESOURCE_ENERGY] });
   }
   for (const s of room.find(FIND_SOURCES)) {
     for (const r of s.pos.findInRange(FIND_DROPPED_RESOURCES, 2)) {
-      if (r.resourceType === RESOURCE_ENERGY && r.amount >= 50) pickups.push({ type: "pickup", target: r, amount: r.amount });
+      if (r.resourceType === RESOURCE_ENERGY && r.amount >= 50)
+        pickups.push({ type: "pickup", target: r, amount: r.amount });
     }
     const box = sourceContainer(s);
-    if (box && box.store[RESOURCE_ENERGY] >= 100) pickups.push({ type: "take", target: box, amount: box.store[RESOURCE_ENERGY] });
+    if (box && box.store[RESOURCE_ENERGY] >= 100)
+      pickups.push({
+        type: "take",
+        target: box,
+        amount: box.store[RESOURCE_ENERGY],
+      });
   }
   pickups.sort((a, b) => b.amount - a.amount);
   const busy = pooled(room, "hauler").filter((h) => h.memory.currentTask);
   for (const p of pickups) {
-    let left = p.amount - busy.filter((h) => h.memory.currentTask!.target === p.target.id).reduce((s, h) => s + h.store.getFreeCapacity(), 0);
+    let left =
+      p.amount -
+      busy
+        .filter((h) => h.memory.currentTask!.target === p.target.id)
+        .reduce((s, h) => s + h.store.getFreeCapacity(), 0);
     while (left >= 50 && empty.length > 0) {
       const h = p.target.pos.findClosestByRange(empty) ?? empty[0];
       // Drops, tombstones and ruins decay: skip if too little is left when the closest hauler arrives.
@@ -314,9 +473,16 @@ function matchHaulers(room: Room, free: Creep[]): void {
 export function runPools(): void {
   for (const room of Object.values(Game.rooms)) {
     if (!room.controller?.my) continue;
-    for (const w of pooled(room, "worker")) if (!w.memory.currentTask) assignFree(w);
-    const freeHaulers = pooled(room, "hauler").filter((h) => !h.memory.currentTask);
-    for (const h of freeHaulers) if (h.store[RESOURCE_ENERGY] > 0) assignFree(h);
-    matchHaulers(room, freeHaulers.filter((h) => !h.memory.currentTask));
+    for (const w of pooled(room, "worker"))
+      if (!w.memory.currentTask) assignFree(w);
+    const freeHaulers = pooled(room, "hauler").filter(
+      (h) => !h.memory.currentTask,
+    );
+    for (const h of freeHaulers)
+      if (h.store[RESOURCE_ENERGY] > 0) assignFree(h);
+    matchHaulers(
+      room,
+      freeHaulers.filter((h) => !h.memory.currentTask),
+    );
   }
 }
