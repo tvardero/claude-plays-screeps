@@ -16,6 +16,7 @@ interface RoomPlan {
   sourceContainers: Point[];
   controllerContainer: Point | null;
   roads?: Point[];
+  links?: Point[];
 }
 
 /** Plans live in the global heap and rebuild lazily after a reset. */
@@ -90,6 +91,40 @@ function planRoads(room: Room, plan: RoomPlan): Point[] {
   return [...roads.values()];
 }
 
+/** Free tile next to `at` (not wall, structure, road plan or kept-clear tile), closest to `toward`. */
+function besideFree(room: Room, at: Point, toward: Point, skip: Set<string>): Point | null {
+  const terrain = room.getTerrain();
+  return pickNear(at, toward, 1, (x, y) => terrain.get(x, y) === TERRAIN_MASK_WALL || skip.has(key(x, y)));
+}
+
+/** Link spots: controller first, then sources farthest from the spawn, then next to storage. */
+function planLinks(room: Room, plan: RoomPlan): Point[] {
+  const skip = new Set<string>();
+  for (const s of room.find(FIND_STRUCTURES)) if (s.structureType !== STRUCTURE_RAMPART) skip.add(key(s.pos.x, s.pos.y));
+  for (const r of plan.roads ?? []) skip.add(key(r.x, r.y));
+  for (const c of plan.sourceContainers) skip.add(key(c.x, c.y));
+  if (plan.controllerContainer) skip.add(key(plan.controllerContainer.x, plan.controllerContainer.y));
+  const links: Point[] = [];
+  const add = (p: Point | null) => {
+    if (!p) return;
+    links.push(p);
+    skip.add(key(p.x, p.y));
+  };
+  const ctrl = room.controller;
+  if (plan.controllerContainer && ctrl) add(besideFree(room, plan.controllerContainer, toPoint(ctrl.pos), skip));
+  const sources = room.find(FIND_SOURCES);
+  const far = [...plan.sourceContainers].sort(
+    (a, b) => Math.max(Math.abs(b.x - plan.anchor.x), Math.abs(b.y - plan.anchor.y)) -
+      Math.max(Math.abs(a.x - plan.anchor.x), Math.abs(a.y - plan.anchor.y)),
+  );
+  for (const c of far) {
+    const src = sources.find((s) => s.pos.getRangeTo(c.x, c.y) <= 1);
+    add(besideFree(room, c, src ? toPoint(src.pos) : c, skip));
+  }
+  if (room.storage) add(besideFree(room, toPoint(room.storage.pos), plan.anchor, skip));
+  return links;
+}
+
 interface Placer {
   room: Room;
   occupied: Set<string>;
@@ -145,6 +180,7 @@ function planRoom(room: Room): void {
   const rcl = ctrl.level;
 
   if (isEnabled(room, "towers")) fillSlots(p, STRUCTURE_TOWER, plan.slots, rcl);
+  if (isEnabled(room, "storage")) fillSlots(p, STRUCTURE_STORAGE, plan.slots, rcl);
   if (isEnabled(room, "extensions")) fillSlots(p, STRUCTURE_EXTENSION, plan.slots, rcl);
   // Containers wait until extensions are built: they are useless before static miners anyway.
   const extensionsBuilt = room.find(FIND_MY_STRUCTURES, {
@@ -156,6 +192,14 @@ function planRoom(room: Room): void {
     if (isEnabled(room, "controllerContainer") && plan.controllerContainer) {
       fillSlots(p, STRUCTURE_CONTAINER, [plan.controllerContainer], rcl);
     }
+  }
+  if (isEnabled(room, "links")) {
+    plan.roads ??= planRoads(room, plan);
+    // Recompute once storage exists, so the hub link gets a spot.
+    if (!plan.links || (room.storage && plan.links.length <= plan.sourceContainers.length + 1)) {
+      plan.links = planLinks(room, plan);
+    }
+    fillSlots(p, STRUCTURE_LINK, plan.links, rcl);
   }
   if (isEnabled(room, "roads") && sites.length === 0) {
     plan.roads ??= planRoads(room, plan);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bodyCost, buildBody, workerBody } from "../src/body";
+import { bodyCost, buildBody, carryNeeded, haulerBody, minerBody, workerBody } from "../src/body";
 
 describe("buildBody", () => {
   it("repeats the pattern within the energy budget", () => {
@@ -23,5 +23,20 @@ describe("workerBody", () => {
     expect(workerBody(200)).toEqual(["work", "carry", "move"]);
     expect(workerBody(100)).toEqual([]);
     expect(workerBody(5000)).toHaveLength(15);
+  });
+});
+
+describe("miner and hauler bodies", () => {
+  it("builds a 5-WORK miner at 550 and adds CARRY when affordable", () => {
+    expect(minerBody(550)).toEqual(["work", "work", "work", "work", "work", "move"]);
+    expect(minerBody(600)).toEqual(["work", "work", "work", "work", "work", "carry", "move"]);
+    expect(minerBody(300)).toEqual(["work", "work", "carry", "move"]);
+    expect(minerBody(100)).toEqual([]);
+  });
+
+  it("sizes haulers and carry need", () => {
+    expect(haulerBody(550, 6)).toHaveLength(10);
+    expect(haulerBody(550, 2)).toHaveLength(4);
+    expect(carryNeeded(10)).toBe(5);
   });
 });

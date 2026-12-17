@@ -1,36 +1,53 @@
 import { describeError, log } from "../core/log";
-import { build, collectEnergy, fillControllerContainer, go, harvest, task, updateWorking, upgrade } from "./common";
+import {
+  build,
+  cleanTraffic,
+  collectEnergy,
+  fillControllerContainer,
+  go,
+  harvest,
+  repair,
+  task,
+  updateWorking,
+  upgrade,
+} from "./common";
+import { claimFillTarget } from "./logistics";
+import { hauler, miner } from "./mining";
 
 type Role = (creep: Creep) => void;
 
+/** Fills spawn, extensions and towers. Returns false when nothing needs energy. */
+export function deliver(creep: Creep): boolean {
+  const target = claimFillTarget(creep);
+  if (!target) return false;
+  task(creep, "deliver");
+  if (creep.transfer(target, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(creep, target);
+  return true;
+}
+
 const harvester: Role = (creep) => {
   if (!updateWorking(creep)) return harvest(creep);
-  const target = creep.pos.findClosestByRange(FIND_MY_STRUCTURES, {
-    filter: (s) =>
-      (s.structureType === STRUCTURE_SPAWN ||
-        s.structureType === STRUCTURE_EXTENSION ||
-        s.structureType === STRUCTURE_TOWER) &&
-      s.store.getFreeCapacity(RESOURCE_ENERGY) > 0,
-  });
-  if (target) {
-    task(creep, "deliver");
-    if (creep.transfer(target, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(creep, target, { reusePath: 10 });
-  } else if (!build(creep) && !fillControllerContainer(creep)) {
-    upgrade(creep);
-  }
+  if (!deliver(creep) && !build(creep) && !fillControllerContainer(creep)) upgrade(creep);
 };
 
-const upgrader: Role = (creep) => (updateWorking(creep) ? upgrade(creep) : collectEnergy(creep));
+const upgrader: Role = (creep) => (updateWorking(creep) ? upgrade(creep) : collectEnergy(creep, true));
 
 const builder: Role = (creep) => {
   if (!updateWorking(creep)) return collectEnergy(creep);
-  if (!build(creep)) upgrade(creep);
+  if (!build(creep) && !repair(creep)) upgrade(creep);
 };
 
-export const roles: Record<string, Role> = { harvester, upgrader, builder };
+export const roles: Record<string, Role> = {
+  harvester,
+  upgrader,
+  builder,
+  miner,
+  hauler: (creep) => hauler(creep, deliver),
+};
 
 /** Runs every creep, isolating failures per creep. */
 export function runCreeps(): void {
+  cleanTraffic();
   for (const creep of Object.values(Game.creeps)) {
     if (creep.spawning) continue;
     const role = roles[creep.memory.role];

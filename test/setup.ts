@@ -11,6 +11,7 @@ Object.assign(g, {
   TOUGH: "tough",
   RESOURCE_ENERGY: "energy",
   MAX_CREEP_SIZE: 50,
+  CARRY_CAPACITY: 50,
   BODYPART_COST: { move: 50, work: 100, carry: 50, attack: 80, ranged_attack: 150, heal: 250, claim: 600, tough: 10 },
 });
 

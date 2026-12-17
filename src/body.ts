@@ -24,3 +24,23 @@ export function workerBody(energy: number): BodyPartConstant[] {
   }
   return body;
 }
+
+/** Static miner: up to 5 WORK (saturates a source) and 1 MOVE, plus a CARRY for links and repairs when affordable. */
+export function minerBody(energy: number): BodyPartConstant[] {
+  const work = Math.min(5, Math.floor((energy - BODYPART_COST[MOVE]) / BODYPART_COST[WORK]));
+  if (work < 1) return [];
+  const body: BodyPartConstant[] = Array(work).fill(WORK);
+  if (energy - work * BODYPART_COST[WORK] - BODYPART_COST[MOVE] >= BODYPART_COST[CARRY]) body.push(CARRY);
+  body.push(MOVE);
+  return body;
+}
+
+/** Hauler: CARRY+MOVE pairs, as many as energy allows up to `maxCarry` (and 16 pairs, 800 capacity). */
+export function haulerBody(energy: number, maxCarry = 16): BodyPartConstant[] {
+  return buildBody([CARRY, MOVE], energy, Math.max(1, Math.min(16, maxCarry)));
+}
+
+/** CARRY parts a source needs to move 10 energy/tick over a path of `distance` tiles. */
+export function carryNeeded(distance: number): number {
+  return Math.ceil((10 * (2 * distance + 4)) / CARRY_CAPACITY);
+}
