@@ -1,0 +1,67 @@
+Manual switches the bot reads from `Memory`. Set them in the game console (shard3).
+All are optional; leaving one unset gives the default. Changes apply on the next tick.
+
+| Key | Type | Default | Effect |
+| --- | --- | --- | --- |
+| `Memory.logLevel` | number 0-3 | `1` (info) | Lowest console log level shown: 0 debug, 1 info, 2 warn, 3 error |
+| `Memory.disabledFeatures` | string[] | `[]` | Features listed here are off in every room, whatever the RCL |
+| `Memory.visualizePaths` | boolean | `false` | Draws creep paths with RoomVisual. Costs CPU |
+| `Memory.publicSay` | boolean | `false` | Task speech bubbles are visible to other players too |
+| `Memory.creeps[name].recycle` | boolean | unset | That creep walks to the nearest spawn and is recycled |
+
+## Log level
+
+```js
+Memory.logLevel = 0      // debug
+delete Memory.logLevel   // back to info
+```
+
+## Disabled features
+
+Feature names come from `src/core/features.ts`. A disabled feature stops placing new
+construction sites (and, for `staticMining` and `links`, stops the behavior). Structures
+that already exist stay and are still used.
+
+| Name | Stage | Min RCL | What turns off |
+| --- | --- | --- | --- |
+| `extensions` | 1 | 2 | Extension sites around the spawn |
+| `sourceContainers` | 1 | 2 | Container next to each source |
+| `controllerContainer` | 1 | 2 | Container near the controller |
+| `towers` | 1 | 3 | Tower sites next to the spawn |
+| `roads` | 1 | 3 | Roads from the spawn to sources and controller |
+| `staticMining` | 2 | 2 | Static miners and haulers; spawning falls back to generic harvesters |
+| `storage` | 2 | 4 | Storage site next to the spawn |
+| `links` | 2 | 5 | Link sites and link transfers |
+
+```js
+Memory.disabledFeatures = ["roads"]           // turn roads off
+Memory.disabledFeatures.push("links")         // add one more
+delete Memory.disabledFeatures                // everything back on
+```
+
+## Path visuals
+
+```js
+Memory.visualizePaths = true
+delete Memory.visualizePaths
+```
+
+## Public speech bubbles
+
+```js
+Memory.publicSay = true
+delete Memory.publicSay
+```
+
+## Recycle one creep
+
+The spawn logic also sets this flag on its own to retire outdated creeps.
+
+```js
+Memory.creeps["h1abc"].recycle = true
+```
+
+## Do not edit
+
+`Memory.version`, `Memory.rooms[room].rcl` and `Memory.rooms[room].nukes` are bot state, not toggles.
+Changing them by hand triggers migrations or wrong level-up logs.

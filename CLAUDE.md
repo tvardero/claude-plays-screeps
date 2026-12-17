@@ -46,6 +46,8 @@ offense and trading, within CPU and memory limits. The colony must always surviv
   docs.screeps.com. Read it before designing or changing a system; add to it when you learn something new.
 - `docs/wiki/` is the GitHub wiki source; `.github/workflows/wiki.yml` mirrors it on push to `main`.
   Update the pages for any system whose behavior changes, and the stage table in `Home.md`.
+- Every manual `Memory` toggle the bot reads must be listed in `docs/wiki/Memory-toggles.md`
+  (type, default, effect, console example). Update it when you add, rename or remove one.
 - README holds setup and commands only.
 
 ## Code conventions
