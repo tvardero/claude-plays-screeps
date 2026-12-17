@@ -1,45 +1,38 @@
 import { describeError, log } from "../core/log";
-import { bubble, cleanTraffic, go, task } from "./common";
-import { dispatch, HAULER_RULES, release } from "../jobs";
-import { runTask } from "../tasks";
+import { bubble, go, task } from "./common";
+import { cleanTraffic } from "../core/move";
+import { assignFree } from "../pools";
+import { isMined, runTask, setTask, targeting } from "../tasks";
 import { claimFillTarget } from "./logistics";
 
 type Role = (creep: Creep) => void;
 
-/** Marks the creep idle (free) and parks it 4 tiles from its home spawn. */
-function idle(creep: Creep, wasIdle: boolean): void {
-  creep.memory.task = { type: "idle", since: Game.time };
-  if (!wasIdle) creep.say(bubble("idle"), Memory.publicSay ?? false);
+/** Free creep with nothing to do: parks 4 tiles from its home spawn. */
+function park(creep: Creep): void {
   const spawn = Game.rooms[creep.memory.homeRoom]?.find(FIND_MY_SPAWNS)[0];
   if (spawn && !creep.pos.inRangeTo(spawn, 4)) go(creep, spawn, { range: 4 });
 }
 
 /**
- * Generic worker. Runs its task until the task is done or invalid, then returns to the free pool and is
- * dispatched by the worker rules at once (src/jobs.ts). No rule passes: idle.
+ * Worker or hauler: runs its task. When the task ends this tick, the creep asks its pool for the next one
+ * at once (same conditions as the pools process) so no tick is lost; nothing fits: it parks.
  */
-const worker: Role = (creep) => {
+const pooled: Role = (creep) => {
+  const had = !!creep.memory.task;
   if (runTask(creep)) return;
-  const wasIdle = creep.memory.task?.type === "idle";
-  release(creep);
-  if (!dispatch(creep)) idle(creep, wasIdle);
+  if (assignFree(creep) && runTask(creep)) return;
+  if (had) creep.say(bubble("idle"), Memory.publicSay ?? false);
+  park(creep);
 };
 
-/** Miner: its never-ending `mine` task (set at spawn) does everything. */
+/** Miner: its never-ending `mine` task. A miner without one takes a source nobody mines. */
 const miner: Role = (creep) => {
-  if (!runTask(creep)) task(creep, "idle");
-};
-
-/**
- * Hauler: runs its task; when free and carrying it spends at once by the hauler rules, when free and
- * empty it waits for the hauler pool to send it to a pickup (src/jobs.ts).
- */
-const hauler: Role = (creep) => {
-  if (runTask(creep)) return;
-  const wasIdle = creep.memory.task?.type === "idle";
-  release(creep);
-  if (creep.store[RESOURCE_ENERGY] > 0 && dispatch(creep, HAULER_RULES)) return;
-  idle(creep, wasIdle);
+  if (!creep.memory.task) {
+    const room = Game.rooms[creep.memory.homeRoom] ?? creep.room;
+    const src = room.find(FIND_SOURCES).find((s) => !isMined(s) && targeting(s.id) === 0) ?? room.find(FIND_SOURCES)[0];
+    if (src) setTask(creep, "mine", src);
+  }
+  runTask(creep);
 };
 
 /** Walks to the nearest own spawn and gets recycled for part of its energy back. */
@@ -55,9 +48,9 @@ const recycle: Role = (creep) => {
 };
 
 export const roles: Record<string, Role> = {
-  worker,
+  worker: pooled,
   miner,
-  hauler,
+  hauler: pooled,
 };
 
 /** Runs every creep, isolating failures per creep. */

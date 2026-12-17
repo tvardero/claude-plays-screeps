@@ -27,7 +27,7 @@ systems it changes and move its items out of [Roadmap](Roadmap).
 ## In short
 
 Every tick the kernel runs isolated processes: memory cleanup, RCL tracking, defense, spawning,
-creeps and (every 100 ticks) construction. Behaviors are gated by RCL and switch on as the room levels up. The room is run by a pool of generic workers (jobs: deliver, build, repair, upgrade) plus static miners and haulers
+creeps and (every 100 ticks) construction. Behaviors are gated by RCL and switch on as the room levels up. The room is run by a pool of generic workers (tasks assigned by ordered conditions) plus static miners and haulers
 that keep the spawn filled and the controller upgraded. Towers handle hostiles, and safe
 mode is a last resort. If all workers and haulers die, the room respawns one from whatever energy
 is left. Stats go to memory segment 90 for monitoring.

@@ -1,76 +1,82 @@
-`src/roles/`, `src/tasks.ts`, `src/jobs.ts`. Three roles: generic **workers**, and the Stage 2
+`src/roles/`, `src/tasks.ts`, `src/pools.ts`. Three roles: generic **workers**, and the Stage 2
 specialists **miner** and **hauler**. Every creep acts only on its task.
 
 Creep memory is just `{ role, homeRoom, task?, recycle? }`.
 
 | Role | Does |
 | --- | --- |
-| worker | Runs one task at a time; free workers are dispatched by the worker rules |
-| miner | Gets a never-ending `mine` task at spawn (source in the task, see [Economy](Economy)) |
-| hauler | Own pool: free empty haulers are sent to pickups, free carrying haulers spend by the hauler rules |
+| worker | Runs one task at a time; when free, the worker pool assigns the next by its conditions |
+| miner | Never-ending `mine` task, set at spawn (source in the task, see [Economy](Economy)) |
+| hauler | Own pool: free empty haulers are sent to pickups (closest first), free carrying haulers spend |
 
-## Task objects
+## Tasks
 
-A creep's task is an object in memory: `{ type, id, since, state? }`. `type` picks the handler in `TASKS`
-(`src/tasks.ts`), `id` is the target, `since` the start tick. `state` holds only type-specific parameters
-(`TaskStates`) and is omitted when empty: `wait.range`, `deliver.amount`, `repair.until` (hits to reach).
-Each handler defines `validate(creep, target, state)` (target exists and still makes sense), `isDone` and `run`.
+A creep's task is a flat object in memory: `{ type, id, since, ...fields }`. `type` picks the logic in
+`TASKS` (`src/tasks.ts`), `id` is the target, `since` the start tick. Other fields are type-specific:
+`range` (wait), `until` (repair, hits to reach). No task means the creep is **free**.
 
-| Task | Done when | Invalid when |
+Each task's logic has `ended(creep, target, task)` and `run`. A task ends only by its own logic, or when a
+pool erases it in an emergency.
+
+| Task | Ends when |
+| --- | --- |
+| `pickup` | pile gone or creep full |
+| `harvest` | creep full (never after a partial harvest), source exhausted or gone |
+| `take` (container, link, storage) | store empty or creep full |
+| `wait` (spare near a busy source) | a tile next to the source frees up |
+| `deliver` (spawn, extension, tower) | creep empty or target needs nothing more (after other carriers' claims) |
+| `build` | creep empty or site finished |
+| `repair` | creep empty or target reached `until` |
+| `stock` (controller container, storage) | creep empty or target full |
+| `upgrade` | creep empty and the controller link/container empty too (an empty upgrader refills there and stays) |
+| `mine` (miners) | never |
+
+## Pools and conditions
+
+- The **pools** process (priority 28) runs every free worker through `WORKER_CONDITIONS` (`src/pools.ts`)
+  in order. The first condition that passes and finds a target assigns the task. None pass: the creep is
+  skipped, stays free and parks 4 tiles from the spawn (bubble 💤 idle).
+- A task that ends during the creeps process asks the pool for the next one at once, so no tick is lost.
+- Conditions see the creep (position, cargo) and the room (`PoolCtx`): how many workers hold each task
+  type, desired shares, whether the spawn starves, whether haulers cover delivery.
+- "Low" means carrying under half capacity: a low creep tops up before spending; a gather task then runs
+  until full.
+
+| # | Condition | Task |
 | --- | --- | --- |
-| `harvest` | creep full (never after a partial harvest) | source empty or gone |
-| `wait` (near a busy source) | a tile next to the source frees up | source gone |
-| `pickup`, `take` | creep full | pile gone / store empty |
-| `deliver` | creep empty | target full (after other carriers' claims) |
-| `build` | creep empty | site gone (built) |
-| `repair` | creep empty | target reached `state.until` (90% when picked) |
-| `stock` (controller container or storage) | creep empty | no room left |
-| `upgrade` | creep empty | controller lost |
-| `mine` (miners) | never | source gone |
+| 1 | Carrying, spawn starving, nobody delivers | deliver |
+| 2 | Carrying, nobody upgrades | upgrade (the upgrader guarantee) |
+| 3 | Low, dropped energy | pickup |
+| 4 | Low, free tile at a non-exhausted, not statically mined source | harvest |
+| 5 | Low, energy in storage or a container | take |
+| 6 | Low, harvesters below share, busy source has no spare yet | wait (2 tiles away) |
+| 7 | Carrying, damaged tower or spawn | repair (to full) |
+| 8 | Carrying, a spawn/extension/tower needs energy (haulers do not cover, or the spawn starves) | deliver |
+| 9 | Carrying, fewer than 2 upgraders | upgrade |
+| 10 | Carrying, builders below share | build |
+| 11 | Carrying, repairers below share | repair roads/containers (to 90%) |
+| 12 | Carrying, upgraders at share, controller container has room | stock |
+| 13 | Carrying, any construction site | build |
+| 14 | Carrying | upgrade |
 
-## Free pools and rules
+An empty creep with nothing to gather passes none (non-energy cargo is not handled yet).
 
-- A creep **commits** to its task. It returns to its **free pool** only when the task is complete or
-  interrupted (invalid target, or emergency preemption). There is no other way back; busy creeps are never
-  rebalanced. A trip is two tasks: gather until full, then spend until empty.
-- A free worker runs `RULES` (`src/jobs.ts`) in order, at once in the same tick. The first rule whose condition
-  passes and that finds a task assigns that single task. If none pass, the worker idles 4 tiles from the
-  spawn (bubble 💤 idle).
-- Rules look at what the worker carries: **full** workers spend, **empty or partly full** workers gather (top
-  up first). Only the emergency rules spend a partial load.
-- **Shares** are counted by the task types creeps hold right now: harvest, wait, deliver and stock count as
-  deliver; build, repair and upgrade count as themselves; gathering from stores counts as none.
-
-| # | Rule (condition) | Task |
-| --- | --- | --- |
-| 1 | Carrying, spawn cannot afford a creep, nobody delivers | deliver |
-| 2 | Carrying, controller below half its downgrade timer, nobody upgrades | upgrade |
-| 3 | Full, 2+ workers and no creep upgrades | upgrade |
-| 4 | Full, a spawn/extension/tower needs energy | deliver |
-| 5 | Full, builders below share | build |
-| 6 | Full, repairers below share | repair |
-| 7 | Full, upgraders at share, controller container has room | stock |
-| 8 | Full | upgrade |
-| 9 | Not full, haulers do not cover, harvesters below share | harvest (or wait) |
-| 10 | Not full, no creep upgrades | gather near the controller (link/container first) |
-| 11 | Not full | gather: dropped energy, containers/storage, then harvest |
-| 12-14 | Partly full and nothing to gather | deliver, build, upgrade |
-
-- **Shares** come from `allocate`: without haulers, harvest/deliver first, capped by free tiles + 1 per
-  unmined source; 1 upgrader; the rest split by outstanding work (construction left, repair hits, refill need
-  when haulers cover delivery, upgrade as the sink).
-- **Hauler pool** (process `jobs`): pickups (spills near sources, source containers with 100+) are sorted by
-  amount; each goes to the closest free empty hauler while energy is left after what busy haulers will take.
-  Free carrying haulers follow `HAULER_RULES`: deliver, stock the controller container, store in storage.
-- **Emergency preemption** (process `jobs`): when rule 1 or 2 applies and there is no free worker, the fullest
-  non-upgrading worker is interrupted and forced onto that task.
+- **Shares** (`allocate`): without haulers, harvest first (free tiles + 1 per unmined source); 1 upgrader;
+  the rest split by outstanding work (construction left, repair hits, upgrade as the sink).
+- **Hauler pool**: pickups (spills near sources, source containers with 100+) are sorted by amount; each
+  goes to the closest free empty hauler while energy is left after what busy haulers will take. Free
+  carrying haulers run `HAULER_CONDITIONS`: deliver, stock the controller container, store in storage.
+- **Emergencies** (pools process): when nobody upgrades and the controller has lost 10% of its downgrade
+  timer, or the spawn starves with nobody delivering or harvesting, and no free carrying worker exists, the
+  fullest busy worker's task is erased; the pool reassigns it at once (condition 1 or 2 catches it).
+- To add behavior, add a condition (and a task type in `TASKS` if needed).
 - Delivery targets are sticky claims: a carrier keeps its extension until it is full, and its load counts
   against it for every other carrier.
 - To add behavior, add a rule to `RULES` (and a task type to `TASKS` if needed).
-- Work estimates are cached in the heap for 20 ticks. Every new task shows its bubble.
-- Harvesting workers pick the source (not statically mined) with the lowest load per (free tiles + 1), counted
-  from current harvest/wait tasks. When every free tile is taken,
-  the spare waits 2 tiles away (bubble ⏳ wait), off the access tiles, and steps in as soon as one opens.
+- Room estimates are cached in the heap for 20 ticks; per-tick task counts are kept in the heap. Every new
+  task shows its bubble.
+- Harvesting workers pick the open source with the lowest load per free tile, counted from current tasks.
+  When every free tile is taken, one spare waits 2 tiles away (bubble ⏳ wait) and steps in as soon as one opens.
   With static mining the replacement miner is pre-spawned instead (see [Economy](Economy)).
 
 - Movement goes through `go()` (`src/core/move.ts`): PathFinder paths cached per creep in the global

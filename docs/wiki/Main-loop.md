@@ -22,7 +22,8 @@ Registered in `src/processes.ts`, in run order:
 | 11 | `nukes` | Every 100 ticks, logs and records incoming nukes |
 | 20 | `spawning` | Keeps each room's creep population at target |
 | 25 | `links` | Moves energy between links ([Economy](Economy)) |
-| 30 | `creeps` | Runs each creep's role |
+| 28 | `pools` | Emergencies, then gives free workers and haulers a task ([Creep roles](Creep-roles#pools-and-conditions)) |
+| 30 | `creeps` | Runs each creep's task |
 | 40 | `construction` | Places construction sites ([Construction](Construction)), `minBucket` 1000 |
 
 Defense runs before spawning and creeps so it always gets CPU first.

@@ -3,10 +3,18 @@ interface CreepMemory {
   role: string;
   homeRoom: string;
   /**
-   * Current task (src/tasks.ts): `type` picks the handler, `id` is the target, `since` the start tick,
-   * `state` only type-specific parameters (omitted when empty). Workers commit to it until done or interrupted.
+   * Current task (src/tasks.ts), flat: `type` picks the logic, `id` is the target, `since` the start tick,
+   * other fields are type-specific. None: the creep is free and its pool (src/pools.ts) assigns one.
    */
-  task?: { type: string; id?: string; since: number; state?: Record<string, unknown> };
+  task?: {
+    type: string;
+    id?: string;
+    since: number;
+    /** wait: distance kept from the busy source. */
+    range?: number;
+    /** repair: stop at this many hits. */
+    until?: number;
+  };
   /** Marked outdated: walk to the spawn and get recycled. */
   recycle?: boolean;
 }

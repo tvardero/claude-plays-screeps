@@ -1,4 +1,4 @@
-`src/tasks.ts` (mine task), `src/jobs.ts` (hauler pool), `src/roles/logistics.ts`, `src/links.ts`. Stage 2: static mining and logistics.
+`src/tasks.ts` (mine task), `src/pools.ts` (hauler pool), `src/roles/logistics.ts`, `src/links.ts`. Stage 2: static mining and logistics.
 
 ## Static mining
 

@@ -1,40 +1,43 @@
 import { describe, expect, it } from "vitest";
-import { TASKS } from "../src/tasks";
+import { TASKS, type Task } from "../src/tasks";
 
 const creep = (energy: number, free: number) =>
-  ({ store: { energy, getFreeCapacity: () => free } }) as unknown as Creep;
-const st = {};
+  ({ store: { energy, getFreeCapacity: () => free }, room: {} }) as unknown as Creep;
+const task = (over: Partial<Task> = {}): Task => ({ type: "x", since: 0, ...over });
+type T = _HasId & { pos: RoomPosition };
 
-describe("TASKS", () => {
-  it("repair stays valid until the hits target stored in state", () => {
-    const target = { hits: 500 } as unknown as Structure & { id: Id<Structure>; pos: RoomPosition };
-    expect(TASKS.repair.validate(creep(50, 0), target, { until: 900 })).toBe(true);
-    expect(TASKS.repair.validate(creep(50, 0), target, { until: 400 })).toBe(false);
+describe("TASKS end inside their own logic", () => {
+  it("repair ends at its `until` hits or when empty", () => {
+    const target = { hits: 500, hitsMax: 1000 } as unknown as T;
+    expect(TASKS.repair.ended(creep(50, 0), target, task({ until: 900 }))).toBe(false);
+    expect(TASKS.repair.ended(creep(50, 0), target, task({ until: 400 }))).toBe(true);
+    expect(TASKS.repair.ended(creep(0, 50), target, task({ until: 900 }))).toBe(true);
   });
 
-  it("harvest is done when full, spending tasks when empty", () => {
-    expect(TASKS.harvest.isDone(creep(50, 0), null, st)).toBe(true);
-    expect(TASKS.build.isDone(creep(0, 50), null, st)).toBe(true);
-    expect(TASKS.build.isDone(creep(10, 40), null, st)).toBe(false);
+  it("gather tasks end only when full, not after a partial load", () => {
+    const src = { energy: 1000 } as unknown as T;
+    const box = { store: { energy: 500 } } as unknown as T;
+    expect(TASKS.harvest.ended(creep(2, 48), src, task())).toBe(false);
+    expect(TASKS.harvest.ended(creep(50, 0), src, task())).toBe(true);
+    expect(TASKS.pickup.ended(creep(2, 48), {} as T, task())).toBe(false);
+    expect(TASKS.take.ended(creep(2, 48), box, task())).toBe(false);
+    expect(TASKS.take.ended(creep(50, 0), box, task())).toBe(true);
   });
 
-  it("invalid without a target", () => {
-    expect(TASKS.build.validate(creep(50, 0), null, st)).toBe(false);
+  it("harvest ends when the source is exhausted, take when the store is empty", () => {
+    expect(TASKS.harvest.ended(creep(2, 48), { energy: 0 } as unknown as T, task())).toBe(true);
+    expect(TASKS.take.ended(creep(2, 48), { store: { energy: 0 } } as unknown as T, task())).toBe(true);
   });
-});
 
-describe("gather tasks finish only when full", () => {
-  it("harvest, pickup and take are not done after a partial gather", () => {
-    for (const t of ["harvest", "pickup", "take"] as const) {
-      expect(TASKS[t].isDone(creep(2, 48), null, st)).toBe(false);
-      expect(TASKS[t].isDone(creep(50, 0), null, st)).toBe(true);
+  it("ends when the target is gone; mine never ends", () => {
+    for (const t of ["harvest", "pickup", "take", "build", "repair", "stock", "upgrade"] as const) {
+      expect(TASKS[t].ended(creep(10, 40), null, task())).toBe(true);
     }
+    expect(TASKS.mine.ended(creep(0, 0), null, task())).toBe(false);
   });
 
-  it("harvest is interrupted only when the source is empty or gone", () => {
-    const src = (energy: number) => ({ energy }) as unknown as Source & { pos: RoomPosition };
-    expect(TASKS.harvest.validate(creep(2, 48), src(1000), st)).toBe(true);
-    expect(TASKS.harvest.validate(creep(2, 48), src(0), st)).toBe(false);
-    expect(TASKS.harvest.validate(creep(2, 48), null, st)).toBe(false);
+  it("build ends when empty", () => {
+    expect(TASKS.build.ended(creep(0, 50), {} as T, task())).toBe(true);
+    expect(TASKS.build.ended(creep(10, 40), {} as T, task())).toBe(false);
   });
 });

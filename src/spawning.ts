@@ -80,7 +80,7 @@ function maxCarry(c: RoomCensus): number {
 }
 
 /**
- * Desired workers per room (the pool; jobs are split in src/jobs.ts). Sized as the sum of what used to be
+ * Desired workers per room (the pool; tasks are assigned in src/pools.ts). Sized as the sum of what used to be
  * harvesters (capped by free tiles per unmined source), upgraders and builders.
  */
 export function workerTarget(c: RoomCensus): number {
