@@ -35,4 +35,11 @@ if (result.ok !== 1) {
   console.error("Upload failed:", result);
   process.exit(1);
 }
-console.log(`Uploaded ${main.length} bytes to ${server} branch '${branch}'.`);
+// Read it back: the server can answer ok and still hold other code (an open in-game editor saves its own copy).
+const res = await fetch(`${server}/api/user/code?branch=${encodeURIComponent(branch)}`, { headers: { "X-Token": token, "X-Username": token } });
+const stored = (await res.json()).modules?.main ?? "";
+if (stored !== main) {
+  console.error(`Upload not stored: branch '${branch}' holds ${stored.length} bytes, expected ${main.length}.`);
+  process.exit(1);
+}
+console.log(`Uploaded ${main.length} bytes to ${server} branch '${branch}' (verified).`);
