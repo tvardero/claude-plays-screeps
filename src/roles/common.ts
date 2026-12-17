@@ -11,6 +11,7 @@ export const TASK_ICONS: Record<string, string> = {
   upgrade_controller: "⚡",
   emergency_deliver: "🚨",
   stockpile: "📦",
+  drop_off: "⬇",
   pickup: "🫳",
   take: "🔋",
   idle: "💤",
@@ -18,7 +19,7 @@ export const TASK_ICONS: Record<string, string> = {
 };
 
 /** Short bubble words for long task names. */
-const LABELS: Record<string, string> = { upgrade_controller: "upgrade", infinite_mine: "mine", recycle_self: "recycle", emergency_deliver: "urgent" };
+const LABELS: Record<string, string> = { upgrade_controller: "upgrade", infinite_mine: "mine", recycle_self: "recycle", emergency_deliver: "urgent", drop_off: "drop" };
 
 /** Bubble text: emoji plus task name, cut to say()'s 10-character limit. */
 export function bubble(name: string): string {

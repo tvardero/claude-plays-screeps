@@ -69,7 +69,7 @@ describe("then flags", () => {
     expect(TASKS.harvest.then).toBe("spend");
     expect(TASKS.pickup.then).toBe("spend");
     expect(TASKS.take.then).toBe("spend");
-    for (const t of ["deliver", "emergency_deliver", "build", "repair", "upgrade_controller", "stockpile"] as const) {
+    for (const t of ["deliver", "emergency_deliver", "build", "repair", "upgrade_controller", "stockpile", "drop_off"] as const) {
       expect(TASKS[t].then).toBe("gather");
     }
     expect(TASKS.infinite_mine.then).toBeUndefined();
