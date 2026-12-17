@@ -19,4 +19,5 @@
   up-to-date creeps of that role meet the target on their own (miners: a fresh miner on the same source;
   haulers: enough fresh haulers for the source), the cheapest outdated creep gets a `recycle_self` task (target: the spawn), drops
   its energy into the spawn or an extension on the way, and walks to the spawn for `recycleCreep`.
-  One creep at a time per room, never during recovery.
+  One creep at a time per room, never during recovery. Separately, an empty free worker near the end of its
+  life (see [Creep roles](Creep-roles#pools-and-conditions), rule 0) always recycles.

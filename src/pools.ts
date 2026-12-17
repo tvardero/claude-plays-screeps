@@ -63,11 +63,35 @@ const stockpile = assignTo("stockpile", (x) => findStorage(x.creep));
 const emergencyDeliver = assignTo("emergency_deliver", (x) => findEmergencyDeliver(x.creep));
 const upgrade = assignTo("upgrade_controller", (x) => (x.room.controller?.my ? x.room.controller : null));
 
+/** Ticks a gather-and-spend cycle needs on top of the walk back to the spawn. */
+export const CYCLE_TICKS = 60;
+
+/** Too little life left to gather and spend a load, then still walk to the spawn. Pure. */
+export function nearEndOfLife(ttl: number | undefined, toSpawn: number): boolean {
+  return ttl !== undefined && ttl < 2 * toSpawn + CYCLE_TICKS;
+}
+
+/** Closest own spawn of the creep's home room. */
+function homeSpawn(x: PoolCtx): StructureSpawn | null {
+  return x.creep.pos.findClosestByRange(FIND_MY_SPAWNS) ?? x.room.find(FIND_MY_SPAWNS)[0] ?? null;
+}
+
 /**
  * Worker conditions, in order. Low creeps gather (until full), carrying creeps spend. An empty creep with
  * nothing to gather passes none and stays free.
  */
 export const WORKER_CONDITIONS: Condition[] = [
+  // End of life: an empty worker that can't finish another cycle recycles, however many already do.
+  {
+    name: "empty and near end of life",
+    when: (x) => !x.carrying,
+    assign: (x) => {
+      const spawn = homeSpawn(x);
+      if (!spawn || !nearEndOfLife(x.creep.ticksToLive, x.creep.pos.getRangeTo(spawn))) return false;
+      setTask(x.creep, "recycle_self", spawn);
+      return true;
+    },
+  },
   // Gather.
   { name: "dropped energy", when: (x) => x.low, assign: assignTo("pickup", (x) => findDropped(x.creep)) },
   { name: "tombstone or ruin with energy", when: (x) => x.low, assign: assignTo("take", (x) => findRemains(x.creep)) },

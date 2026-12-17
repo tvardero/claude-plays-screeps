@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HAULER_CONDITIONS, LOW_SHARE, type PoolCtx, WORKER_CONDITIONS } from "../src/pools";
+import { HAULER_CONDITIONS, LOW_SHARE, nearEndOfLife, type PoolCtx, WORKER_CONDITIONS } from "../src/pools";
 import { emergencyMin, type TaskType } from "../src/tasks";
 
 /** Names of conditions whose `when` passes, in order (targets need game objects). */
@@ -17,6 +17,7 @@ function passing(energy: number, cap: number, held: Partial<Record<TaskType, num
 describe("WORKER_CONDITIONS", () => {
   it("an empty creep only gathers: dropped, remains, harvest, then stores", () => {
     expect(passing(0, 100)).toEqual([
+      "empty and near end of life",
       "dropped energy",
       "tombstone or ruin with energy",
       "harvesters below free tiles + 1",
@@ -70,5 +71,13 @@ describe("emergencyMin", () => {
   it("spawn 300, tower 500", () => {
     expect(emergencyMin(s("spawn", 300))).toBe(300);
     expect(emergencyMin(s("tower", 1000))).toBe(500);
+  });
+});
+
+describe("nearEndOfLife", () => {
+  it("recycles when the TTL can't cover a cycle plus the walk back", () => {
+    expect(nearEndOfLife(100, 10)).toBe(false);
+    expect(nearEndOfLife(70, 10)).toBe(true);
+    expect(nearEndOfLife(undefined, 10)).toBe(false);
   });
 });

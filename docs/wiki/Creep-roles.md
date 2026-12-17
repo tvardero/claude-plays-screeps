@@ -47,6 +47,7 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 
 | # | Condition | Task |
 | --- | --- | --- |
+| 0 | Empty, ticks to live under 2 × range to the spawn + 60 | recycle_self (even if another creep is already recycling) |
 | 1 | Low, dropped energy | pickup |
 | 2 | Low, tombstone or ruin with energy | take |
 | 3 | Low, a non-exhausted, not statically mined source has fewer harvesters than free tiles + 1 | harvest |
