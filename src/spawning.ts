@@ -74,10 +74,10 @@ export function haulersWanted(c: RoomCensus, s: SourceInfo): number {
 export function workerTarget(c: RoomCensus): number {
   const work = Math.max(1, workerBody(c.capacity).filter((p) => p === WORK).length);
   // A source gives 10 energy/tick (5 WORK). Workers spend about half their time walking,
-  // so aim for ~8 WORK per source, limited by the free tiles around it and 3 creeps.
+  // so aim for ~8 WORK per source, limited by the free tiles around it + 1 spare that waits nearby.
   const perSource = Math.ceil(8 / work);
   const manual = c.sources.filter((s) => !isStatic(c, s));
-  let harvest = manual.reduce((sum, s) => sum + Math.min(perSource, s.slots, 3), 0);
+  let harvest = manual.reduce((sum, s) => sum + Math.min(perSource, s.slots + 1), 0);
   if (manual.length === c.sources.length) harvest = Math.max(2, harvest);
   let upgrade = c.rcl < 2 ? 2 : work >= 4 ? 2 : 3;
   if (c.storedEnergy > 50000) upgrade++;

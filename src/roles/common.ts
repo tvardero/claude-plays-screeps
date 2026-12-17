@@ -17,6 +17,7 @@ export const TASK_ICONS: Record<string, string> = {
   pickup: "🫳",
   take: "🔋",
   idle: "💤",
+  wait: "⏳",
   recycle: "♻",
 };
 
@@ -55,8 +56,8 @@ export function sourceSlots(source: Source): number {
 }
 
 /**
- * Picks a source for a harvesting worker: the one with the lowest load per free tile, so a source
- * with 1 free tile gets 1 harvester. Miners and haulers do not count (miners use their own tile).
+ * Picks a source for a harvesting worker: the one with the lowest load per (free tiles + 1), so a source
+ * with 1 free tile gets 1 harvester plus 1 waiting nearby. Miners and haulers do not count (miners use their own tile).
  */
 export function assignSource(creep: Creep): Source | null {
   if (creep.memory.sourceId) {
@@ -71,7 +72,8 @@ export function assignSource(creep: Creep): Source | null {
       load.set(c.memory.sourceId, (load.get(c.memory.sourceId) ?? 0) + 1);
     }
   }
-  const ratio = (s: Source) => (load.get(s.id) ?? 0) / sourceSlots(s);
+  // Free tiles + 1: one spare worker waits nearby so mining never pauses.
+  const ratio = (s: Source) => (load.get(s.id) ?? 0) / (sourceSlots(s) + 1);
   const best = sources.reduce((a, b) => (ratio(a) <= ratio(b) ? a : b));
   creep.memory.sourceId = best.id;
   return best;
@@ -80,8 +82,20 @@ export function assignSource(creep: Creep): Source | null {
 export function harvest(creep: Creep): void {
   const source = assignSource(creep);
   if (!source) return;
+  if (creep.pos.isNearTo(source)) {
+    task(creep, "harvest");
+    creep.harvest(source);
+    return;
+  }
+  // Every free tile is taken: wait 2 tiles away (off the access tiles) and step in when one opens.
+  const full = source.pos.findInRange(FIND_CREEPS, 1).length >= sourceSlots(source);
+  if (full) {
+    task(creep, "wait");
+    if (!creep.pos.inRangeTo(source, 2)) go(creep, source, { range: 2 });
+    return;
+  }
   task(creep, "harvest");
-  if (creep.harvest(source) === ERR_NOT_IN_RANGE) go(creep, source);
+  go(creep, source);
 }
 
 /** Gets energy from dropped piles, containers or storage, falling back to harvesting. */

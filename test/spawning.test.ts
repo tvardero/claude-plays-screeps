@@ -29,21 +29,21 @@ const census = (over: Partial<RoomCensus> = {}): RoomCensus => {
 };
 
 describe("workerTarget", () => {
-  it("sums harvest (capped by free tiles and 3 per source), upgrade and build need", () => {
-    expect(workerTarget(census())).toBe(6 + 3);
-    expect(workerTarget(census({ sources: [src({ slots: 4 }), src({ slots: 1 })] }))).toBe(4 + 3);
+  it("sums harvest (capped by free tiles + 1 per source), upgrade and build need", () => {
+    expect(workerTarget(census())).toBe(8 + 3);
+    expect(workerTarget(census({ sources: [src({ slots: 4 }), src({ slots: 1 })] }))).toBe(5 + 2 + 3);
     expect(workerTarget(census({ sources: [src({ slots: 1 })] }))).toBe(2 + 3);
   });
 
   it("drops harvest need for statically mined sources", () => {
-    expect(workerTarget(census({ sources: [src({ container: true, miners: 1 }), src()] }))).toBe(3 + 3);
+    expect(workerTarget(census({ sources: [src({ container: true, miners: 1 }), src()] }))).toBe(4 + 3);
     expect(workerTarget(census({ sources: [src({ container: true, miners: 1 })] }))).toBe(3);
   });
 
   it("adds build, repair and stored-energy upgraders", () => {
-    expect(workerTarget(census({ buildRemaining: 15000 }))).toBe(11);
-    expect(workerTarget(census({ buildRemaining: 1000 }))).toBe(10);
-    expect(workerTarget(census({ repairNeeded: true }))).toBe(10);
+    expect(workerTarget(census({ buildRemaining: 15000 }))).toBe(13);
+    expect(workerTarget(census({ buildRemaining: 1000 }))).toBe(12);
+    expect(workerTarget(census({ repairNeeded: true }))).toBe(12);
     expect(workerTarget(census({ capacity: 800, storedEnergy: 300000, sources: [] }))).toBe(2 + 4);
   });
 });
@@ -88,15 +88,15 @@ describe("recycling", () => {
     expect(isOutdated(300, 550)).toBe(false);
   });
 
-  const counts = { worker: 10, miner: 0, hauler: 0 };
+  const counts = { worker: 12, miner: 0, hauler: 0 };
   const old = [{ name: "w_old", role: "worker" as const, cost: 200 }];
 
   it("recycles an outdated worker once up-to-date ones meet the target", () => {
-    expect(chooseRecycle(census({ counts, fresh: { ...counts, worker: 9 }, outdated: old }))).toBe("w_old");
+    expect(chooseRecycle(census({ counts, fresh: { ...counts, worker: 11 }, outdated: old }))).toBe("w_old");
   });
 
   it("keeps it while the replacement is missing", () => {
-    expect(chooseRecycle(census({ counts, fresh: { ...counts, worker: 8 }, outdated: old }))).toBeNull();
+    expect(chooseRecycle(census({ counts, fresh: { ...counts, worker: 10 }, outdated: old }))).toBeNull();
   });
 
   it("never recycles during recovery", () => {

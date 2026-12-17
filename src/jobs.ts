@@ -132,7 +132,7 @@ function demand(room: Room): Demand {
       creeps.some((c) => c.memory.role === "hauler" && c.memory.sourceId === s.id);
     if (!mined) {
       covered = false;
-      harvestSlots += sourceSlots(s);
+      harvestSlots += sourceSlots(s) + 1; // + 1 spare waiting nearby
     }
   }
   const towers = structures<StructureTower>(room, STRUCTURE_TOWER);
