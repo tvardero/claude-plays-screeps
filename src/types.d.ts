@@ -10,9 +10,6 @@ interface CreepMemory {
     type: string;
     target?: string;
     since: number;
-    /** wait: the tile it stands on, once picked. */
-    x?: number;
-    y?: number;
     /** repair: stop at this many hits. */
     until?: number;
   };

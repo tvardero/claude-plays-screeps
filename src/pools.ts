@@ -5,7 +5,7 @@
  * position and cargo and the room's state (`PoolCtx`).
  * Haulers: each pickup goes to the closest free empty hauler; carrying haulers run `HAULER_CONDITIONS`.
  * Miners are not pooled: their `mine` task never ends.
- * Emergencies erase one busy worker's task so the pool reassigns it at once.
+ * When the spawn starves, one busy worker's task is erased so the pool reassigns it at once.
  */
 import { buildPriority } from "./construction/layout";
 import { roomIndex, structures } from "./core/cache";
@@ -21,7 +21,6 @@ import {
   findRepair,
   findSite,
   findStore,
-  findWaitSpot,
   holding,
   isMined,
   setTask,
@@ -36,8 +35,6 @@ export const SHARES: Share[] = ["harvest", "build", "repair", "upgrade"];
 const DEMAND_TTL = 20;
 /** Repair picked roads and containers up to this share of hits. */
 const REPAIR_TO = 0.9;
-/** Interrupt a worker to upgrade once the downgrade timer has lost this share with nobody upgrading. */
-const DOWNGRADE_ALARM = 0.9;
 
 export interface Demand {
   /** Harvest tiles (plus one spare each) at sources nobody statically mines. */
@@ -112,6 +109,8 @@ const assignTo = (type: TaskType, find: (x: PoolCtx) => (_HasId & { pos: RoomPos
   };
 
 const deliver = assignTo("deliver", (x) => claimFillTarget(x.creep));
+const deliverCore = assignTo("deliver", (x) => claimFillTarget(x.creep, (s) => s.structureType !== STRUCTURE_EXTENSION));
+const deliverExtensions = assignTo("deliver", (x) => claimFillTarget(x.creep, (s) => s.structureType === STRUCTURE_EXTENSION));
 const upgrade = assignTo("upgrade_controller", (x) => (x.room.controller?.my ? x.room.controller : null));
 const build = assignTo("build", (x) => findSite(x.creep, buildPriority));
 const stockController = assignTo("stock", (x) => {
@@ -119,34 +118,28 @@ const stockController = assignTo("stock", (x) => {
   return box && box.store.getFreeCapacity(RESOURCE_ENERGY) > 0 ? box : null;
 });
 const builders = (x: PoolCtx) => x.holding("build");
-const harvesters = (x: PoolCtx) => x.holding("harvest") + x.holding("wait");
 
 /**
- * Worker conditions, in order. Emergencies spend any load; low creeps gather (until full); carrying
- * creeps spend. An empty creep with nothing to gather passes none and stays free.
+ * Worker conditions, in order. The emergency spends any load; low creeps gather (until full);
+ * carrying creeps spend. An empty creep with nothing to gather passes none and stays free.
  */
 export const WORKER_CONDITIONS: Condition[] = [
-  // Emergencies.
+  // Emergency.
   { name: "spawn starving, nobody delivers", when: (x) => x.carrying && x.starving && x.holding("deliver") === 0, assign: deliver },
-  { name: "nobody upgrades", when: (x) => x.carrying && x.holding("upgrade_controller") === 0, assign: upgrade },
   // Gather.
   { name: "dropped energy", when: (x) => x.low, assign: assignTo("pickup", (x) => findDropped(x.creep)) },
   { name: "tombstone or ruin with energy", when: (x) => x.low, assign: assignTo("take", (x) => findRemains(x.creep)) },
-  { name: "free tile at a source", when: (x) => x.low, assign: assignTo("harvest", (x) => findHarvestSpot(x.creep)) },
+  { name: "free tile at a source (+1)", when: (x) => x.low, assign: assignTo("harvest", (x) => findHarvestSpot(x.creep)) },
   { name: "energy in storage or containers", when: (x) => x.low, assign: assignTo("take", (x) => findStore(x.creep)) },
-  {
-    name: "spare at a busy source",
-    when: (x) => x.low && harvesters(x) < x.want.harvest,
-    assign: assignTo("wait", (x) => findWaitSpot(x.creep)),
-  },
   // Spend.
   {
     name: "damaged tower or spawn",
     when: (x) => x.carrying,
     assign: assignTo("repair", (x) => findCriticalRepair(x.room)),
   },
-  { name: "spawn, extensions or towers need energy", when: (x) => x.carrying && (!x.d.haulersCover || x.starving), assign: deliver },
+  { name: "spawn or towers need energy", when: (x) => x.carrying && (!x.d.haulersCover || x.starving), assign: deliverCore },
   { name: "fewer than 2 upgraders", when: (x) => x.carrying && x.holding("upgrade_controller") < 2, assign: upgrade },
+  { name: "extensions need energy", when: (x) => x.carrying && (!x.d.haulersCover || x.starving), assign: deliverExtensions },
   { name: "builders below share", when: (x) => x.carrying && builders(x) < x.want.build, assign: build },
   {
     name: "repairers below share",
@@ -280,28 +273,19 @@ function matchHaulers(room: Room, free: Creep[]): void {
 }
 
 /**
- * Emergency: nobody upgrades and the downgrade timer has run down past the alarm, or the spawn starves
- * with nobody delivering and no harvest going on. If no free worker can take it, erase the task of the
- * fullest busy worker (not one already doing the urgent thing); the pool reassigns it right away.
+ * Emergency: the spawn starves with nobody delivering and no harvest going on. If no free worker carries
+ * energy, erase the task of the fullest busy worker; the pool reassigns it right away (condition 1).
  */
 function emergencies(room: Room, workers: Creep[]): void {
-  const ctrl = room.controller!;
-  const urgent: TaskType[] = [];
-  if (holding(room.name, "upgrade_controller") === 0 && ctrl.ticksToDowngrade < CONTROLLER_DOWNGRADE[ctrl.level] * DOWNGRADE_ALARM) {
-    urgent.push("upgrade_controller");
-  }
-  if (!demand(room).haulersCover && starving(room) && holding(room.name, "deliver") === 0 && holding(room.name, "harvest") === 0) {
-    urgent.push("deliver");
-  }
-  for (const type of urgent) {
-    if (workers.some((w) => !w.memory.task && w.store[RESOURCE_ENERGY] > 0)) continue;
-    const victim = workers
-      .filter((w) => w.memory.task && w.memory.task.type !== type && w.store[RESOURCE_ENERGY] > 0)
-      .sort((a, b) => b.store[RESOURCE_ENERGY] - a.store[RESOURCE_ENERGY])[0];
-    if (!victim) continue;
-    log.info("pools", `${room.name}: emergency ${type}, ${victim.name} interrupted (${victim.memory.task!.type})`);
-    clearTask(victim);
-  }
+  if (demand(room).haulersCover || !starving(room)) return;
+  if (holding(room.name, "deliver") > 0 || holding(room.name, "harvest") > 0) return;
+  if (workers.some((w) => !w.memory.task && w.store[RESOURCE_ENERGY] > 0)) return;
+  const victim = workers
+    .filter((w) => w.memory.task && w.store[RESOURCE_ENERGY] > 0)
+    .sort((a, b) => b.store[RESOURCE_ENERGY] - a.store[RESOURCE_ENERGY])[0];
+  if (!victim) return;
+  log.info("pools", `${room.name}: spawn starving, ${victim.name} interrupted (${victim.memory.task!.type})`);
+  clearTask(victim);
 }
 
 /** The pools process: emergencies, then every free worker and hauler gets a task if a condition passes. */

@@ -13,7 +13,6 @@ export const TASK_ICONS: Record<string, string> = {
   pickup: "🫳",
   take: "🔋",
   idle: "💤",
-  wait: "⏳",
   recycle_self: "♻",
 };
 

@@ -1,7 +1,6 @@
 /**
  * Tasks. A creep's current task is `creep.memory.task`, a flat object: `type` picks the logic in `TASKS`,
- * `target` is the target's id, fixed at assignment (never re-searched), `since` the start tick, and any other field is type-specific (`x`/`y` the standing tile for wait,
- * `until` for repair). No task means the creep is free and its pool (src/pools.ts) assigns one.
+ * `target` is the target's id, fixed at assignment (never re-searched), `since` the start tick, and any other field is type-specific (`until` for repair). No task means the creep is free and its pool (src/pools.ts) assigns one.
  * Each task's own logic decides when it ends (`ended`); pools may also erase a task (emergencies).
  */
 import { roomIndex, structures } from "./core/cache";
@@ -11,7 +10,6 @@ import { claimFillTarget, controllerContainer, controllerLink, needsEnergy, sour
 
 export type TaskType =
   | "harvest"
-  | "wait"
   | "pickup"
   | "take"
   | "deliver"
@@ -50,15 +48,6 @@ export const TASKS: Record<TaskType, TaskDef> = {
     run: (c, t) => {
       if (c.harvest(t as Source) === ERR_NOT_IN_RANGE) go(c, t!);
     },
-  },
-  /**
-   * Spare harvester near a busy source. Walks to range 2 and stands still there on a free
-   * tile (no structure, site, creep or other object, not next to the source), kept in `x`/`y`, and steps
-   * off when that tile gets taken. Ends when a tile next to the source frees up.
-   */
-  wait: {
-    ended: (_c, t) => !t || (t as Source).pos.findInRange(FIND_CREEPS, 1).length < sourceSlots(t as Source),
-    run: (c, t, task) => runWait(c, t as Source, task),
   },
   /** Ends when the pile is gone or the creep is full. */
   pickup: {
@@ -170,53 +159,6 @@ export const TASKS: Record<TaskType, TaskDef> = {
     },
   },
 };
-
-// ---- wait spot ----
-
-/** Range from the source within which a waiting creep stands still. */
-const WAIT_RANGE = 2;
-
-/** Free tile to stand on: at range 2 (WAIT_RANGE) of the source, not a wall, nothing on it but this creep. */
-function freeSpot(room: Room, x: number, y: number, source: Source, self: Creep): boolean {
-  if (x < 1 || y < 1 || x > 48 || y > 48) return false;
-  const r = Math.max(Math.abs(x - source.pos.x), Math.abs(y - source.pos.y));
-  if (r < 2 || r > WAIT_RANGE) return false;
-  if (room.getTerrain().get(x, y) === TERRAIN_MASK_WALL) return false;
-  return room.lookAt(x, y).every((o) => o.type === LOOK_TERRAIN || o.type === LOOK_FLAGS || (o.type === LOOK_CREEPS && o.creep!.name === self.name));
-}
-
-function runWait(c: Creep, source: Source | null, task: Task): void {
-  if (!source) return;
-  if (c.pos.getRangeTo(source) > WAIT_RANGE) {
-    delete task.x;
-    delete task.y;
-    // Far away: just walk; within a few tiles, pick the exact free tile and walk to it.
-    if (c.pos.getRangeTo(source) > WAIT_RANGE + 2) return go(c, source, { range: WAIT_RANGE });
-  }
-  if (task.x !== undefined && task.y !== undefined) {
-    if (c.pos.x === task.x && c.pos.y === task.y) return; // standing still
-    if (freeSpot(c.room, task.x, task.y, source, c)) return go(c, new RoomPosition(task.x, task.y, c.room.name), { range: 0 });
-  }
-  // Pick a spot: where it stands if that is free, else the closest free tile in range.
-  if (freeSpot(c.room, c.pos.x, c.pos.y, source, c)) {
-    task.x = c.pos.x;
-    task.y = c.pos.y;
-    return;
-  }
-  let best: { x: number; y: number; d: number } | null = null;
-  for (let dx = -WAIT_RANGE; dx <= WAIT_RANGE; dx++) {
-    for (let dy = -WAIT_RANGE; dy <= WAIT_RANGE; dy++) {
-      const x = source.pos.x + dx;
-      const y = source.pos.y + dy;
-      const d = Math.max(Math.abs(x - c.pos.x), Math.abs(y - c.pos.y));
-      if ((!best || d < best.d) && freeSpot(c.room, x, y, source, c)) best = { x, y, d };
-    }
-  }
-  if (!best) return;
-  task.x = best.x;
-  task.y = best.y;
-  go(c, new RoomPosition(best.x, best.y, c.room.name), { range: 0 });
-}
 
 // ---- source bookkeeping ----
 
@@ -336,21 +278,13 @@ export function findRemains(creep: Creep, min = 20): Tombstone | Ruin | null {
   return creep.pos.findClosestByRange(all);
 }
 
-/** Non-exhausted, not statically mined source with a free tile, least loaded first. */
+/** Non-exhausted, not statically mined source with fewer harvesters than free tiles + 1, least loaded first. */
 export function findHarvestSpot(creep: Creep): Source | null {
   const open = creep.room
     .find(FIND_SOURCES)
-    .filter((s) => s.energy > 0 && !isMined(s) && targeting(s.id) < sourceSlots(s));
+    .filter((s) => s.energy > 0 && !isMined(s) && targeting(s.id) < sourceSlots(s) + 1);
   if (open.length === 0) return null;
   return open.reduce((a, b) => (targeting(a.id) / sourceSlots(a) <= targeting(b.id) / sourceSlots(b) ? a : b));
-}
-
-/** A busy, non-exhausted source that still has room for its one spare waiting nearby. */
-export function findWaitSpot(creep: Creep): Source | null {
-  const spare = creep.room
-    .find(FIND_SOURCES)
-    .filter((s) => s.energy > 0 && !isMined(s) && targeting(s.id) === sourceSlots(s));
-  return creep.pos.findClosestByRange(spare);
 }
 
 /** Closest storage or container (not a source container while a hauler pool covers it) with energy to give. */

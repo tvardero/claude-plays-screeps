@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { migrateCreep } from "../src/core/memory";
 
-describe("migrateCreep (v10)", () => {
+describe("migrateCreep (v11)", () => {
   it("renames room, drops job fields and keeps a current worker task", () => {
     const task = { type: "build", id: "s1", since: 5 };
     expect(migrateCreep({ role: "worker", room: "E6S27", job: "build", jobSince: 3, working: true, task }, 10)).toEqual({
@@ -13,9 +13,9 @@ describe("migrateCreep (v10)", () => {
     expect(migrateCreep({ role: "worker", homeRoom: "R", task: current }, 10).task).toEqual(current);
   });
 
-  it("flattens task.state onto the task", () => {
+  it("flattens task.state onto the task, turns wait into harvest", () => {
     const wait = { type: "wait", id: "src", since: 5, state: { range: 2 } };
-    expect(migrateCreep({ role: "worker", homeRoom: "R", task: wait }, 10).task).toEqual({ type: "wait", target: "src", since: 5 });
+    expect(migrateCreep({ role: "worker", homeRoom: "R", task: wait }, 10).task).toEqual({ type: "harvest", target: "src", since: 5 });
     const deliver = { type: "deliver", id: "x", since: 5, state: { amount: 50 } };
     expect(migrateCreep({ role: "worker", homeRoom: "R", task: deliver }, 10).task).toEqual({ type: "deliver", target: "x", since: 5 });
   });
@@ -46,5 +46,10 @@ describe("migrateCreep (v10)", () => {
       homeRoom: "R",
       task: { type: "recycle_self", since: 10 },
     });
+  });
+
+  it("turns a v10 wait with its tile into harvest", () => {
+    const wait = { type: "wait", target: "s", since: 1, x: 3, y: 4 };
+    expect(migrateCreep({ role: "worker", homeRoom: "R", task: wait }, 10).task).toEqual({ type: "harvest", target: "s", since: 1 });
   });
 });

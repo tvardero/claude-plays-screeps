@@ -24,7 +24,6 @@ pool erases it in an emergency.
 | `pickup` | pile gone or creep full |
 | `harvest` | creep full (never after a partial harvest), source exhausted or gone |
 | `take` (container, link, storage, tombstone, ruin) | store empty or creep full |
-| `wait` (spare near a busy source) | a tile next to the source frees up. Walks to range 2 and stands still there on a free tile (no road, rampart, structure, site, creep or other object, not next to the source), cached in `x`/`y`, and moves off when that tile gets taken |
 | `deliver` (spawn, extension, tower) | creep empty or target needs nothing more (after other carriers' claims) |
 | `build` | creep empty or site finished |
 | `repair` | creep empty or target reached `until` |
@@ -47,20 +46,22 @@ pool erases it in an emergency.
 | # | Condition | Task |
 | --- | --- | --- |
 | 1 | Carrying, spawn starving, nobody delivers | deliver |
-| 2 | Carrying, nobody upgrades | upgrade_controller (the upgrader guarantee) |
-| 3 | Low, dropped energy | pickup |
-| 3b | Low, tombstone or ruin with energy | take |
-| 4 | Low, free tile at a non-exhausted, not statically mined source | harvest |
+| 2 | Low, dropped energy | pickup |
+| 3 | Low, tombstone or ruin with energy | take |
+| 4 | Low, non-exhausted, not statically mined source with fewer harvesters than free tiles + 1 | harvest |
 | 5 | Low, energy in storage or a container | take |
-| 6 | Low, harvesters below share, busy source has no spare yet | wait |
-| 7 | Carrying, damaged tower or spawn | repair (to full) |
-| 8 | Carrying, a spawn/extension/tower needs energy (haulers do not cover, or the spawn starves) | deliver |
-| 9 | Carrying, fewer than 2 upgraders | upgrade_controller |
+| 6 | Carrying, damaged tower or spawn | repair (to full) |
+| 7 | Carrying, spawn or a tower needs energy (haulers do not cover, or the spawn starves) | deliver |
+| 8 | Carrying, fewer than 2 upgraders | upgrade_controller |
+| 9 | Carrying, an extension needs energy (haulers do not cover, or the spawn starves) | deliver |
 | 10 | Carrying, builders below share | build |
 | 11 | Carrying, repairers below share | repair roads/containers (to 90%) |
 | 12 | Carrying, upgraders at share, controller container has room | stock |
 | 13 | Carrying, any construction site | build |
 | 14 | Carrying | upgrade_controller |
+
+**Spawn starving** means the spawn and extensions together hold less than `min(300, energy capacity)`:
+the room can't afford even a basic creep.
 
 An empty creep with nothing to gather passes none (non-energy cargo is not handled yet).
 
@@ -69,17 +70,17 @@ An empty creep with nothing to gather passes none (non-energy cargo is not handl
 - **Hauler pool**: pickups (tombstones and ruins with 50+, spills near sources, source containers with 100+) are sorted by amount; each
   goes to the closest free empty hauler while energy is left after what busy haulers will take. Free
   carrying haulers run `HAULER_CONDITIONS`: deliver, stock the controller container, store in storage.
-- **Emergencies** (pools process): when nobody upgrades and the controller has lost 10% of its downgrade
-  timer, or the spawn starves with nobody delivering or harvesting, and no free carrying worker exists, the
-  fullest busy worker's task is erased; the pool reassigns it at once (condition 1 or 2 catches it).
+- **Emergency** (pools process): when the spawn starves with nobody delivering or harvesting, and no free
+  carrying worker exists, the fullest busy worker's task is erased; the pool reassigns it at once (condition 1).
+  There is no upgrade emergency: a carrying creep reaches condition 8 in the normal order.
 - To add behavior, add a condition (and a task type in `TASKS` if needed).
 - Delivery targets are sticky claims: a carrier keeps its extension until it is full, and its load counts
   against it for every other carrier.
-- To add behavior, add a rule to `RULES` (and a task type to `TASKS` if needed).
 - Room estimates are cached in the heap for 20 ticks; per-tick task counts are kept in the heap. Every new
   task shows its bubble.
 - Harvesting workers pick the open source with the lowest load per free tile, counted from current tasks.
-  When every free tile is taken, one spare waits 2 tiles away (bubble ⏳ wait) and steps in as soon as one opens.
+  Each source takes free tiles + 1 harvesters: the extra one keeps pathing to the source and starts
+  harvesting as soon as a tile opens.
   With static mining the replacement miner is pre-spawned instead (see [Economy](Economy)).
 
 - Movement goes through `go()` (`src/core/move.ts`): PathFinder paths cached per creep in the global
@@ -88,6 +89,6 @@ An empty creep with nothing to gather passes none (non-energy cargo is not handl
   stuck for 2 ticks (then around creeps). Set `Memory.visualizePaths = true` to draw paths
   (dashed white lines, costs CPU, off by default).
 - A creep shows an emoji speech bubble only when its task changes: harvest/infinite_mine ⛏️, deliver 🚚, haul 📥,
-  build 🔨, repair 🔧, upgrade_controller ⚡, stock 📦, pickup 🫳, take 🔋, idle 💤, wait ⏳, recycle_self ♻, shown as emoji plus word (for example "⛏ harvest"; long names are shortened: "⚡ upgrade", "⛏ mine", "♻ recycle"). Bubbles are private unless `Memory.publicSay = true`; `Memory.sayEveryTick = true` shows them every tick.
+  build 🔨, repair 🔧, upgrade_controller ⚡, stock 📦, pickup 🫳, take 🔋, idle 💤, recycle_self ♻, shown as emoji plus word (for example "⛏ harvest"; long names are shortened: "⚡ upgrade", "⛏ mine", "♻ recycle"). Bubbles are private unless `Memory.publicSay = true`; `Memory.sayEveryTick = true` shows them every tick.
 - Each creep runs in its own try/catch, so one bad creep does not stop the others.
 - Creeps with an unknown role are ignored.

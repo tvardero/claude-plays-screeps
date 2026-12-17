@@ -38,18 +38,18 @@ export function needsEnergy(s: Fillable, self?: Creep): number {
   return s.store.getFreeCapacity(RESOURCE_ENERGY) - ((claims.amounts.get(s.id) ?? 0) - mine);
 }
 
-/** The creep's claimed fill target, kept while it needs energy; else the closest spawn/extension, then tower. */
-export function claimFillTarget(creep: Creep): Fillable | null {
+/** The creep's claimed fill target, kept while it needs energy; else the closest spawn/extension, then tower (`only` narrows the kinds). */
+export function claimFillTarget(creep: Creep, only?: (s: Fillable) => boolean): Fillable | null {
   rebuildClaims();
   const kept = sticky[creep.name] ? Game.getObjectById(sticky[creep.name]) : null;
-  if (kept && needsEnergy(kept, creep) > 0) return kept;
+  if (kept && needsEnergy(kept, creep) > 0 && (!only || only(kept))) return kept;
   if (kept) release(creep, kept.id);
   const room = creep.room;
   const core = [
     ...structures<StructureSpawn>(room, STRUCTURE_SPAWN),
     ...structures<StructureExtension>(room, STRUCTURE_EXTENSION),
-  ].filter((s) => s.my && needsEnergy(s) > 0);
-  const towers = structures<StructureTower>(room, STRUCTURE_TOWER).filter((s) => s.my && needsEnergy(s) > 0);
+  ].filter((s) => s.my && needsEnergy(s) > 0 && (!only || only(s)));
+  const towers = structures<StructureTower>(room, STRUCTURE_TOWER).filter((s) => s.my && needsEnergy(s) > 0 && (!only || only(s)));
   const pool: Fillable[] = core.length > 0 ? core : towers;
   const target = creep.pos.findClosestByRange(pool);
   if (target) {

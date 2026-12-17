@@ -39,38 +39,38 @@ describe("WORKER_CONDITIONS", () => {
     expect(passing(0, 100, {}, { upgrade_controller: 2 })).toEqual([
       "dropped energy",
       "tombstone or ruin with energy",
-      "free tile at a source",
+      "free tile at a source (+1)",
       "energy in storage or containers",
-      "spare at a busy source",
     ]);
   });
 
-  it("guarantees an upgrader: any carrying creep upgrades when nobody does", () => {
-    expect(passing(10, 100)[0]).toBe("nobody upgrades");
-    expect(passing(100, 100, {}, { upgrade_controller: 1 })).not.toContain("nobody upgrades");
+  it("a carrying creep with nobody upgrading reaches the normal upgrade rule after spawn and towers", () => {
+    const names = passing(100, 100);
+    expect(names.indexOf("fewer than 2 upgraders")).toBe(names.indexOf("spawn or towers need energy") + 1);
   });
 
   it("a starving spawn comes first", () => {
     expect(passing(10, 100, { starving: true })[0]).toBe("spawn starving, nobody delivers");
   });
 
-  it("a full creep spends: critical repair, deliver, second upgrader, build share", () => {
+  it("a full creep spends: critical repair, spawn and towers, second upgrader, extensions, build share", () => {
     const names = passing(100, 100, {}, { upgrade_controller: 1 });
-    expect(names.slice(0, 4)).toEqual([
+    expect(names.slice(0, 5)).toEqual([
       "damaged tower or spawn",
-      "spawn, extensions or towers need energy",
+      "spawn or towers need energy",
       "fewer than 2 upgraders",
+      "extensions need energy",
       "builders below share",
     ]);
   });
 
   it("a low creep tops up before spending, and spends when nothing is left to gather", () => {
     const names = passing(20, 100, {}, { upgrade_controller: 2 });
-    expect(names.indexOf("free tile at a source")).toBeLessThan(names.indexOf("spawn, extensions or towers need energy"));
+    expect(names.indexOf("free tile at a source (+1)")).toBeLessThan(names.indexOf("spawn or towers need energy"));
     expect(names).toContain("upgrade");
   });
 
   it("with haulers covering, workers deliver only when the spawn starves", () => {
-    expect(passing(100, 100, { d: d({ haulersCover: true }) }, { upgrade_controller: 2 })).not.toContain("spawn, extensions or towers need energy");
+    expect(passing(100, 100, { d: d({ haulersCover: true }) }, { upgrade_controller: 2 })).not.toContain("extensions need energy");
   });
 });
