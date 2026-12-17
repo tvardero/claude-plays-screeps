@@ -1,0 +1,32 @@
+// Minimal Screeps globals for unit tests.
+const g = globalThis as Record<string, unknown>;
+Object.assign(g, {
+  WORK: "work",
+  CARRY: "carry",
+  MOVE: "move",
+  ATTACK: "attack",
+  RANGED_ATTACK: "ranged_attack",
+  HEAL: "heal",
+  CLAIM: "claim",
+  TOUGH: "tough",
+  RESOURCE_ENERGY: "energy",
+  MAX_CREEP_SIZE: 50,
+  BODYPART_COST: { move: 50, work: 100, carry: 50, attack: 80, ranged_attack: 150, heal: 250, claim: 600, tough: 10 },
+});
+
+export function mockGame(overrides: Record<string, unknown> = {}): void {
+  let cpu = 0;
+  g.Game = {
+    time: 100,
+    cpu: { limit: 20, bucket: 10000, getUsed: () => (cpu += 0.5) },
+    gcl: { level: 1, progress: 0, progressTotal: 1000 },
+    gpl: { level: 0 },
+    market: { credits: 0 },
+    rooms: {},
+    creeps: {},
+    ...overrides,
+  };
+  g.Memory = { creeps: {} };
+  g.RawMemory = { segments: {} as Record<number, string>, get: () => "{}" };
+  g.console = console;
+}

@@ -1,0 +1,24 @@
+services:
+  screeps:
+    image: screepers/screeps-launcher
+    volumes:
+      - ./config.yml:/screeps/config.yml
+      - ./data/screeps:/screeps
+    ports:
+      - "21025:21025/tcp"
+    environment:
+      STEAM_KEY: ${STEAM_KEY:?set STEAM_KEY}
+      MONGO_HOST: mongo
+      REDIS_HOST: redis
+    depends_on: [mongo, redis]
+    restart: unless-stopped
+  mongo:
+    image: mongo:7
+    volumes:
+      - ./data/mongo:/data/db
+    restart: unless-stopped
+  redis:
+    image: redis:7
+    volumes:
+      - ./data/redis:/data
+    restart: unless-stopped
