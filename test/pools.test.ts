@@ -68,7 +68,7 @@ describe("WORKER_CONDITIONS", () => {
     expect(HAULER_CONDITIONS.map((c) => c.name)).toEqual([
       "spawn or tower below minimum",
       "spawn, tower or extension not full",
-      "controller container has room",
+      "controller container has room, below RCL 8",
       "stockpile",
     ]);
   });

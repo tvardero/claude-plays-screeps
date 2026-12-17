@@ -6,14 +6,7 @@
 import { roomIndex, structures } from "./core/cache";
 import { go, withCreeps } from "./core/move";
 import { bubble } from "./roles/common";
-import {
-  claimFillTarget,
-  controllerContainer,
-  controllerLink,
-  needsEnergy,
-  sourceContainer,
-  sourceLink,
-} from "./roles/logistics";
+import { claimFillTarget, controllerContainer, controllerLink, needsEnergy, sourceContainer, sourceLink } from "./roles/logistics";
 
 export type TaskType =
   | "harvest"
@@ -47,8 +40,7 @@ const empty = (c: Creep) => energy(c) === 0;
 /** Energy stores next to the controller (link, container) that upgraders refill from. */
 function controllerStores(room: Room): (StructureLink | StructureContainer)[] {
   return [controllerLink(room), controllerContainer(room)].filter(
-    (s): s is StructureLink | StructureContainer =>
-      !!s && s.store[RESOURCE_ENERGY] > 0,
+    (s): s is StructureLink | StructureContainer => !!s && s.store[RESOURCE_ENERGY] > 0,
   );
 }
 
@@ -79,10 +71,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
       }
       if (c.pos.isNearTo(source)) c.harvest(source);
       if (task.x !== undefined && task.y !== undefined) {
-        if (c.pos.x !== task.x || c.pos.y !== task.y)
-          go(c, new RoomPosition(task.x, task.y, source.room.name), {
-            range: 0,
-          });
+        if (c.pos.x !== task.x || c.pos.y !== task.y) go(c, new RoomPosition(task.x, task.y, source.room.name), { range: 0 });
       } else if (!c.pos.isNearTo(source)) go(c, source);
     },
   },
@@ -97,14 +86,9 @@ export const TASKS: Record<TaskType, TaskDef> = {
   /** Withdraw from a container, link, storage, tombstone or ruin. Ends when it is empty or the creep is full. */
   take: {
     then: "spend",
-    ended: (c, t) =>
-      !t || (t as StructureContainer).store[RESOURCE_ENERGY] === 0 || full(c),
+    ended: (c, t) => !t || (t as StructureContainer).store[RESOURCE_ENERGY] === 0 || full(c),
     run: (c, t) => {
-      if (
-        c.withdraw(t as StructureContainer, RESOURCE_ENERGY) ===
-        ERR_NOT_IN_RANGE
-      )
-        go(c, t!);
+      if (c.withdraw(t as StructureContainer, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
     },
   },
   /**
@@ -114,33 +98,17 @@ export const TASKS: Record<TaskType, TaskDef> = {
    */
   deliver: {
     then: "gather",
-    ended: (c, t) =>
-      !t ||
-      empty(c) ||
-      (isFillable(t)
-        ? needsEnergy(t, c) <= 0
-        : (t as StructureContainer).store.getFreeCapacity(RESOURCE_ENERGY) ===
-          0),
+    ended: (c, t) => !t || empty(c) || (isFillable(t) ? needsEnergy(t, c) <= 0 : (t as StructureContainer).store.getFreeCapacity(RESOURCE_ENERGY) === 0),
     run: (c, t) => {
-      if (
-        c.transfer(t as StructureExtension, RESOURCE_ENERGY) ===
-        ERR_NOT_IN_RANGE
-      )
-        go(c, t!);
+      if (c.transfer(t as StructureExtension, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
     },
   },
   /** Put energy into storage (terminal later). Ends when the creep is empty or storage is full. */
   stockpile: {
     then: "gather",
-    ended: (c, t) =>
-      !t ||
-      empty(c) ||
-      (t as StructureStorage).store.getFreeCapacity(RESOURCE_ENERGY) === 0,
+    ended: (c, t) => !t || empty(c) || (t as StructureStorage).store.getFreeCapacity(RESOURCE_ENERGY) === 0,
     run: (c, t) => {
-      if (
-        c.transfer(t as StructureStorage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE
-      )
-        go(c, t!);
+      if (c.transfer(t as StructureStorage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
     },
   },
   /**
@@ -151,8 +119,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
     then: "gather",
     ended: (c, t) => !t || empty(c) || !belowMin(t as StructureSpawn),
     run: (c, t) => {
-      if (c.transfer(t as StructureSpawn, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE)
-        go(c, t!);
+      if (c.transfer(t as StructureSpawn, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
     },
   },
   /** Ends when the creep is empty or the site is finished. */
@@ -160,20 +127,15 @@ export const TASKS: Record<TaskType, TaskDef> = {
     then: "gather",
     ended: (c, t) => !t || empty(c),
     run: (c, t) => {
-      if (c.build(t as ConstructionSite) === ERR_NOT_IN_RANGE)
-        go(c, t!, { range: 3 });
+      if (c.build(t as ConstructionSite) === ERR_NOT_IN_RANGE) go(c, t!, { range: 3 });
     },
   },
   /** Ends when the creep is empty or the structure reaches `until` hits. */
   repair: {
     then: "gather",
-    ended: (c, t, task) =>
-      !t ||
-      empty(c) ||
-      (t as Structure).hits >= (task.until ?? (t as Structure).hitsMax),
+    ended: (c, t, task) => !t || empty(c) || (t as Structure).hits >= (task.until ?? (t as Structure).hitsMax),
     run: (c, t) => {
-      if (c.repair(t as Structure) === ERR_NOT_IN_RANGE)
-        go(c, t!, { range: 3 });
+      if (c.repair(t as Structure) === ERR_NOT_IN_RANGE) go(c, t!, { range: 3 });
     },
   },
   /**
@@ -182,15 +144,11 @@ export const TASKS: Record<TaskType, TaskDef> = {
    */
   upgrade_controller: {
     then: "gather",
-    ended: (c, t) =>
-      !t ||
-      !(t as StructureController).my ||
-      (empty(c) && controllerStores(c.room).length === 0),
+    ended: (c, t) => !t || !(t as StructureController).my || (empty(c) && controllerStores(c.room).length === 0),
     run: (c, t) => {
       if (empty(c)) {
         const store = c.pos.findClosestByRange(controllerStores(c.room));
-        if (store && c.withdraw(store, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE)
-          go(c, store);
+        if (store && c.withdraw(store, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, store);
         return;
       }
       const ctrl = t as StructureController;
@@ -220,16 +178,12 @@ export const TASKS: Record<TaskType, TaskDef> = {
       const spot = box?.pos ?? source.pos;
       const range = box ? 0 : 1;
       // A replacement waits near the container until the old miner on it dies or recycles.
-      const holder =
-        box && !c.pos.isEqualTo(box.pos)
-          ? box.pos.lookFor(LOOK_CREEPS)[0]
-          : undefined;
+      const holder = box && !c.pos.isEqualTo(box.pos) ? box.pos.lookFor(LOOK_CREEPS)[0] : undefined;
       if (holder) return waitNear(c, box!.pos);
       if (c.pos.getRangeTo(spot) > range) return go(c, spot, { range });
       if (c.store.getCapacity() > 0) {
         const link = sourceLink(source);
-        if (link && c.pos.isNearTo(link) && full(c))
-          c.transfer(link, RESOURCE_ENERGY);
+        if (link && c.pos.isNearTo(link) && full(c)) c.transfer(link, RESOURCE_ENERGY);
         else if (box && box.hits < box.hitsMax * 0.8 && energy(c) > 0) {
           c.repair(box);
           return;
@@ -249,10 +203,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
       let spawn = t as StructureSpawn | null;
       if (!spawn) {
         const home = Game.rooms[c.memory.homeRoom];
-        spawn =
-          c.pos.findClosestByRange(FIND_MY_SPAWNS) ??
-          home?.find(FIND_MY_SPAWNS)[0] ??
-          null;
+        spawn = c.pos.findClosestByRange(FIND_MY_SPAWNS) ?? home?.find(FIND_MY_SPAWNS)[0] ?? null;
         if (!spawn) return;
         task.target = spawn.id;
       }
@@ -268,24 +219,11 @@ export const TASKS: Record<TaskType, TaskDef> = {
 // ---- waiting replacement miner ----
 
 /** A tile to wait on: in range 1..2 of `at`, walkable, nothing on it (no road, structure, site, creep). */
-function freeWaitTile(
-  c: Creep,
-  x: number,
-  y: number,
-  at: RoomPosition,
-): boolean {
+function freeWaitTile(c: Creep, x: number, y: number, at: RoomPosition): boolean {
   if (x < 1 || y < 1 || x > 48 || y > 48) return false;
   const r = Math.max(Math.abs(x - at.x), Math.abs(y - at.y));
-  if (r < 1 || r > 2 || c.room.getTerrain().get(x, y) === TERRAIN_MASK_WALL)
-    return false;
-  return c.room
-    .lookAt(x, y)
-    .every(
-      (o) =>
-        o.type === LOOK_TERRAIN ||
-        o.type === LOOK_FLAGS ||
-        (o.type === LOOK_CREEPS && o.creep!.name === c.name),
-    );
+  if (r < 1 || r > 2 || c.room.getTerrain().get(x, y) === TERRAIN_MASK_WALL) return false;
+  return c.room.lookAt(x, y).every((o) => o.type === LOOK_TERRAIN || o.type === LOOK_FLAGS || (o.type === LOOK_CREEPS && o.creep!.name === c.name));
 }
 
 /** Stands still on a free tile near `at`, or walks to the closest one. */
@@ -311,10 +249,7 @@ function waitNear(c: Creep, at: RoomPosition): void {
 // ---- upgrade standing tile ----
 
 /** Free walkable tile next to the controller container and within range 3 of the controller, closest first. */
-function upgradeStand(
-  c: Creep,
-  ctrl: StructureController,
-): RoomPosition | null {
+function upgradeStand(c: Creep, ctrl: StructureController): RoomPosition | null {
   const box = controllerContainer(c.room);
   if (!box) return null;
   const terrain = c.room.getTerrain();
@@ -325,24 +260,13 @@ function upgradeStand(
       const x = box.pos.x + dx;
       const y = box.pos.y + dy;
       if ((!dx && !dy) || x < 1 || y < 1 || x > 48 || y > 48) continue;
-      if (
-        terrain.get(x, y) === TERRAIN_MASK_WALL ||
-        Math.max(Math.abs(x - ctrl.pos.x), Math.abs(y - ctrl.pos.y)) > 3
-      )
-        continue;
+      if (terrain.get(x, y) === TERRAIN_MASK_WALL || Math.max(Math.abs(x - ctrl.pos.x), Math.abs(y - ctrl.pos.y)) > 3) continue;
       const blocked = c.room
         .lookAt(x, y)
         .some(
           (o) =>
             (o.type === LOOK_CREEPS && o.creep!.name !== c.name) ||
-            (o.type === LOOK_STRUCTURES &&
-              !(
-                [
-                  STRUCTURE_ROAD,
-                  STRUCTURE_CONTAINER,
-                  STRUCTURE_RAMPART,
-                ] as string[]
-              ).includes(o.structure!.structureType)),
+            (o.type === LOOK_STRUCTURES && !([STRUCTURE_ROAD, STRUCTURE_CONTAINER, STRUCTURE_RAMPART] as string[]).includes(o.structure!.structureType)),
         );
       if (blocked) continue;
       const d = c.pos.getRangeTo(x, y);
@@ -360,11 +284,7 @@ function upgradeStand(
 type Fillable = StructureSpawn | StructureExtension | StructureTower;
 function isFillable(t: unknown): t is Fillable {
   const type = (t as Structure).structureType;
-  return (
-    type === STRUCTURE_SPAWN ||
-    type === STRUCTURE_EXTENSION ||
-    type === STRUCTURE_TOWER
-  );
+  return type === STRUCTURE_SPAWN || type === STRUCTURE_EXTENSION || type === STRUCTURE_TOWER;
 }
 
 /**
@@ -372,17 +292,9 @@ function isFillable(t: unknown): t is Fillable {
  * only below that), a tower 500 (enough to keep firing and healing through an attack). Pure.
  */
 export const EMERGENCY_MIN = { spawn: 300, tower: 500 };
-export function emergencyMin(s: {
-  structureType: string;
-  store: { getCapacity(r: ResourceConstant): number | null };
-}): number {
+export function emergencyMin(s: { structureType: string; store: { getCapacity(r: ResourceConstant): number | null } }): number {
   const cap = s.store.getCapacity(RESOURCE_ENERGY) ?? 0;
-  return Math.min(
-    cap,
-    s.structureType === STRUCTURE_TOWER
-      ? EMERGENCY_MIN.tower
-      : EMERGENCY_MIN.spawn,
-  );
+  return Math.min(cap, s.structureType === STRUCTURE_TOWER ? EMERGENCY_MIN.tower : EMERGENCY_MIN.spawn);
 }
 
 /**
@@ -391,17 +303,12 @@ export function emergencyMin(s: {
  */
 function belowMin(s: StructureSpawn | StructureTower): boolean {
   if (s.store.getFreeCapacity(RESOURCE_ENERGY) === 0) return false;
-  const have =
-    s.structureType === STRUCTURE_SPAWN
-      ? s.room.energyAvailable
-      : s.store[RESOURCE_ENERGY];
+  const have = s.structureType === STRUCTURE_SPAWN ? s.room.energyAvailable : s.store[RESOURCE_ENERGY];
   return have < emergencyMin(s);
 }
 
 /** Closest own spawn or tower below its minimum that nobody is already topping up. */
-export function findEmergencyDeliver(
-  creep: Creep,
-): StructureSpawn | StructureTower | null {
+export function findEmergencyDeliver(creep: Creep): StructureSpawn | StructureTower | null {
   const room = creep.room;
   const low = [
     ...structures<StructureSpawn>(room, STRUCTURE_SPAWN),
@@ -411,9 +318,7 @@ export function findEmergencyDeliver(
 }
 
 /** The controller container, if it has room. */
-export function findControllerContainer(
-  creep: Creep,
-): StructureContainer | null {
+export function findControllerContainer(creep: Creep): StructureContainer | null {
   const box = controllerContainer(creep.room);
   return box && box.store.getFreeCapacity(RESOURCE_ENERGY) > 0 ? box : null;
 }
@@ -445,10 +350,7 @@ function stepAway(c: Creep, pos: RoomPosition): void {
 }
 
 /** Free tiles next to each source, deepest first (longest walk from the spawn), cached 1000 ticks (heap). */
-const spotCache: Record<
-  string,
-  { time: number; spots: { x: number; y: number }[] }
-> = {};
+const spotCache: Record<string, { time: number; spots: { x: number; y: number }[] }> = {};
 const SPOT_TTL = 1000;
 
 export function harvestSpots(source: Source): { x: number; y: number }[] {
@@ -461,10 +363,7 @@ export function harvestSpots(source: Source): { x: number; y: number }[] {
   const solid = new Set<string>();
   for (const s of room.find(FIND_STRUCTURES)) {
     if (s.structureType === STRUCTURE_ROAD) matrix.set(s.pos.x, s.pos.y, 1);
-    else if (
-      s.structureType !== STRUCTURE_CONTAINER &&
-      s.structureType !== STRUCTURE_RAMPART
-    ) {
+    else if (s.structureType !== STRUCTURE_CONTAINER && s.structureType !== STRUCTURE_RAMPART) {
       matrix.set(s.pos.x, s.pos.y, 255);
       solid.add(`${s.pos.x},${s.pos.y}`);
     }
@@ -474,23 +373,13 @@ export function harvestSpots(source: Source): { x: number; y: number }[] {
     for (let dy = -1; dy <= 1; dy++) {
       const x = source.pos.x + dx;
       const y = source.pos.y + dy;
-      if (
-        (!dx && !dy) ||
-        terrain.get(x, y) === TERRAIN_MASK_WALL ||
-        solid.has(`${x},${y}`)
-      )
-        continue;
+      if ((!dx && !dy) || terrain.get(x, y) === TERRAIN_MASK_WALL || solid.has(`${x},${y}`)) continue;
       let d = 0;
       if (spawn) {
         const res = PathFinder.search(
           spawn.pos,
           { pos: new RoomPosition(x, y, room.name), range: 0 },
-          {
-            maxRooms: 1,
-            plainCost: 2,
-            swampCost: 10,
-            roomCallback: () => matrix,
-          },
+          { maxRooms: 1, plainCost: 2, swampCost: 10, roomCallback: () => matrix },
         );
         d = res.incomplete ? -1 : res.cost;
       }
@@ -512,21 +401,16 @@ function reservedSpots(sourceId: string): Set<string> {
     for (const c of Object.values(Game.creeps)) {
       const t = c.memory.currentTask;
       if (t?.type !== "harvest" || !t.target || t.x === undefined) continue;
-      if (!reserved.bySource.has(t.target))
-        reserved.bySource.set(t.target, new Set());
+      if (!reserved.bySource.has(t.target)) reserved.bySource.set(t.target, new Set());
       reserved.bySource.get(t.target)!.add(`${t.x},${t.y}`);
     }
   }
-  if (!reserved.bySource.has(sourceId))
-    reserved.bySource.set(sourceId, new Set());
+  if (!reserved.bySource.has(sourceId)) reserved.bySource.set(sourceId, new Set());
   return reserved.bySource.get(sourceId)!;
 }
 
 /** Deepest tile next to the source that no harvest task holds and no other creep stands on. */
-function freeHarvestSpot(
-  source: Source,
-  self: string,
-): { x: number; y: number } | null {
+function freeHarvestSpot(source: Source, self: string): { x: number; y: number } | null {
   const taken = reservedSpots(source.id);
   for (const s of harvestSpots(source)) {
     if (taken.has(`${s.x},${s.y}`)) continue;
@@ -555,11 +439,7 @@ export function sourceSlots(source: Source): number {
   let n = 0;
   for (let dx = -1; dx <= 1; dx++) {
     for (let dy = -1; dy <= 1; dy++) {
-      if (
-        (dx || dy) &&
-        terrain.get(source.pos.x + dx, source.pos.y + dy) !== TERRAIN_MASK_WALL
-      )
-        n++;
+      if ((dx || dy) && terrain.get(source.pos.x + dx, source.pos.y + dy) !== TERRAIN_MASK_WALL) n++;
     }
   }
   return (slotCache[source.id] = n);
@@ -609,8 +489,7 @@ function count(c: Creep, t: Task | undefined, k: number): void {
   if (!t) return;
   const key = `${c.memory.homeRoom}:${t.type}`;
   census.byType.set(key, (census.byType.get(key) ?? 0) + k);
-  if (t.target)
-    census.byTarget.set(t.target, (census.byTarget.get(t.target) ?? 0) + k);
+  if (t.target) census.byTarget.set(t.target, (census.byTarget.get(t.target) ?? 0) + k);
   if (t.type === "infinite_mine" && t.target) census.mined.add(t.target);
 }
 
@@ -635,20 +514,10 @@ export function isMined(source: Source): boolean {
 // ---- assigning and running ----
 
 /** Gives the creep a task and shows its bubble. Extra fields (`range`, `until`) go on the task as is. */
-export function setTask(
-  creep: Creep,
-  type: TaskType,
-  target: Target,
-  extra: Partial<Task> = {},
-): Task {
+export function setTask(creep: Creep, type: TaskType, target: Target, extra: Partial<Task> = {}): Task {
   refresh();
   count(creep, creep.memory.currentTask, -1);
-  const task: Task = {
-    type,
-    target: target.id as string,
-    since: Game.time,
-    ...extra,
-  };
+  const task: Task = { type, target: target.id as string, since: Game.time, ...extra };
   creep.memory.currentTask = task;
   count(creep, task, 1);
   creep.say(bubble(type), Memory.publicSay ?? false);
@@ -663,9 +532,7 @@ export function clearTask(creep: Creep): void {
 }
 
 function targetOf(task: Task): Target | null {
-  return task.target
-    ? (Game.getObjectById(task.target as Id<Target>) as Target | null)
-    : null;
+  return task.target ? (Game.getObjectById(task.target as Id<Target>) as Target | null) : null;
 }
 
 /** True when the creep's task has ended (or is unknown). Does not clear it. */
@@ -701,10 +568,7 @@ export function findDropped(creep: Creep): Resource | null {
 /** Closest tombstone or ruin whose energy is still worth the trip when the creep gets there. */
 export function findRemains(creep: Creep): Tombstone | Ruin | null {
   const ok = (r: Tombstone | Ruin) => worthGoing(creep, r);
-  const all: (Tombstone | Ruin)[] = [
-    ...creep.room.find(FIND_TOMBSTONES, { filter: ok }),
-    ...creep.room.find(FIND_RUINS, { filter: ok }),
-  ];
+  const all: (Tombstone | Ruin)[] = [...creep.room.find(FIND_TOMBSTONES, { filter: ok }), ...creep.room.find(FIND_RUINS, { filter: ok })];
   return creep.pos.findClosestByRange(all);
 }
 
@@ -714,15 +578,10 @@ export function findRemains(creep: Creep): Tombstone | Ruin | null {
  * Energy left after `ticks`: a drop loses ceil(amount / 1000) per tick; a tombstone or ruin keeps its
  * contents until `ticksToDecay`, then they drop and decay. Pure.
  */
-export function projectedEnergy(
-  amount: number,
-  ticks: number,
-  ticksToDecay?: number,
-): number {
+export function projectedEnergy(amount: number, ticks: number, ticksToDecay?: number): number {
   let left = amount;
   const start = ticksToDecay === undefined ? 0 : Math.min(ticks, ticksToDecay);
-  for (let t = start; t < ticks && left > 0; t++)
-    left -= Math.ceil(left / 1000);
+  for (let t = start; t < ticks && left > 0; t++) left -= Math.ceil(left / 1000);
   return Math.max(0, left);
 }
 
@@ -732,36 +591,25 @@ export function pays(left: number, distance: number): boolean {
 }
 
 /** Rough ticks to reach a target: range, plus 50% for terrain and detours. */
-const eta = (creep: Creep, pos: RoomPosition) =>
-  Math.ceil(creep.pos.getRangeTo(pos) * 1.5);
+const eta = (creep: Creep, pos: RoomPosition) => Math.ceil(creep.pos.getRangeTo(pos) * 1.5);
 
 /** A drop, tombstone or ruin still holds a meaningful amount for this creep on arrival (after others' claims). */
-export function worthGoing(
-  creep: Creep,
-  r: Resource | Tombstone | Ruin,
-): boolean {
+export function worthGoing(creep: Creep, r: Resource | Tombstone | Ruin): boolean {
   const amount = "amount" in r ? r.amount : r.store[RESOURCE_ENERGY];
   const decay = "amount" in r ? undefined : r.ticksToDecay;
-  const left =
-    projectedEnergy(amount, eta(creep, r.pos), decay) - targeting(r.id) * 50;
-  return pays(
-    Math.min(left, creep.store.getFreeCapacity(RESOURCE_ENERGY)),
-    creep.pos.getRangeTo(r.pos),
-  );
+  const left = projectedEnergy(amount, eta(creep, r.pos), decay) - targeting(r.id) * 50;
+  return pays(Math.min(left, creep.store.getFreeCapacity(RESOURCE_ENERGY)), creep.pos.getRangeTo(r.pos));
 }
 
 /** Closest non-exhausted, not statically mined source with fewer harvesters than free tiles + 1. */
 export function findHarvestSpot(creep: Creep): Source | null {
   return creep.pos.findClosestByRange(FIND_SOURCES, {
-    filter: (s) =>
-      s.energy > 0 && !isMined(s) && targeting(s.id) < sourceSlots(s) + 1,
+    filter: (s) => s.energy > 0 && !isMined(s) && targeting(s.id) < sourceSlots(s) + 1,
   });
 }
 
 /** Closest storage or container (not a source container while a hauler pool covers it) with energy to give. */
-export function findStore(
-  creep: Creep,
-): StructureStorage | StructureContainer | null {
+export function findStore(creep: Creep): StructureStorage | StructureContainer | null {
   const need = creep.store.getFreeCapacity(RESOURCE_ENERGY);
   const stores = [
     ...structures<StructureStorage>(creep.room, STRUCTURE_STORAGE),
@@ -771,26 +619,16 @@ export function findStore(
 }
 
 /** Damaged own tower or spawn, most damaged first, nobody repairing it yet. */
-export function findCriticalRepair(
-  room: Room,
-): StructureTower | StructureSpawn | null {
+export function findCriticalRepair(room: Room): StructureTower | StructureSpawn | null {
   const damaged = [
     ...structures<StructureTower>(room, STRUCTURE_TOWER),
     ...structures<StructureSpawn>(room, STRUCTURE_SPAWN),
   ].filter((s) => s.my && s.hits < s.hitsMax && targeting(s.id) === 0);
-  return damaged.length
-    ? damaged.reduce((a, b) =>
-        a.hits / a.hitsMax <= b.hits / b.hitsMax ? a : b,
-      )
-    : null;
+  return damaged.length ? damaged.reduce((a, b) => (a.hits / a.hitsMax <= b.hits / b.hitsMax ? a : b)) : null;
 }
 
 /** Structures that lose hits on their own. Walls are left alone (kept as they are, never repaired). */
-const DECAYING = new Set<string>([
-  STRUCTURE_ROAD,
-  STRUCTURE_CONTAINER,
-  STRUCTURE_RAMPART,
-]);
+const DECAYING = new Set<string>([STRUCTURE_ROAD, STRUCTURE_CONTAINER, STRUCTURE_RAMPART]);
 /** Decaying structures are picked below this share of hits (ramparts below `RAMPART_MIN` hits). */
 export const DECAY_REPAIR_BELOW = 0.6;
 export const DECAY_REPAIR_TO = 0.9;
@@ -800,52 +638,34 @@ export const RAMPART_TO = 20000;
 /** Closest damaged non-decaying structure (extensions, storage, links, ...) nobody is repairing yet. */
 export function findRepair(creep: Creep): Structure | null {
   const damaged = roomStructures(creep.room).filter(
-    (s) =>
-      !DECAYING.has(s.structureType) &&
-      s.structureType !== STRUCTURE_WALL &&
-      s.hits < s.hitsMax &&
-      targeting(s.id) === 0,
+    (s) => !DECAYING.has(s.structureType) && s.structureType !== STRUCTURE_WALL && s.hits < s.hitsMax && targeting(s.id) === 0,
   );
   return creep.pos.findClosestByRange(damaged);
 }
 
 /** Closest road, container or rampart below its threshold, nobody repairing it yet; with the hits to reach. */
-export function findDecayRepair(
-  creep: Creep,
-): { target: Structure; until: number } | null {
+export function findDecayRepair(creep: Creep): { target: Structure; until: number } | null {
   const damaged = roomStructures(creep.room).filter(
     (s) =>
       DECAYING.has(s.structureType) &&
       targeting(s.id) === 0 &&
-      (s.structureType === STRUCTURE_RAMPART
-        ? s.hits < RAMPART_MIN
-        : s.hits < s.hitsMax * DECAY_REPAIR_BELOW),
+      (s.structureType === STRUCTURE_RAMPART ? s.hits < RAMPART_MIN : s.hits < s.hitsMax * DECAY_REPAIR_BELOW),
   );
   const target = creep.pos.findClosestByRange(damaged);
   if (!target) return null;
-  const until =
-    target.structureType === STRUCTURE_RAMPART
-      ? RAMPART_TO
-      : Math.floor(target.hitsMax * DECAY_REPAIR_TO);
+  const until = target.structureType === STRUCTURE_RAMPART ? RAMPART_TO : Math.floor(target.hitsMax * DECAY_REPAIR_TO);
   return { target, until };
 }
 
 /** Own (or ownerless) structures in the room. */
 function roomStructures(room: Room): Structure[] {
-  return room.find(FIND_STRUCTURES, {
-    filter: (s) => !("my" in s) || (s as OwnedStructure).my,
-  });
+  return room.find(FIND_STRUCTURES, { filter: (s) => !("my" in s) || (s as OwnedStructure).my });
 }
 
 /** Closest construction site of the most urgent type. */
-export function findSite(
-  creep: Creep,
-  priority: (t: BuildableStructureConstant) => number,
-): ConstructionSite | null {
+export function findSite(creep: Creep, priority: (t: BuildableStructureConstant) => number): ConstructionSite | null {
   const sites = roomIndex(creep.room).sites;
   if (sites.length === 0) return null;
   const top = Math.min(...sites.map((s) => priority(s.structureType)));
-  return creep.pos.findClosestByRange(
-    sites.filter((s) => priority(s.structureType) === top),
-  );
+  return creep.pos.findClosestByRange(sites.filter((s) => priority(s.structureType) === top));
 }

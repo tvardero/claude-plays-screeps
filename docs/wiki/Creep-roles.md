@@ -91,7 +91,7 @@ Energy other creeps are already heading for is subtracted.
 - **Hauler pool**: pickups (tombstones and ruins with 50+, spills near sources, source containers with 100+) are sorted by amount; each
   goes to the closest free empty hauler while energy is left after what busy haulers will take. Free
   carrying haulers run `HAULER_CONDITIONS`: emergency_deliver, deliver to a spawn/tower/extension, deliver
-  to the controller container, then stockpile in storage.
+  to the controller container (below RCL 8 only), then stockpile in storage.
 - To add behavior, add a condition (and a task type in `TASKS` if needed).
 - Delivery targets are sticky claims: a carrier keeps its extension until it is full, and its load counts
   against it for every other carrier.
