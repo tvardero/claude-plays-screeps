@@ -2,6 +2,7 @@
 - [Main loop and processes](Main-loop)
 - [Spawning](Spawning)
 - [Creep roles](Creep-roles)
+- [Construction and RCL gates](Construction)
 - [Defense and survival](Defense-and-survival)
 - [Logging and stats](Logging-and-stats)
 - [Deployment](Deployment)

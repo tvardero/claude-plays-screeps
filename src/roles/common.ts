@@ -1,5 +1,20 @@
 import { buildPriority } from "../construction/layout";
 
+const PATH_STYLE: PolyStyle = { stroke: "#ffffff", opacity: 0.25, lineStyle: "dashed" };
+
+/** moveTo that draws the path when `Memory.visualizePaths` is on (off by default, costs CPU). */
+export function go(creep: Creep, target: RoomPosition | { pos: RoomPosition }, opts: MoveToOpts = {}): void {
+  if (Memory.visualizePaths) opts.visualizePathStyle = PATH_STYLE;
+  creep.moveTo(target, opts);
+}
+
+/** Records the creep's current task and shows a speech bubble only when it changes. */
+export function task(creep: Creep, name: string): void {
+  if (creep.memory.task === name) return;
+  creep.memory.task = name;
+  creep.say(name, Memory.publicSay ?? false);
+}
+
 /** Toggles `working` when the creep runs empty or fills up. */
 export function updateWorking(creep: Creep): boolean {
   if (creep.memory.working && creep.store[RESOURCE_ENERGY] === 0) creep.memory.working = false;
@@ -27,7 +42,8 @@ export function assignSource(creep: Creep): Source | null {
 export function harvest(creep: Creep): void {
   const source = assignSource(creep);
   if (!source) return;
-  if (creep.harvest(source) === ERR_NOT_IN_RANGE) creep.moveTo(source, { reusePath: 10 });
+  task(creep, "harvest");
+  if (creep.harvest(source) === ERR_NOT_IN_RANGE) go(creep, source, { reusePath: 10 });
 }
 
 /** Gets energy from dropped piles, containers or storage, falling back to harvesting. */
@@ -37,7 +53,8 @@ export function collectEnergy(creep: Creep): void {
     filter: (r) => r.resourceType === RESOURCE_ENERGY && r.amount >= Math.min(50, need),
   });
   if (dropped) {
-    if (creep.pickup(dropped) === ERR_NOT_IN_RANGE) creep.moveTo(dropped, { reusePath: 10 });
+    task(creep, "pickup");
+    if (creep.pickup(dropped) === ERR_NOT_IN_RANGE) go(creep, dropped, { reusePath: 10 });
     return;
   }
   const store = creep.pos.findClosestByRange(FIND_STRUCTURES, {
@@ -46,7 +63,8 @@ export function collectEnergy(creep: Creep): void {
       s.store[RESOURCE_ENERGY] >= need,
   }) as StructureContainer | StructureStorage | null;
   if (store) {
-    if (creep.withdraw(store, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) creep.moveTo(store, { reusePath: 10 });
+    task(creep, "withdraw");
+    if (creep.withdraw(store, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(creep, store, { reusePath: 10 });
     return;
   }
   harvest(creep);
@@ -60,13 +78,15 @@ export function fillControllerContainer(creep: Creep): boolean {
     filter: (s) => s.structureType === STRUCTURE_CONTAINER && s.store.getFreeCapacity(RESOURCE_ENERGY) > 0,
   })[0];
   if (!box) return false;
-  if (creep.transfer(box, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) creep.moveTo(box, { reusePath: 10 });
+  task(creep, "stock");
+  if (creep.transfer(box, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(creep, box, { reusePath: 10 });
   return true;
 }
 
 export function upgrade(creep: Creep): void {
   const ctrl = creep.room.controller;
-  if (ctrl && creep.upgradeController(ctrl) === ERR_NOT_IN_RANGE) creep.moveTo(ctrl, { reusePath: 10, range: 3 });
+  task(creep, "upgrade");
+  if (ctrl && creep.upgradeController(ctrl) === ERR_NOT_IN_RANGE) go(creep, ctrl, { reusePath: 10, range: 3 });
 }
 
 /** Builds the highest-priority site (extensions before containers before roads), nearest first. */
@@ -76,6 +96,7 @@ export function build(creep: Creep): boolean {
   const top = Math.min(...sites.map((s) => buildPriority(s.structureType)));
   const site = creep.pos.findClosestByRange(sites.filter((s) => buildPriority(s.structureType) === top));
   if (!site) return false;
-  if (creep.build(site) === ERR_NOT_IN_RANGE) creep.moveTo(site, { reusePath: 10, range: 3 });
+  task(creep, "build");
+  if (creep.build(site) === ERR_NOT_IN_RANGE) go(creep, site, { reusePath: 10, range: 3 });
   return true;
 }

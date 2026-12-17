@@ -1,0 +1,35 @@
+`src/construction/` places construction sites. Nothing is placed by hand.
+
+## RCL gates
+
+`src/core/features.ts` lists every gated behavior with its roadmap stage and minimum RCL.
+A feature switches on per room as soon as the room's controller reaches that level.
+The `features` process remembers each room's RCL (`Memory.rooms[name].rcl`) and logs
+which features a level-up enabled. Turn a feature off from the console with
+`Memory.disabledFeatures = ["roads"]`.
+
+| Feature | Stage | Min RCL | Does |
+| --- | --- | --- | --- |
+| `extensions` | 1 | 2 | Extension sites around the spawn |
+| `sourceContainers` | 1 | 2 | A container next to each source |
+| `controllerContainer` | 1 | 2 | A container 2 tiles from the controller, stocked by idle harvesters |
+| `towers` | 1 | 3 | Tower sites next to the spawn |
+| `roads` | 1 | 3 | Roads from the spawn to the containers |
+
+## Planner
+
+- Runs every 100 ticks, right after an RCL change, and after a global reset. Skipped when the CPU bucket is below 1000.
+- The plan is cached in the global heap: checkerboard slots around the first spawn (range 2 to 10, same
+  diagonal parity as the spawn, so every slot has free tiles to walk through). Tiles within 2 of sources,
+  3 of the controller and 1 of containers stay clear.
+- Container spots are the last step of a path from the spawn to the source (range 1) or controller (range 2).
+- Towers then extensions take the nearest free slots, up to what the RCL allows.
+- Containers wait until all extensions for the current RCL are built.
+- Roads wait until no sites are left. They follow paths from the spawn to each container and never cross
+  the first 66 slots (kept for RCL 8 extensions and towers).
+- At most 10 open sites per room and 90 per account.
+
+## Building
+
+Builders (and harvesters with nothing to fill) build the highest-priority site, nearest first:
+spawn, extension, tower, container, storage, others, road.

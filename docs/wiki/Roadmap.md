@@ -1,11 +1,12 @@
 What each stage will change, so it is clear what the bot does not do yet. Stage details are in Linear (TL-11 to TL-20).
 
-- **Stage 1 (TL-12):** priority spawn queue; bodies sized by available energy while recovering;
-  build order for extensions, containers, first tower.
+- **Stage 1 (TL-12):** in progress. Done: RCL gates, automatic sites for extensions, containers,
+  tower and roads, build priority, energy-scaled bodies and targets. Left: rampart on spawn, check the
+  RCL 3 tower in game.
 - **Stage 2 (TL-13):** static miners on containers and haulers instead of generic harvesters;
   request-based energy delivery; roads; links at RCL 5.
 - **Stage 3 (TL-14):** automatic RCL 8 room layout, stored in a segment and built as RCL allows.
-  Today nothing places construction sites; they are placed by hand.
+  Today a simple checkerboard around the spawn (see Construction) places extensions and towers.
 - **Stage 4 (TL-15):** threat assessment, tower focus fire, rampart and wall upkeep, active defenders,
   better safe mode rules. Today towers shoot the closest hostile and walls are not maintained.
 - **Stage 5 (TL-16):** scouting and room intel, remote mining, claiming new rooms.

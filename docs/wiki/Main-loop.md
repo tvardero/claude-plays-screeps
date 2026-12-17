@@ -4,7 +4,7 @@
 Each tick the kernel:
 
 1. Sorts processes by priority (lower runs first).
-2. Skips a process if the CPU bucket is below its `minBucket` (none set yet).
+2. Skips a process if the CPU bucket is below its `minBucket` (only `construction` has one).
 3. Runs each process inside its own try/catch, so one failure never stops the tick.
    Errors are logged with a per-process failure counter (reset on global reset).
 4. Records CPU used and status (`ok`, `error`, `skipped`) per process.
@@ -17,9 +17,11 @@ Registered in `src/processes.ts`, in run order:
 | Priority | Process | Does |
 | --- | --- | --- |
 | 0 | `memory` | Sets the memory version, deletes memory of dead creeps |
+| 1 | `features` | Tracks room RCL and logs which [features](Construction) switch on |
 | 10 | `defense` | Towers and safe mode |
 | 20 | `spawning` | Keeps each room's creep population at target |
 | 30 | `creeps` | Runs each creep's role |
+| 40 | `construction` | Places construction sites ([Construction](Construction)), `minBucket` 1000 |
 
 Defense runs before spawning and creeps so it always gets CPU first.
 To add a system, write a `run()` function and register it here with a priority.

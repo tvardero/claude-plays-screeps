@@ -161,3 +161,9 @@ Read this before designing a system. Numbers are game constants unless marked as
 - **Stage 8 (offense):** start with invader cores in reserved rooms; squads with TOUGH-first, HEAL-last
   bodies; check tower count and rampart HP of the target before committing.
 - **Stage 9 (CPU):** profile per process; skip low-priority processes when the bucket drops; heap caching.
+
+## Learned in play
+
+- E6S27 (shard3) has leftover `constructedWall` segments (novice-area walls); treat them as terrain when planning.
+- `creep.say` is an intent (~0.2 CPU); only call it on a task change. `visualizePathStyle` makes `moveTo`
+  draw a RoomVisual every tick, so keep it behind a flag.
