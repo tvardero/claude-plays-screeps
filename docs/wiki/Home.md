@@ -9,28 +9,58 @@ systems it changes and move its items out of [Roadmap](Roadmap).
 
 **Where it plays:** official MMO, shard3, home room E6S27. CPU limit 20.
 
-**Current stage:** Stage 1 and 2 code is live; both switch on by RCL as the room grows. Roadmap: Linear project "Screeps AI", issues TL-11 to TL-20.
+## Current state (2026-12-17)
+
+- E6S27 is RCL 2 (2.7k / 45k), 450 energy capacity: 3 extensions built, 2 more under construction.
+  10 creeps. CPU about 3 of 20 per tick, bucket full.
+- Stage 0 is done. Stage 1 and 2 code is live and switches on per room by RCL ([Construction](Construction#rcl-gates)).
+  Static mining waits for the source containers, which are placed once all RCL 2 extensions are built.
+- Roadmap and stage checklists: Linear project "Screeps AI", issues TL-11 to TL-20.
 
 | Stage | Issue | Focus | Status |
 | --- | --- | --- | --- |
 | 0 | TL-11 | Foundation and tooling | Done |
-| 1 | TL-12 | Bootstrap economy and survival (RCL 1-3) | In progress |
-| 2 | TL-13 | Static mining and logistics | In progress (code live, waits for containers) |
-| 3 | TL-14 | Automated room planning | Planned |
-| 4 | TL-15 | Defense | Planned |
+| 1 | TL-12 | Bootstrap economy and survival (RCL 1-3) | In progress: code live, waits for RCL 3 checks in game |
+| 2 | TL-13 | Static mining and logistics | In progress: code live, waits for source containers |
+| 3 | TL-14 | Automated room planning | Planned (a simple checkerboard planner runs today) |
+| 4 | TL-15 | Defense | Planned (basic towers and safe mode run today) |
 | 5 | TL-16 | Expansion and remote mining | Planned |
 | 6 | TL-17 | Late-game economy (RCL 6-8) | Planned |
 | 7 | TL-18 | Market and trading | Planned |
 | 8 | TL-19 | Offense | Planned |
-| 9 | TL-20 | CPU and memory optimization, monitoring | Ongoing |
+| 9 | TL-20 | CPU and memory optimization, monitoring | Ongoing: caching and scheduled checks done |
+
+What is left per stage is on the [Roadmap](Roadmap) page.
 
 ## In short
 
-Every tick the kernel runs isolated processes: memory cleanup, RCL tracking, defense, spawning,
-creeps and (every 100 ticks) construction. Behaviors are gated by RCL and switch on as the room levels up. The room is run by a pool of generic workers (tasks assigned by ordered conditions) plus static miners and haulers
-that keep the spawn filled and the controller upgraded. Towers handle hostiles, and safe
-mode is a last resort. If all workers and haulers die, the room respawns one from whatever energy
-is left. Stats go to memory segment 90 for monitoring.
+- **Loop:** each tick the kernel runs isolated processes in priority order: memory, features (RCL tracking),
+  defense, nukes, spawning, links, pools, creeps, and construction (every 100 ticks, skipped on low bucket).
+  See [Main loop](Main-loop).
+- **Creeps:** three roles. Workers and haulers run one flat task at a time (`TASKS` in `src/tasks.ts`); a task
+  ends only by its own logic. A free creep gets its next task from its pool's ordered conditions (`src/pools.ts`),
+  and the condition name is stored as the task's reason. Miners hold a never-ending `infinite_mine` task.
+  See [Creep roles](Creep-roles).
+- **Economy:** workers gather below 25% cargo (dropped energy, tombstones and ruins, harvest, stores) and
+  spend on critical repair, `emergency_deliver`, 2 upgraders, filling spawn, extensions and towers, building,
+  repair, then upgrade (or `stockpile` at RCL 8). Static miners and distance-sized haulers take over sources that
+  have a container. Links from RCL 5. See [Economy](Economy).
+- **Spawning:** recovery first (no workers and no haulers: spawn from whatever energy is there), then miners,
+  haulers and workers by target. Outdated creeps get a `recycle_self` task once fresh replacements cover the target.
+  See [Spawning](Spawning).
+- **Construction:** RCL-gated sites for extensions, containers, towers, roads, storage and links, with an access
+  check so no source or controller is walled off. Plans live in segment 91. See [Construction](Construction).
+- **Defense:** towers attack, heal and repair; safe mode is the last resort; incoming nukes are detected and
+  logged. See [Defense and survival](Defense-and-survival).
+- **Caching:** per-tick room index, cached structure ids, heap paths and cost matrices.
+- **Monitoring:** stats in segment 90 ([Logging and stats](Logging-and-stats)); manual switches in
+  [Memory toggles](Memory-toggles).
+
+## Scheduled runs
+
+- **Emergency check**, hourly: colony alive, spawning, hostiles, nukes, grouped WARN/ERROR logs. Acts only on survival danger.
+- **Evolution**, 4 times a day (01:08, 07:08, 13:08, 19:08 UTC): one improvement per run, pushed to `main` and deployed.
+- **Idea research**, daily (22:23 UTC): studies open-source bots, writes `docs/research/`, files ideas in Linear.
 
 ## Pages
 

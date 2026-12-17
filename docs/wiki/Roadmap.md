@@ -1,18 +1,27 @@
-What each stage will change, so it is clear what the bot does not do yet. Stage details are in Linear (TL-11 to TL-20).
+What is done and what is left per stage. Stage details and checklists are in Linear (TL-11 to TL-20).
 
-- **Stage 1 (TL-12):** in progress. Done: RCL gates, automatic sites for extensions, containers,
-  tower and roads, build priority, energy-scaled bodies and targets. Left: rampart on spawn, check the
-  RCL 3 tower in game.
-- **Stage 2 (TL-13):** code live (see Economy). Left: confirm in game once source containers are built;
-  tune hauler counts; roads on hot paths from traffic data.
-- **Stage 3 (TL-14):** automatic RCL 8 room layout, stored in a segment and built as RCL allows.
-  Today a simple checkerboard around the spawn (see Construction) places extensions and towers.
+- **Stage 0 (TL-11): done.** TypeScript build, lint, tests, CI, `npm run deploy`, kernel with per-process
+  isolation, logging, stats in segment 90. A local private server config is in `server/` but has not been used yet.
+- **Stage 1 (TL-12): in progress, code live.** Done: priority spawning with recovery from any energy,
+  energy-scaled bodies and targets, RCL gates, automatic sites for extensions, containers, towers and roads,
+  build priority, safe mode as last resort, recycling of outdated creeps.
+  Left: reach RCL 3 with no manual help and check the first tower in game; a recovery test after losing all creeps;
+  rampart on the spawn.
+- **Stage 2 (TL-13): in progress, code live.** Done: static miners on source containers, haulers sized by
+  distance in a room pool, claim-based delivery to spawn, extensions, towers and the controller container,
+  storage and `stockpile`, road and container repair, links (RCL 5), traffic repathing.
+  Left: confirm in game once source containers are built (both sources mined near full rate, spawning limited
+  by capacity, not delivery); tune hauler counts; roads on hot paths from traffic data.
+- **Stage 3 (TL-14):** automatic RCL 8 room layout. Today a checkerboard around the spawn (see
+  [Construction](Construction)) places extensions, towers, storage and links. Leftover walls in E6S27 are kept;
+  min-cut ramparts should only fill the gaps.
 - **Stage 4 (TL-15):** threat assessment, tower focus fire, rampart and wall upkeep, active defenders,
   better safe mode rules. Today towers shoot the closest hostile and walls are not maintained.
-- **Stage 5 (TL-16):** scouting and room intel, remote mining, claiming new rooms.
-  Today the bot only acts in rooms it owns.
+- **Stage 5 (TL-16):** scouting and room intel, remote mining, claiming new rooms. Today the bot only acts in
+  rooms it owns. Avoid expanding toward the nuker owner south-east of E6S27.
 - **Stage 6 (TL-17):** minerals, labs and boosts, terminal transfers, factory, power.
 - **Stage 7 (TL-18):** market trading with a credit reserve. Today the bot never trades.
 - **Stage 8 (TL-19):** attacking weak rooms and invader cores with squads.
-- **Stage 9 (TL-20):** profiling, heap caching, bucket-based throttling (`minBucket`),
-  and a scheduled health check every few hours.
+- **Stage 9 (TL-20): ongoing.** Done: per-process CPU in stats, heap caching (room index, structure ids, paths,
+  cost matrices), plans in segment 91, construction skipped below bucket 1000, hourly, 4-times-daily and daily
+  scheduled runs. Left: deeper profiling, throttling more processes on low bucket, a multi-room pass.
