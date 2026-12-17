@@ -19,7 +19,7 @@ which features a level-up enabled. Turn a feature off from the console with
 | `storage` | 2 | 4 | Storage in the nearest free slot by the spawn |
 | `links` | 2 | 5 | Links: controller first, then sources farthest first, then next to storage |
 | `barriers` | 3 | 2 | Walls on the min-cut line, ramparts where exit roads cross it; inner lines once it stands (see [Defense](Defense-and-survival#defense-layout)) |
-| `exitRoads` | 3 | 3 | Roads from the spawn to each exit side, after containers |
+| `exitRoads` | 3 | 2 | Roads from the spawn to each exit side, after containers |
 | `dismantleWalls` | 3 | 2 | `destroy()` cheap leftover walls (20k hits or less) that are in no barrier line, every 100 ticks, never with hostiles in the room |
 | `coreRamparts` | 3 | 2 | Ramparts over spawn, towers, storage and terminal |
 | `towerTargeting` | 3 | 3 | Informational: tower focus fire, hold fire and barrier upkeep (towers exist from RCL 3) |
@@ -35,7 +35,8 @@ which features a level-up enabled. Turn a feature off from the console with
   controller container may shift one tile to have more free standing tiles in upgrade range around it.
 - Towers go to the spots the defense plan picked (nearest slots if there is none); storage, then extensions take
   the nearest free slots that are not tower spots, up to what the RCL allows.
-- Once extensions are built: core ramparts and the barrier lines (RCL 2+, built after roads: walls and ramparts have the lowest build priority); once containers are built: exit roads (RCL 3).
+- Once containers are built: exit roads. Once extensions are built and every exit road tile has its road: core
+  ramparts and the barrier lines (walls and ramparts also have the lowest build priority).
 - Links go next to the controller container, next to each source container (farthest source first),
   then next to storage, never on a planned road.
 - Order: extensions, then containers, then roads. Containers start once all extensions for the current RCL

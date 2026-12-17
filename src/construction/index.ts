@@ -434,16 +434,23 @@ function planRoom(room: Room): void {
       place(p, STRUCTURE_ROAD, r);
     }
   }
-  p.why = "defense";
-  if (extensionsDone && plan.defense) placeDefense(p, plan.defense, room);
+  // Exit roads before any wall or rampart, so the ramparts land on roads creeps already use.
   p.why = "exit roads";
+  let exitRoadsDone = !isEnabled(room, "exitRoads");
   if (containersDone && plan.defense && isEnabled(room, "exitRoads")) {
+    exitRoadsDone = true;
     for (const r of plan.defense.exitRoads) {
-      if (p.budget <= 0) break;
-      if (roadAt(room, r) || p.occupied.has(key(r.x, r.y))) continue;
+      if (roadAt(room, r)) continue;
+      // A tile taken by another structure can never get its road: it does not hold the barriers back.
+      const site = room.lookForAt(LOOK_CONSTRUCTION_SITES, r.x, r.y).length > 0;
+      if (!site && p.occupied.has(key(r.x, r.y))) continue;
+      exitRoadsDone = false;
+      if (p.budget <= 0 || site) continue;
       place(p, STRUCTURE_ROAD, r);
     }
   }
+  p.why = "defense";
+  if (extensionsDone && exitRoadsDone && plan.defense) placeDefense(p, plan.defense, room);
   if (isEnabled(room, "links")) {
     if (!plan.roads) {
       const cpu = Game.cpu.getUsed();
