@@ -13,8 +13,9 @@ export interface SourceInfo {
   /** Path length from the spawn. */
   distance: number;
   container: boolean;
-  /** Miners that will live long enough to not need a replacement yet. */
+  /** Up-to-date miners that will live long enough to not need a replacement yet. */
   miners: number;
+  /** Up-to-date haulers. */
   haulers: number;
 }
 
@@ -28,7 +29,26 @@ export interface RoomCensus {
   buildRemaining: number;
   repairNeeded: boolean;
   storedEnergy: number;
+  /** All creeps per role, except ones being recycled. */
   counts: Record<Role, number>;
+  /** Creeps per role whose body is not outdated for the current energy capacity. */
+  fresh: Record<Role, number>;
+  /** Outdated creeps (body cost under half of what the room can now afford). */
+  outdated: OutdatedCreep[];
+}
+
+export interface OutdatedCreep {
+  name: string;
+  role: Role;
+  sourceId?: string;
+  cost: number;
+}
+
+/** A body is outdated once the room can afford one at least twice as expensive. */
+export const OUTDATED_RATIO = 0.5;
+
+export function isOutdated(cost: number, fullCost: number): boolean {
+  return cost < fullCost * OUTDATED_RATIO;
 }
 
 export interface SpawnRequest {
@@ -63,6 +83,30 @@ export function workerTargets(c: RoomCensus): { harvester: number; upgrader: num
   return { harvester, upgrader, builder };
 }
 
+/**
+ * An outdated creep to recycle, once enough up-to-date creeps of its role exist without it.
+ * Never during recovery, and never below a role's target. Pure.
+ */
+export function chooseRecycle(c: RoomCensus): string | null {
+  if (c.counts.harvester + c.counts.hauler === 0) return null;
+  const req = nextSpawn(c);
+  if (req?.emergency) return null;
+  const want = workerTargets(c);
+  const byCost = [...c.outdated].sort((a, b) => a.cost - b.cost);
+  for (const o of byCost) {
+    if (o.role === "harvester" || o.role === "upgrader" || o.role === "builder") {
+      // Replacement spawned: up-to-date creeps alone meet the target.
+      if (c.fresh[o.role] >= want[o.role] && c.fresh[o.role] > 0) return o.name;
+      continue;
+    }
+    const src = c.sources.find((s) => s.id === o.sourceId);
+    if (!src) continue;
+    if (o.role === "miner" && src.miners > 0) return o.name;
+    if (o.role === "hauler" && src.haulers > 0 && src.haulers >= haulersWanted(c, src)) return o.name;
+  }
+  return null;
+}
+
 /** What to spawn next, in priority order: recovery, miners, haulers, harvesters, upgraders, builders. Pure. */
 export function nextSpawn(c: RoomCensus): SpawnRequest | null {
   const n = c.counts;
@@ -85,7 +129,7 @@ export function nextSpawn(c: RoomCensus): SpawnRequest | null {
   }
   const want = workerTargets(c);
   for (const role of ["harvester", "upgrader", "builder"] as const) {
-    if (n[role] < want[role]) return { role, body: workerBody(c.capacity), emergency: false };
+    if (c.fresh[role] < want[role]) return { role, body: workerBody(c.capacity), emergency: false };
   }
   return null;
 }
@@ -110,11 +154,36 @@ function staticSources(room: Room, spawn: StructureSpawn): SourceStatic[] {
 }
 
 function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus {
+  const statics = staticSources(room, spawn);
+  const capacity = room.energyCapacityAvailable;
+  const fullCost = (role: Role, sourceId?: string): number => {
+    if (role === "miner") return bodyCost(minerBody(capacity));
+    if (role === "hauler") {
+      const d = statics.find((s) => s.id === sourceId)?.distance ?? 10;
+      return bodyCost(haulerBody(capacity, carryNeeded(d)));
+    }
+    return bodyCost(workerBody(capacity));
+  };
   const counts: Record<Role, number> = { harvester: 0, upgrader: 0, builder: 0, miner: 0, hauler: 0 };
-  for (const c of creeps) counts[c.memory.role as Role] = (counts[c.memory.role as Role] ?? 0) + 1;
-  const sources = staticSources(room, spawn).map((s): SourceInfo => {
+  const fresh: Record<Role, number> = { ...counts };
+  const outdated: OutdatedCreep[] = [];
+  const active = creeps.filter((c) => !c.memory.recycle);
+  const freshCreeps: Creep[] = [];
+  for (const c of active) {
+    const role = c.memory.role as Role;
+    if (!(role in counts)) continue;
+    counts[role]++;
+    const cost = bodyCost(c.body.map((p) => p.type));
+    if (!c.spawning && isOutdated(cost, fullCost(role, c.memory.sourceId))) {
+      outdated.push({ name: c.name, role, sourceId: c.memory.sourceId, cost });
+    } else {
+      fresh[role]++;
+      freshCreeps.push(c);
+    }
+  }
+  const sources = statics.map((s): SourceInfo => {
     const src = Game.getObjectById(s.id);
-    const mine = creeps.filter((c) => c.memory.sourceId === s.id);
+    const mine = freshCreeps.filter((c) => c.memory.sourceId === s.id);
     return {
       id: s.id,
       slots: s.slots,
@@ -144,6 +213,8 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
     repairNeeded,
     storedEnergy: room.storage?.store[RESOURCE_ENERGY] ?? 0,
     counts,
+    fresh,
+    outdated,
   };
 }
 
@@ -156,7 +227,16 @@ export function runSpawning(): void {
     const spawn = room.find(FIND_MY_SPAWNS).find((s) => !s.spawning);
     if (!spawn) continue;
 
-    const req = nextSpawn(census(room, spawn, byRoom[room.name] ?? []));
+    const creeps = byRoom[room.name] ?? [];
+    const info = census(room, spawn, creeps);
+    if (!creeps.some((c) => c.memory.recycle)) {
+      const victim = chooseRecycle(info);
+      if (victim) {
+        Memory.creeps[victim].recycle = true;
+        log.info("spawn", `${room.name}: recycling outdated ${victim}`);
+      }
+    }
+    const req = nextSpawn(info);
     if (!req || req.body.length === 0) continue;
     const cost = bodyCost(req.body);
     if (room.energyAvailable < cost) continue;

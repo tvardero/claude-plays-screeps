@@ -5,6 +5,8 @@ interface CreepMemory {
   sourceId?: Id<Source>;
   /** Current task label, for speech bubbles on change. */
   task?: string;
+  /** Marked outdated: walk to the spawn and get recycled. */
+  recycle?: boolean;
 }
 
 interface Memory {

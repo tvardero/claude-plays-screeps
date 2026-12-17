@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { haulersWanted, nextSpawn, type RoomCensus, type SourceInfo, workerTargets } from "../src/spawning";
+import { chooseRecycle, haulersWanted, isOutdated, nextSpawn, type RoomCensus, type SourceInfo, workerTargets } from "../src/spawning";
 
 const src = (over: Partial<SourceInfo> = {}): SourceInfo => ({
   id: "s1",
@@ -11,7 +11,8 @@ const src = (over: Partial<SourceInfo> = {}): SourceInfo => ({
   ...over,
 });
 
-const census = (over: Partial<RoomCensus> = {}): RoomCensus => ({
+const census = (over: Partial<RoomCensus> = {}): RoomCensus => {
+  const c = {
   rcl: 2,
   capacity: 300,
   available: 300,
@@ -21,8 +22,11 @@ const census = (over: Partial<RoomCensus> = {}): RoomCensus => ({
   repairNeeded: false,
   storedEnergy: 0,
   counts: { harvester: 4, upgrader: 3, builder: 0, miner: 0, hauler: 0 },
+  outdated: [],
   ...over,
-});
+  };
+  return { fresh: { ...c.counts }, ...c } as RoomCensus;
+};
 
 describe("workerTargets", () => {
   it("caps harvesters by source tiles and 3 per source", () => {
@@ -77,5 +81,42 @@ describe("nextSpawn", () => {
   it("sizes hauler count by distance", () => {
     expect(haulersWanted(census({ capacity: 300 }), src({ distance: 10 }))).toBe(2);
     expect(haulersWanted(census({ capacity: 550 }), src({ distance: 10 }))).toBe(1);
+  });
+});
+
+describe("recycling", () => {
+  it("marks bodies under half the affordable cost as outdated", () => {
+    expect(isOutdated(200, 550)).toBe(true);
+    expect(isOutdated(300, 550)).toBe(false);
+  });
+
+  const counts = { harvester: 7, upgrader: 3, builder: 0, miner: 0, hauler: 0 };
+  const old = [{ name: "h_old", role: "harvester" as const, cost: 200 }];
+
+  it("recycles an outdated creep once up-to-date ones meet the target", () => {
+    const c = census({ counts, fresh: { ...counts, harvester: 6 }, outdated: old });
+    expect(chooseRecycle(c)).toBe("h_old");
+  });
+
+  it("keeps it while the replacement is missing", () => {
+    const c = census({ counts, fresh: { ...counts, harvester: 5 }, outdated: old });
+    expect(chooseRecycle(c)).toBeNull();
+  });
+
+  it("never recycles during recovery", () => {
+    const none = { harvester: 0, upgrader: 3, builder: 0, miner: 0, hauler: 0 };
+    const c = census({ counts: none, fresh: none, outdated: [{ name: "u_old", role: "upgrader", cost: 200 }] });
+    expect(chooseRecycle(c)).toBeNull();
+  });
+
+  it("recycles an old miner once a fresh miner works its source", () => {
+    const m = { harvester: 2, upgrader: 3, builder: 0, miner: 2, hauler: 1 };
+    const c = census({
+      counts: m,
+      fresh: { ...m, miner: 1 },
+      sources: [src({ id: "a", container: true, miners: 1, haulers: 1 })],
+      outdated: [{ name: "m_old", role: "miner", sourceId: "a", cost: 250 }],
+    });
+    expect(chooseRecycle(c)).toBe("m_old");
   });
 });

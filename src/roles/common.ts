@@ -43,6 +43,7 @@ export const TASK_ICONS: Record<string, string> = {
   pickup: "🫳",
   take: "🔋",
   idle: "💤",
+  recycle: "♻",
 };
 
 /** Bubble text: emoji plus task name, cut to say()'s 10-character limit. */

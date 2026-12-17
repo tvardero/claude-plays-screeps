@@ -37,6 +37,18 @@ const builder: Role = (creep) => {
   if (!build(creep) && !repair(creep)) upgrade(creep);
 };
 
+/** Walks to the nearest own spawn and gets recycled for part of its energy back. */
+const recycle: Role = (creep) => {
+  task(creep, "recycle");
+  if (creep.store[RESOURCE_ENERGY] > 0) {
+    const target = claimFillTarget(creep);
+    if (target && creep.pos.isNearTo(target)) creep.transfer(target, RESOURCE_ENERGY);
+  }
+  const spawn = creep.pos.findClosestByRange(FIND_MY_SPAWNS) ?? Game.rooms[creep.memory.room]?.find(FIND_MY_SPAWNS)[0];
+  if (!spawn) return;
+  if (spawn.recycleCreep(creep) === ERR_NOT_IN_RANGE) go(creep, spawn);
+};
+
 export const roles: Record<string, Role> = {
   harvester,
   upgrader,
@@ -50,7 +62,7 @@ export function runCreeps(): void {
   cleanTraffic();
   for (const creep of Object.values(Game.creeps)) {
     if (creep.spawning) continue;
-    const role = roles[creep.memory.role];
+    const role = creep.memory.recycle ? recycle : roles[creep.memory.role];
     if (!role) continue;
     try {
       role(creep);
