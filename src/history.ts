@@ -66,9 +66,9 @@ export function creepLine(
     .join("|");
 }
 
-/** Records the creep's current task as finished (`how`: done, replaced, died). */
+/** Records the creep's current task as finished (`how`: done, replaced, or a death cause). Idle creeps log deaths only, as task `idle`. */
 function finish(name: string, mem: CreepMemory, how: string, creep?: Creep): void {
-  const task = mem.currentTask;
+  const task = mem.currentTask ?? (how === "done" || how === "replaced" ? undefined : { type: "idle", since: Game.time });
   if (!task) return;
   let t: Track | undefined = tracks[name];
   if (t && (t.since !== task.since || t.type !== task.type)) t = undefined;
@@ -89,9 +89,32 @@ export function taskReplaced(creep: Creep, next: CreepTask): void {
   track(creep, next);
 }
 
-/** A creep died: its open task ends here. */
+/** Last look at each live creep (heap), to tell how it died. */
+interface Life {
+  tick: number;
+  ttl: number;
+  damaged: boolean;
+  hostiles: boolean;
+}
+const lives: Record<string, Life> = {};
+
+/**
+ * Death cause from the last look at the creep: `recycled` (on its recycle_self task, unhurt), `oldagedeath`
+ * (ticks to live ran out), `killed` (hurt or hostiles in its room), else `unknowndeath` (no look since a
+ * global reset, suicide). Pure; exported for tests.
+ */
+export function deathCause(life: Life | undefined, taskType: string | undefined, now: number): string {
+  if (!life) return taskType === "recycle_self" ? "recycled" : "unknowndeath";
+  if (taskType === "recycle_self" && !life.damaged) return "recycled";
+  if (life.ttl - (now - life.tick) <= 1) return "oldagedeath";
+  if (life.damaged || life.hostiles) return "killed";
+  return "unknowndeath";
+}
+
+/** A creep died: its open task (or idleness) ends here with the death cause. */
 export function creepDied(name: string, mem: CreepMemory): void {
-  finish(name, mem, "died");
+  finish(name, mem, deathCause(lives[name], mem.currentTask?.type, Game.time));
+  delete lives[name];
 }
 
 /**
@@ -99,6 +122,12 @@ export function creepDied(name: string, mem: CreepMemory): void {
  * Tasks set outside setTask (spawning) are picked up here; one replaced that way is logged as replaced.
  */
 export function noteCreepTick(creep: Creep, cpu: number): void {
+  lives[creep.name] = {
+    tick: Game.time,
+    ttl: creep.ticksToLive ?? CREEP_LIFE_TIME,
+    damaged: creep.hits < creep.hitsMax,
+    hostiles: creep.room.find(FIND_HOSTILE_CREEPS).length > 0,
+  };
   const task = creep.memory.currentTask;
   if (!task) return;
   let t: Track | undefined = tracks[creep.name];

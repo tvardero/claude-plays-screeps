@@ -80,3 +80,17 @@ describe("colony lines", () => {
     expect(colonyLine(5, "E6S27", "safemode", "off")).toBe("5|E6S27|safemode|off");
   });
 });
+
+describe("death cause", () => {
+  it("tells recycled, old age, killed and unknown apart", async () => {
+    const { deathCause } = await import("../src/history");
+    const life = { tick: 99, ttl: 500, damaged: false, hostiles: false };
+    expect(deathCause(life, "recycle_self", 100)).toBe("recycled");
+    expect(deathCause({ ...life, ttl: 2 }, "harvest", 100)).toBe("oldagedeath");
+    expect(deathCause({ ...life, damaged: true }, "harvest", 100)).toBe("killed");
+    expect(deathCause({ ...life, hostiles: true }, undefined, 100)).toBe("killed");
+    expect(deathCause({ ...life, damaged: true }, "recycle_self", 100)).toBe("killed");
+    expect(deathCause(life, "harvest", 100)).toBe("unknowndeath");
+    expect(deathCause(undefined, "harvest", 100)).toBe("unknowndeath");
+  });
+});
