@@ -4,13 +4,15 @@
 | Role | Gathers | Works on (first that applies) |
 | --- | --- | --- |
 | harvester | Harvests its assigned source | Fill spawn, extensions, towers; else build; else stock the controller container; else upgrade |
-| upgrader | Dropped energy, then container/storage, then harvest | Upgrade controller |
-| builder | Same as upgrader | Build the highest-priority site, nearest first; else upgrade |
+| upgrader | Controller link/container, dropped energy, container/storage, then harvest | Upgrade controller |
+| builder | Same as upgrader | Build the highest-priority site, nearest first; else repair roads/containers; else upgrade |
+| miner | Its source container (static) | See [Economy](Economy) |
+| hauler | Its source container and spills | Spawn/extensions, towers, controller container, storage |
 
 - Each creep is assigned to the source with the fewest creeps on it, and keeps it.
-- Movement uses `moveTo` with `reusePath: 10`. Set `Memory.visualizePaths = true` to draw paths
+- Movement goes through `go()`: paths reused for 20+ ticks, repath around creeps when stuck. Set `Memory.visualizePaths = true` to draw paths
   (dashed white lines, costs CPU, off by default).
-- A creep shows a speech bubble (`harvest`, `deliver`, `build`, `upgrade`, `stock`, `pickup`, `withdraw`)
-  only when its task changes. Bubbles are private unless `Memory.publicSay = true`.
+- A creep shows an emoji speech bubble only when its task changes: harvest/mine ⛏️, deliver 🚚, haul 📥,
+  build 🔨, repair 🔧, upgrade ⚡, stock 📦, pickup 🫳, withdraw 🔋, idle 💤. Bubbles are private unless `Memory.publicSay = true`.
 - Each creep runs in its own try/catch, so one bad creep does not stop the others.
 - Creeps with an unknown role are ignored.

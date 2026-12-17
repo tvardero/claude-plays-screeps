@@ -15,6 +15,9 @@ which features a level-up enabled. Turn a feature off from the console with
 | `controllerContainer` | 1 | 2 | A container 2 tiles from the controller, stocked by idle harvesters |
 | `towers` | 1 | 3 | Tower sites next to the spawn |
 | `roads` | 1 | 3 | Roads from the spawn to the containers |
+| `staticMining` | 2 | 2 | Miners and haulers once a source has a container (see [Economy](Economy)) |
+| `storage` | 2 | 4 | Storage in the nearest free slot by the spawn |
+| `links` | 2 | 5 | Links: controller first, then sources farthest first, then next to storage |
 
 ## Planner
 
@@ -23,7 +26,9 @@ which features a level-up enabled. Turn a feature off from the console with
   diagonal parity as the spawn, so every slot has free tiles to walk through). Tiles within 2 of sources,
   3 of the controller and 1 of containers stay clear.
 - Container spots are the last step of a path from the spawn to the source (range 1) or controller (range 2).
-- Towers then extensions take the nearest free slots, up to what the RCL allows.
+- Towers, then storage, then extensions take the nearest free slots, up to what the RCL allows.
+- Links go next to the controller container, next to each source container (farthest source first),
+  then next to storage, never on a planned road.
 - Containers wait until all extensions for the current RCL are built.
 - Roads wait until no sites are left. They follow paths from the spawn to each container and never cross
   the first 66 slots (kept for RCL 8 extensions and towers).

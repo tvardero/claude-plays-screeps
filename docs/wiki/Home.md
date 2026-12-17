@@ -9,13 +9,13 @@ systems it changes and move its items out of [Roadmap](Roadmap).
 
 **Where it plays:** official MMO, shard3, home room E6S27. CPU limit 20.
 
-**Current stage:** Stage 1 (bootstrap economy). Roadmap: Linear project "Screeps AI", issues TL-11 to TL-20.
+**Current stage:** Stage 1 and 2 code is live; both switch on by RCL as the room grows. Roadmap: Linear project "Screeps AI", issues TL-11 to TL-20.
 
 | Stage | Issue | Focus | Status |
 | --- | --- | --- | --- |
 | 0 | TL-11 | Foundation and tooling | Done |
 | 1 | TL-12 | Bootstrap economy and survival (RCL 1-3) | In progress |
-| 2 | TL-13 | Static mining and logistics | Planned |
+| 2 | TL-13 | Static mining and logistics | In progress (code live, waits for containers) |
 | 3 | TL-14 | Automated room planning | Planned |
 | 4 | TL-15 | Defense | Planned |
 | 5 | TL-16 | Expansion and remote mining | Planned |
@@ -38,6 +38,7 @@ is left. Stats go to memory segment 90 for monitoring.
 - [Spawning](Spawning)
 - [Creep roles](Creep-roles)
 - [Construction and RCL gates](Construction)
+- [Economy (mining, hauling, links)](Economy)
 - [Defense and survival](Defense-and-survival)
 - [Logging and stats](Logging-and-stats)
 - [Deployment](Deployment)

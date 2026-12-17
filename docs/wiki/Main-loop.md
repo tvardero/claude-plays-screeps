@@ -20,6 +20,7 @@ Registered in `src/processes.ts`, in run order:
 | 1 | `features` | Tracks room RCL and logs which [features](Construction) switch on |
 | 10 | `defense` | Towers and safe mode |
 | 20 | `spawning` | Keeps each room's creep population at target |
+| 25 | `links` | Moves energy between links ([Economy](Economy)) |
 | 30 | `creeps` | Runs each creep's role |
 | 40 | `construction` | Places construction sites ([Construction](Construction)), `minBucket` 1000 |
 

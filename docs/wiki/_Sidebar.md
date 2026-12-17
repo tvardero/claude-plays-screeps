@@ -3,6 +3,7 @@
 - [Spawning](Spawning)
 - [Creep roles](Creep-roles)
 - [Construction and RCL gates](Construction)
+- [Economy (mining, hauling, links)](Economy)
 - [Defense and survival](Defense-and-survival)
 - [Logging and stats](Logging-and-stats)
 - [Deployment](Deployment)
