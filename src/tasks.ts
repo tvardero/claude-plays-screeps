@@ -628,7 +628,7 @@ export function findCriticalRepair(room: Room): StructureTower | StructureSpawn 
   return damaged.length ? damaged.reduce((a, b) => (a.hits / a.hitsMax <= b.hits / b.hitsMax ? a : b)) : null;
 }
 
-/** Structures that lose hits on their own. Walls are left alone (kept as they are, never repaired). */
+/** Structures that lose hits on their own. Walls never decay; barrier walls are repaired by `findBarrierRepair`. */
 const DECAYING = new Set<string>([STRUCTURE_ROAD, STRUCTURE_CONTAINER, STRUCTURE_RAMPART]);
 /** Roads and containers are picked below this share of hits (ramparts: see `findBarrierRepair`). */
 export const DECAY_REPAIR_BELOW = 0.6;

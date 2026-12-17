@@ -4,6 +4,7 @@
  *    terrain walls, the leftover constructed walls and existing ramparts counted as already closed.
  *    Repeating "find a path from an exit, wall its narrowest point" until no path is left ends in the
  *    same place; the min-cut gets there in one pass and never uses more tiles than needed.
+ *    Leftover walls that face the outside are part of the line and repaired like planned walls.
  * 2. Exit roads: a road from the spawn to each exit side. Where a road crosses the cut the tile gets a
  *    rampart (own creeps pass, hostiles do not); every other cut tile gets a wall (no decay upkeep).
  * 3. Inner lines: per entrance, the cut again from the line before it inward, kept where it is at most
@@ -23,6 +24,8 @@ export interface BarrierLayer {
 export interface DefensePlan extends BarrierLayer {
   /** Thinner lines behind the outer one (each at most `MAX_INNER_TILES`), built once the outer line stands. */
   inner: BarrierLayer[];
+  /** Leftover walls that face the outside (part of the barrier): repaired to the target like planned walls. */
+  kept: Point[];
   /** Road tiles from the spawn to each exit side (room edge tiles left out). */
   exitRoads: Point[];
   /** Tower spots, best first (up to 6). */
@@ -69,6 +72,48 @@ export function groups(tiles: readonly Point[]): Point[][] {
   return out;
 }
 
+/**
+ * Tiles in `closed` with a neighbour reachable from the room edge without crossing a closed or terrain-wall
+ * tile: the closed tiles that face the outside. Pure.
+ */
+export function facingOutside(closed: readonly Point[], isWall: (x: number, y: number) => boolean): Point[] {
+  const shut = new Set(closed.map((c) => key(c.x, c.y)));
+  const blocked = (x: number, y: number) => isWall(x, y) || shut.has(key(x, y));
+  const seen = new Uint8Array(2500);
+  const queue: number[] = [];
+  for (let i = 0; i < 50; i++) {
+    for (const [x, y] of [[i, 0], [i, 49], [0, i], [49, i]]) {
+      if (!blocked(x, y) && !seen[y * 50 + x]) {
+        seen[y * 50 + x] = 1;
+        queue.push(y * 50 + x);
+      }
+    }
+  }
+  for (let q = 0; q < queue.length; q++) {
+    const x = queue[q] % 50;
+    const y = Math.floor(queue[q] / 50);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx > 49 || ny > 49 || seen[ny * 50 + nx] || blocked(nx, ny)) continue;
+        seen[ny * 50 + nx] = 1;
+        queue.push(ny * 50 + nx);
+      }
+    }
+  }
+  return closed.filter((c) => {
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const nx = c.x + dx;
+        const ny = c.y + dy;
+        if (nx >= 0 && ny >= 0 && nx <= 49 && ny <= 49 && seen[ny * 50 + nx]) return true;
+      }
+    }
+    return false;
+  });
+}
+
 export function planDefense(
   room: Room,
   anchor: Point,
@@ -93,6 +138,18 @@ export function planDefense(
     log.warn("construction", `${room.name}: no barrier line found (core too close to an exit)`);
     return null;
   }
+
+  // Leftover walls facing the outside once the cut is closed: the rest of the outer line.
+  const leftover = new Set(
+    room.find(FIND_STRUCTURES, { filter: (s) => s.structureType === STRUCTURE_WALL }).map((s) => key(s.pos.x, s.pos.y)),
+  );
+  const lineTiles = [...closed].map((k) => {
+    const [x, y] = k.split(",").map(Number);
+    return { x, y };
+  });
+  const kept = facingOutside([...lineTiles, ...cut], (x, y) => terrain.get(x, y) === TERRAIN_MASK_WALL).filter((p) =>
+    leftover.has(key(p.x, p.y)),
+  );
 
   // Inner lines: per entrance (a group of touching cut tiles), the cut again from that group inward,
   // with every line so far closed, kept while it stays thin.
@@ -157,7 +214,7 @@ export function planDefense(
 
   log.info(
     "construction",
-    `${room.name}: defense plan: ${walls.length} walls, ${ramparts.length} ramparts, inner lines ${inner.map((l) => l.walls.length + l.ramparts.length).join("+") || "none"}, ${roads.size} exit road tiles, towers at ${towers.map((t) => `${t.x},${t.y}`).join(" ")}`,
+    `${room.name}: defense plan: ${walls.length} walls (+${kept.length} kept), ${ramparts.length} ramparts, inner lines ${inner.map((l) => l.walls.length + l.ramparts.length).join("+") || "none"}, ${roads.size} exit road tiles, towers at ${towers.map((t) => `${t.x},${t.y}`).join(" ")}`,
   );
-  return { walls, ramparts, inner, exitRoads: [...roads.values()], towers };
+  return { walls, ramparts, inner, kept, exitRoads: [...roads.values()], towers };
 }

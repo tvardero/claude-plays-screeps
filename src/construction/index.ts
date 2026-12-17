@@ -329,6 +329,8 @@ function planRoom(room: Room): void {
   const rcl = ctrl.level;
 
   // The defense plan picks the tower spots, so it is made before the first tower (bucket permitting).
+  // Plans from before kept walls were tracked are redone once.
+  if (plan.defense && !plan.defense.kept) plan.defense = undefined;
   if (plan.defense === undefined && Game.cpu.bucket >= DEFENSE_PLAN_BUCKET) {
     plan.defense = planDefense(room, plan.anchor, plan.slots.slice(0, RESERVED_SLOTS), keepTiles(plan));
     dirty = true;
@@ -472,7 +474,7 @@ export function runConstruction(): void {
   savePlans();
 }
 
-/** "x,y" keys of the walls this bot planned in a room (leftover walls are not in it, so never repaired). */
+/** "x,y" keys of the walls this bot planned or kept in a room (leftover walls facing the outside); only these are repaired. */
 const wallKeys: Record<string, { plan: DefensePlan; keys: Set<string> }> = {};
 export function plannedWalls(roomName: string): Set<string> {
   const d = plans[roomName]?.defense;
@@ -480,6 +482,7 @@ export function plannedWalls(roomName: string): Set<string> {
   const hit = wallKeys[roomName];
   if (hit && hit.plan === d) return hit.keys;
   const keys = new Set([d, ...(d.inner ?? [])].flatMap((l) => l.walls.map((w) => key(w.x, w.y))));
+  for (const w of d.kept ?? []) keys.add(key(w.x, w.y));
   wallKeys[roomName] = { plan: d, keys };
   return keys;
 }

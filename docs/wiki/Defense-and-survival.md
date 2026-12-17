@@ -35,7 +35,9 @@ Planned once per room (when the CPU bucket is at least 3000) and saved with the 
    slots, spawn, containers, links, tiles next to sources, minerals and the controller). Terrain walls, the
    leftover constructed walls and existing ramparts count as already closed, so the line only fills the gaps.
    Repeating "path from an exit, wall its narrowest point" until no path is left ends in the same place;
-   the min-cut gets there in one pass. Barriers stand only 2+ tiles from the edge.
+   the min-cut gets there in one pass. Barriers stand only 2+ tiles from the edge. Leftover walls that face the
+   outside once the cut is closed are part of the line and repaired to the target like planned walls; leftover
+   walls inside the line are left alone.
 2. **Exit roads:** a road from the spawn to each exit side. Where a road crosses a line the tile gets a rampart
    (own creeps pass); every other line tile gets a wall (walls do not decay).
 3. **Inner lines:** per entrance, the cut again from the line before it inward, with every line so far closed;
@@ -46,12 +48,12 @@ Planned once per room (when the CPU bucket is at least 3000) and saved with the 
    weakest combined tower fire over the outer line and the spawn. Extensions and storage skip these spots.
 5. **Core ramparts:** on spawn, towers, storage and terminal.
 
-E6S27: outer line 7 tiles (2 gaps in the top wall line and 5 across the east corridor), inner lines of
+E6S27: 22 kept leftover walls (18 of them at 1 hit), outer line 7 tiles (2 gaps in the top wall line and 5 across the east corridor), inner lines of
 4 + 2 + 6 and 5 + 6 tiles.
 
 ## Barriers
 
-Barriers are the bot's own ramparts and the walls it planned. Hits target by RCL: 3: 20k, 4: 50k, 5: 150k,
+Barriers are the bot's own ramparts, the walls it planned and the leftover walls it kept in the outer line. Hits target by RCL: 3: 20k, 4: 50k, 5: 150k,
 6: 500k, 7: 1.5M, 8: 3M. Above 150k the target applies only while storage holds 50k energy (income first).
 Workers repair a barrier under 5k at once (fresh ramparts start at 1 hit and lose 300 per 100 ticks), and top
 up the weakest below 75% of the target before spare upgrading. Rampart decay costs 3 energy per 100 ticks each.

@@ -55,18 +55,18 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | 5 | Carrying, damaged tower or spawn | repair (to full) |
 | 6 | Carrying, spawns plus extensions under 300 (target: spawn), or a tower under 500 | emergency_deliver |
 | 7 | Carrying, a dangerous hostile in the room and a tower not full | deliver (towers only, filled to the brim) |
-| 8 | Carrying, an own rampart or planned wall under 5k hits (or under the RCL target if lower) | repair (to the RCL target) |
+| 8 | Carrying, an own rampart, planned or kept wall under 5k hits (or under the RCL target if lower) | repair (to the RCL target) |
 | 9 | Carrying, fewer than 2 upgraders | upgrade_controller |
 | 10 | Carrying, a spawn, tower or extension not full | deliver (closest) |
 | 11 | Carrying, a construction site | build (most urgent type, then closest) |
 | 12 | Carrying, a damaged non-decaying structure (walls excluded) | repair (to full) |
 | 13 | Carrying, a road or container below 60% | repair (to 90%) |
-| 14 | Carrying, an own rampart or planned wall below 75% of the RCL target (weakest first) | repair (to the target) |
+| 14 | Carrying, an own rampart, planned or kept wall below 75% of the RCL target (weakest first) | repair (to the target) |
 | 15 | Carrying, below RCL 8 | upgrade_controller |
 | 16 | Carrying | stockpile (at RCL 8 the controller takes only 15 energy per tick, so the rest goes to storage) |
 
 Barrier targets are on [Defense and survival](Defense-and-survival#barriers). Leftover walls from earlier owners
-are never repaired.
+are repaired only when they are part of the outer line.
 
 There are no shares and no emergencies: workers take the first rule that applies.
 

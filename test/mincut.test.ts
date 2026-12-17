@@ -59,3 +59,17 @@ describe("groups", () => {
     expect(g.map((x) => x.length).sort()).toEqual([1, 3]);
   });
 });
+
+describe("facingOutside", () => {
+  it("keeps walls that touch the outside, drops inner ones", async () => {
+    (globalThis as Record<string, unknown>).FIND_EXIT_TOP ??= 1;
+    const { facingOutside } = await import("../src/construction/defense");
+    // A wall line across y=5 (x 0..49) and a lone wall at 20,20 behind it.
+    const closed = [...Array.from({ length: 50 }, (_, x) => ({ x, y: 5 })), { x: 20, y: 20 }];
+    // Only the top edge is open: terrain walls on the other three edges.
+    const isWall = (x: number, y: number) => y === 49 || x === 0 || x === 49;
+    const kept = facingOutside(closed, isWall);
+    expect(kept.some((p) => p.x === 20 && p.y === 20)).toBe(false);
+    expect(kept.length).toBe(50);
+  });
+});

@@ -174,5 +174,6 @@ Read this before designing a system. Numbers are game constants unless marked as
 
 - E6S27 (shard3) has leftover `constructedWall` segments (novice-area walls); treat them as terrain when planning.
   Hits vary: 3 near 15M, 2 at 2-3M, and 23 at 1 hit (one dismantle tick), so the top line is weak where they are.
+  Those facing the outside are kept in the outer barrier line and repaired to the RCL target (person, 2026-12-17).
 - `creep.say` is an intent (~0.2 CPU); only call it on a task change. `visualizePathStyle` makes `moveTo`
   draw a RoomVisual every tick, so keep it behind a flag.

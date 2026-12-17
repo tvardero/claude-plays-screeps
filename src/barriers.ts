@@ -1,6 +1,6 @@
 /**
  * Barrier upkeep targets. Barriers are this bot's own ramparts and the walls it planned (leftover walls
- * from earlier owners are never repaired). Hits targets rise with RCL; rampart decay (300 hits per 100
+ * from earlier owners count only where they are kept in the outer line). Hits targets rise with RCL; rampart decay (300 hits per 100
  * ticks) costs 3 energy per 100 ticks each whatever its hits, so only the build-up is a real expense.
  */
 import { structures } from "./core/cache";
