@@ -1,18 +1,30 @@
 /**
- * Worker pool dispatcher. Workers without a task are the free pool. A worker leaves the pool with a job
- * (deliver, build, repair, upgrade) and a concrete task object (src/tasks.ts), and returns to the pool
- * only when that task is complete or interrupted (target gone, or emergency preemption). There is no
- * other way back: busy workers are never rebalanced.
- * Jobs are picked by deficit against `allocate`: at least one upgrader (2+ workers, or controller at risk),
- * harvest capped by free source tiles + 1 while sources are not statically mined, the rest by the ratio of
- * outstanding work.
+ * Free pools and their rules. A creep without a task is free. Each free creep runs an ordered rule list;
+ * the first rule whose condition passes and that finds a task assigns that single task. The creep then
+ * acts only on its task and returns to the pool when the task is done or interrupted (target gone, or
+ * emergency preemption). Rules see what the creep carries: empty creeps get gather tasks, carrying
+ * creeps get spend tasks, so a trip is gather task then spend task, with no switching mid-task.
+ * Shares (`allocate`) are counted by the task types creeps hold right now.
+ * Haulers have their own pool: each pickup goes to the closest free empty hauler.
  */
-import { structures, roomIndex } from "./core/cache";
+import { roomIndex, structures } from "./core/cache";
 import { isEnabled } from "./core/features";
 import { log } from "./core/log";
-import { assignSource, sourceSlots } from "./roles/common";
 import { sourceContainer } from "./roles/logistics";
-import { pickBuild, pickDeliver, pickGather, pickHarvest, pickRepair, pickStock, pickUpgrade, startTask, type TaskPick } from "./tasks";
+import {
+  isMined,
+  pickBuild,
+  pickDeliver,
+  pickGather,
+  pickHarvest,
+  pickRepair,
+  pickStock,
+  pickStore,
+  pickUpgrade,
+  sourceSlots,
+  startTask,
+  type TaskPick,
+} from "./tasks";
 
 export type Job = "deliver" | "build" | "repair" | "upgrade";
 export const JOBS: Job[] = ["deliver", "build", "repair", "upgrade"];
@@ -67,22 +79,34 @@ export function allocate(total: number, d: Demand): Record<Job, number> {
   return out;
 }
 
+/** Which share a task type counts toward. Gathering from stores counts toward none. */
+export const SHARE_OF: Record<string, Job | undefined> = {
+  harvest: "deliver",
+  wait: "deliver",
+  deliver: "deliver",
+  stock: "deliver",
+  build: "build",
+  repair: "repair",
+  upgrade: "upgrade",
+};
+
 const demandCache: Record<string, { time: number; demand: Demand }> = {};
+
+function creepsOf(room: Room, role: string): Creep[] {
+  return Object.values(Game.creeps).filter(
+    (c) => c.memory.role === role && c.memory.homeRoom === room.name && !c.memory.recycle && !c.spawning,
+  );
+}
 
 function demand(room: Room): Demand {
   const hit = demandCache[room.name];
   if (hit && Game.time - hit.time < DEMAND_TTL) return hit.demand;
   const staticMining = isEnabled(room, "staticMining");
-  const creeps = Object.values(Game.creeps).filter((c) => c.memory.room === room.name);
+  const haulers = creepsOf(room, "hauler").length;
   let harvestSlots = 0;
-  let covered = true;
+  let covered = haulers > 0;
   for (const s of room.find(FIND_SOURCES)) {
-    const mined =
-      staticMining &&
-      !!sourceContainer(s) &&
-      creeps.some((c) => c.memory.role === "miner" && c.memory.sourceId === s.id) &&
-      creeps.some((c) => c.memory.role === "hauler" && c.memory.sourceId === s.id);
-    if (!mined) {
+    if (!(staticMining && isMined(s))) {
       covered = false;
       harvestSlots += sourceSlots(s) + 1; // + 1 spare waiting nearby
     }
@@ -103,162 +127,188 @@ function demand(room: Room): Demand {
   return d;
 }
 
-type Picker = (c: Creep) => TaskPick | null;
-
-/** Task pickers per job: one list while the creep is empty (gather), one while it carries energy (work). */
-function pickers(job: Job, room: Room, d: Demand): { gather: Picker[]; work: Picker[] } | null {
-  switch (job) {
-    case "deliver":
-      if (d.haulersCover && d.fillMissing <= 0) return null;
-      return {
-        gather: d.haulersCover ? [(c) => pickGather(c, false)] : [harvestOrGather],
-        work: [pickDeliver, pickStock],
-      };
-    case "build":
-      if (roomIndex(room).sites.length === 0) return null;
-      return { gather: [(c) => pickGather(c, false)], work: [pickBuild] };
-    case "repair":
-      if (d.repairHits <= 0) return null;
-      return { gather: [(c) => pickGather(c, false)], work: [pickRepair] };
-    default:
-      return { gather: [(c) => pickGather(c, true)], work: [pickUpgrade] };
-  }
-}
-
-/** Delivery workers harvest their own source while it is not statically mined, else take from stores. */
-function harvestOrGather(creep: Creep): TaskPick | null {
-  const src = assignSource(creep);
-  if (src && !sourceContainer(src)) return pickHarvest(creep);
-  return pickGather(creep, false);
-}
-
-/** Per-tick job counts of busy workers per room (updated as workers are dispatched). */
+/** Per-tick share counts of busy workers per room (updated as workers are dispatched or released). */
 const busy: Record<string, { time: number; have: Record<Job, number>; total: number }> = {};
 
-function jobCounts(room: Room): { time: number; have: Record<Job, number>; total: number } {
+function shareCounts(room: Room): { time: number; have: Record<Job, number>; total: number } {
   const hit = busy[room.name];
   if (hit && hit.time === Game.time) return hit;
   const have: Record<Job, number> = { deliver: 0, build: 0, repair: 0, upgrade: 0 };
-  let total = 0;
-  for (const c of Object.values(Game.creeps)) {
-    if (c.memory.role !== "worker" || c.memory.room !== room.name || c.memory.recycle) continue;
-    total++;
-    if (c.memory.task && c.memory.job) have[c.memory.job]++;
+  const workers = creepsOf(room, "worker");
+  for (const c of workers) {
+    const share = c.memory.task ? SHARE_OF[c.memory.task.type] : undefined;
+    if (share) have[share]++;
   }
-  return (busy[room.name] = { time: Game.time, have, total });
+  return (busy[room.name] = { time: Game.time, have, total: workers.length });
 }
 
 /** What a rule sees when it decides for one free worker. */
 export interface RuleCtx {
-  creep: Creep;
   room: Room;
   d: Demand;
-  /** Busy workers per job right now. */
+  /** Busy workers per share, counted by their current task type. */
   have: Record<Job, number>;
-  /** Desired workers per job (`allocate`). */
+  /** Desired workers per share (`allocate`). */
   want: Record<Job, number>;
   total: number;
+  /** The free creep carries some energy. */
   carrying: boolean;
+  /** The free creep is full. Only full creeps spend (outside emergencies); partly full ones top up first. */
+  full: boolean;
+  starving: boolean;
 }
+
+type Picker = (c: Creep) => TaskPick | null;
 
 export interface Rule {
   name: string;
-  job: Job;
   when: (x: RuleCtx) => boolean;
-  /** Only spend carried energy; never start gathering for this rule. */
-  spendOnly?: boolean;
+  pick: Picker;
 }
 
+const gatherAny: Picker = (c) => pickGather(c, false);
+const gatherForUpgrade: Picker = (c) => pickGather(c, true);
+
 /**
- * Assignment rules for free workers, in order. The first rule whose condition passes AND whose job has a
- * task available assigns that task. If none pass, the worker idles. Extend by adding rules here.
+ * Worker rules, in order. Full workers spend, empty or partly full workers gather (top up first); only the
+ * emergency rules spend a partial load. The first rule whose condition passes and whose picker finds a task
+ * assigns it. If none pass, the worker idles.
  */
 export const RULES: Rule[] = [
-  { name: "nobody feeds a starving spawn", job: "deliver", when: (x) => !x.d.haulersCover && starving(x.room) && x.have.deliver === 0 },
-  { name: "controller at risk", job: "upgrade", when: (x) => x.d.controllerAtRisk && x.have.upgrade === 0 },
-  { name: "no creep upgrades", job: "upgrade", when: (x) => x.total >= 2 && x.have.upgrade === 0 },
-  { name: "deliverers < share", job: "deliver", when: (x) => x.have.deliver < x.want.deliver },
-  { name: "builders < share", job: "build", when: (x) => x.have.build < x.want.build },
-  { name: "repairers < share", job: "repair", when: (x) => x.have.repair < x.want.repair },
-  { name: "carrying, spawn needs energy", job: "deliver", when: (x) => x.carrying, spendOnly: true },
-  { name: "carrying, sites to build", job: "build", when: (x) => x.carrying, spendOnly: true },
-  { name: "upgraders < share", job: "upgrade", when: (x) => x.have.upgrade < x.want.upgrade },
-  { name: "spare energy goes to the controller", job: "upgrade", when: () => true },
+  // Emergencies: spend whatever is carried.
+  { name: "spawn starving, nobody delivers", when: (x) => x.carrying && x.starving && x.have.deliver === 0, pick: pickDeliver },
+  { name: "controller at risk", when: (x) => x.carrying && x.d.controllerAtRisk && x.have.upgrade === 0, pick: pickUpgrade },
+  // Full: spend.
+  { name: "no creep upgrades", when: (x) => x.full && x.total >= 2 && x.have.upgrade === 0, pick: pickUpgrade },
+  { name: "spawn or extensions need energy", when: (x) => x.full, pick: pickDeliver },
+  { name: "builders below share", when: (x) => x.full && x.have.build < x.want.build, pick: pickBuild },
+  { name: "repairers below share", when: (x) => x.full && x.have.repair < x.want.repair, pick: pickRepair },
+  { name: "controller container has room", when: (x) => x.full && x.have.upgrade >= x.want.upgrade, pick: pickStock },
+  { name: "full, upgrade", when: (x) => x.full, pick: pickUpgrade },
+  // Empty or partly full: gather until full.
+  { name: "harvesters below share", when: (x) => !x.d.haulersCover && x.have.deliver < x.want.deliver, pick: pickHarvest },
+  { name: "no creep upgrades, gather near controller", when: (x) => x.have.upgrade === 0, pick: gatherForUpgrade },
+  { name: "gather", when: () => true, pick: gatherAny },
+  // Partly full and nothing to gather: spend what is there.
+  { name: "nothing to gather, deliver", when: (x) => x.carrying, pick: pickDeliver },
+  { name: "nothing to gather, build", when: (x) => x.carrying, pick: pickBuild },
+  { name: "nothing to gather, upgrade", when: (x) => x.carrying, pick: pickUpgrade },
+];
+
+/** Hauler rules for carrying haulers; empty haulers are matched to pickups by `dispatchHaulers`. */
+export const HAULER_RULES: Rule[] = [
+  { name: "fill spawn, extensions, towers", when: () => true, pick: pickDeliver },
+  { name: "stock controller container", when: () => true, pick: pickStock },
+  { name: "store", when: () => true, pick: pickStore },
 ];
 
 function starving(room: Room): boolean {
   return room.energyAvailable < Math.min(SPAWN_ENERGY_CAPACITY, room.energyCapacityAvailable);
 }
 
-/** Starts a task for `job`: spend energy when carrying (or top up if there is nowhere to spend it), else gather. */
-function startJob(creep: Creep, job: Job, room: Room, d: Demand, carrying: boolean, spendOnly = false): boolean {
-  const p = pickers(job, room, d);
-  if (!p) return false;
-  const canTopUp = !spendOnly && creep.store.getFreeCapacity(RESOURCE_ENERGY) > 0;
-  const lists = carrying ? [p.work, ...(canTopUp ? [p.gather] : [])] : spendOnly ? [] : [p.gather];
-  return lists.some((list) => startTask(creep, list));
-}
-
-/**
- * Takes a free worker out of the pool by running RULES (or a forced job). Returns the rule name used,
- * or null when the worker idles.
- */
-export function dispatch(creep: Creep, forced?: Job): string | null {
-  const room = Game.rooms[creep.memory.room] ?? creep.room;
+/** Runs `rules` for a free creep. Returns the rule name used, or null when the creep idles. */
+export function dispatch(creep: Creep, rules: Rule[] = RULES): string | null {
+  const room = Game.rooms[creep.memory.homeRoom] ?? creep.room;
   const d = demand(room);
-  const counts = jobCounts(room);
+  const counts = shareCounts(room);
   const x: RuleCtx = {
-    creep,
     room,
     d,
     have: counts.have,
     want: allocate(counts.total, d),
     total: counts.total,
     carrying: creep.store[RESOURCE_ENERGY] > 0,
+    full: creep.store.getFreeCapacity(RESOURCE_ENERGY) === 0,
+    starving: starving(room),
   };
-  const rules: Rule[] = forced ? [{ name: `forced ${forced}`, job: forced, when: () => true }] : RULES;
   for (const rule of rules) {
     if (!rule.when(x)) continue;
-    if (!startJob(creep, rule.job, room, d, x.carrying, rule.spendOnly)) continue;
-    creep.memory.job = rule.job;
-    counts.have[rule.job]++;
+    if (!startTask(creep, [rule.pick])) continue;
+    const share = SHARE_OF[creep.memory.task!.type];
+    if (share && creep.memory.role === "worker") counts.have[share]++;
     return rule.name;
   }
   return null;
 }
 
-/** Puts a worker back into the free pool. */
+/** Puts a creep back into its free pool. */
 export function release(creep: Creep): void {
-  const job = creep.memory.job;
-  const counts = busy[creep.memory.room];
-  if (job && counts && counts.time === Game.time && creep.memory.task) counts.have[job]--;
+  const t = creep.memory.task;
+  const counts = busy[creep.memory.homeRoom];
+  const share = t ? SHARE_OF[t.type] : undefined;
+  if (share && counts && counts.time === Game.time && creep.memory.role === "worker") counts.have[share]--;
   delete creep.memory.task;
-  delete creep.memory.job;
 }
 
-/** Emergency preemption: interrupts one busy worker when the room cannot wait. */
+/** Energy already promised to haulers per pickup target this tick. */
+function incoming(targetId: string, haulers: Creep[]): number {
+  return haulers
+    .filter((h) => h.memory.task?.id === targetId)
+    .reduce((sum, h) => sum + h.store.getFreeCapacity(RESOURCE_ENERGY), 0);
+}
+
+/**
+ * Hauler pool: pickups (spills near sources, source containers) by amount; each goes to the closest free
+ * empty hauler, as long as energy is left after what busy haulers will take.
+ */
+function dispatchHaulers(room: Room): void {
+  const haulers = creepsOf(room, "hauler");
+  const free = haulers.filter((h) => !h.memory.task || h.memory.task.type === "idle");
+  if (free.length === 0) return;
+  for (const h of free.filter((c) => c.store[RESOURCE_ENERGY] > 0)) {
+    delete h.memory.task;
+    dispatch(h, HAULER_RULES);
+  }
+  const empty = free.filter((h) => h.store[RESOURCE_ENERGY] === 0);
+  if (empty.length === 0) return;
+  type Pickup = { pick: TaskPick; amount: number };
+  const pickups: Pickup[] = [];
+  for (const s of room.find(FIND_SOURCES)) {
+    for (const r of s.pos.findInRange(FIND_DROPPED_RESOURCES, 2)) {
+      if (r.resourceType === RESOURCE_ENERGY && r.amount >= 50) pickups.push({ pick: { type: "pickup", target: r }, amount: r.amount });
+    }
+    const box = sourceContainer(s);
+    if (box && box.store[RESOURCE_ENERGY] >= 100) pickups.push({ pick: { type: "take", target: box }, amount: box.store[RESOURCE_ENERGY] });
+  }
+  pickups.sort((a, b) => b.amount - a.amount);
+  for (const p of pickups) {
+    let left = p.amount - incoming(p.pick.target.id as string, haulers);
+    while (left >= 50 && empty.length > 0) {
+      const h = p.pick.target.pos.findClosestByRange(empty)!;
+      empty.splice(empty.indexOf(h), 1);
+      delete h.memory.task;
+      if (!startTask(h, [() => p.pick])) continue;
+      left -= h.store.getFreeCapacity(RESOURCE_ENERGY);
+    }
+  }
+}
+
+/** Hauler pool dispatch, and emergency preemption of one busy worker when the room cannot wait. */
 export function runJobs(): void {
   for (const room of Object.values(Game.rooms)) {
     if (!room.controller?.my) continue;
-    const workers = Object.values(Game.creeps).filter(
-      (c) => c.memory.role === "worker" && c.memory.room === room.name && !c.memory.recycle && !c.spawning,
-    );
+    dispatchHaulers(room);
+    const workers = creepsOf(room, "worker");
     if (workers.length === 0) continue;
     const d = demand(room);
-    const has = (job: Job) => workers.some((w) => w.memory.job === job && w.memory.task);
-    const urgent: Job[] = [];
-    if (!d.haulersCover && starving(room) && !has("deliver")) urgent.push("deliver");
-    if (d.controllerAtRisk && !has("upgrade")) urgent.push("upgrade");
-    for (const job of urgent) {
-      // A free worker will take it anyway; otherwise interrupt the fullest non-upgrader.
-      if (workers.some((w) => !w.memory.job)) continue;
+    const counts = shareCounts(room);
+    const urgent: { share: Job; rule: string }[] = [];
+    if (!d.haulersCover && starving(room) && counts.have.deliver === 0) urgent.push({ share: "deliver", rule: "deliver" });
+    if (d.controllerAtRisk && counts.have.upgrade === 0) urgent.push({ share: "upgrade", rule: "upgrade" });
+    for (const u of urgent) {
+      // A free worker will take it anyway; otherwise interrupt the fullest worker not upgrading.
+      if (workers.some((w) => !w.memory.task || w.memory.task.type === "idle")) continue;
       const victim = workers
-        .filter((w) => w.memory.job !== "upgrade" || job === "upgrade")
+        .filter((w) => w.memory.task?.type !== "upgrade")
         .sort((a, b) => b.store[RESOURCE_ENERGY] - a.store[RESOURCE_ENERGY])[0];
       if (!victim) continue;
-      log.info("jobs", `${room.name}: emergency, ${victim.name} interrupted for ${job}`);
+      log.info("jobs", `${room.name}: emergency, ${victim.name} interrupted for ${u.rule}`);
       release(victim);
-      dispatch(victim, job);
+      const forced: Rule[] =
+        u.share === "deliver"
+          ? [{ name: "forced deliver", when: () => true, pick: (c) => (c.store[RESOURCE_ENERGY] > 0 ? pickDeliver(c) : pickHarvest(c)) }]
+          : [{ name: "forced upgrade", when: () => true, pick: (c) => (c.store[RESOURCE_ENERGY] > 0 ? pickUpgrade(c) : gatherForUpgrade(c)) }];
+      dispatch(victim, forced);
     }
   }
 }

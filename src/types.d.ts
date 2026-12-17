@@ -1,17 +1,12 @@
+/** Creep memory is only role, home room, current task and the recycle flag; the task drives behavior. */
 interface CreepMemory {
   role: string;
-  room: string;
-  working?: boolean;
-  sourceId?: Id<Source>;
+  homeRoom: string;
   /**
    * Current task (src/tasks.ts): `type` picks the handler, `id` is the target, `since` the start tick,
    * `state` only type-specific parameters (omitted when empty). Workers commit to it until done or interrupted.
    */
   task?: { type: string; id?: string; since: number; state?: Record<string, unknown> };
-  /** Worker job (src/jobs.ts). */
-  job?: "deliver" | "build" | "repair" | "upgrade";
-  /** Tick the job was assigned. */
-  jobSince?: number;
   /** Marked outdated: walk to the spawn and get recycled. */
   recycle?: boolean;
 }

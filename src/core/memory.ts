@@ -1,49 +1,50 @@
 import { log } from "./log";
 
-export const MEMORY_VERSION = 6;
+export const MEMORY_VERSION = 7;
 
-/** Drops memory of dead creeps and initialises versioned memory. */
+/** Creep memory fields from earlier layouts, for migration only. */
+interface LegacyCreepMemory {
+  role?: string;
+  room?: string;
+  homeRoom?: string;
+  working?: boolean;
+  sourceId?: string;
+  job?: string;
+  jobSince?: number;
+  _move?: unknown;
+  task?: unknown;
+}
+
+const LEGACY_ROLES: Record<string, string> = { harvester: "worker", upgrader: "worker", builder: "worker" };
+
+/**
+ * Brings one creep's memory to the current layout: `{ role, homeRoom, task?, recycle? }`.
+ * Miners get their never-ending `mine` task from the old `sourceId`; everyone else whose task is not in
+ * the current shape goes back to the free pool. Pure; exported for tests.
+ */
+export function migrateCreep(m: LegacyCreepMemory, now: number): CreepMemory {
+  const role = LEGACY_ROLES[m.role ?? ""] ?? m.role ?? "worker";
+  const out: CreepMemory = { role, homeRoom: m.homeRoom ?? m.room ?? "" };
+  const t = m.task as { type?: string; id?: string; since?: number; state?: Record<string, unknown> } | undefined;
+  const current = !!t && typeof t === "object" && typeof t.type === "string" && typeof t.since === "number";
+  if (role === "miner") {
+    if (current && t!.type === "mine") out.task = t as CreepMemory["task"];
+    else if (m.sourceId) out.task = { type: "mine", id: m.sourceId, since: now };
+  } else if (role === "worker" && current) {
+    out.task = t as CreepMemory["task"];
+  }
+  // Haulers (and workers with an old-shaped task) start free; their pools reassign them.
+  if ((m as { recycle?: boolean }).recycle) out.recycle = true;
+  return out;
+}
+
+/** Drops memory of dead creeps and migrates versioned memory. */
 export function cleanMemory(): void {
   if (Memory.version !== MEMORY_VERSION) {
     log.info("memory", `migrating ${Memory.version ?? "none"} -> ${MEMORY_VERSION}`);
-    // v2: paths moved from creep memory (moveTo's _move) to the heap.
-    for (const name in Memory.creeps) delete (Memory.creeps[name] as { _move?: unknown })._move;
-    // v3: harvester/upgrader/builder became one "worker" role with a job.
-    const jobs: Record<string, CreepMemory["job"]> = { harvester: "deliver", upgrader: "upgrade", builder: "build" };
+    // v7: creep memory is { role, homeRoom, task?, recycle? }; room, working, sourceId, job, jobSince are gone.
     for (const name in Memory.creeps) {
-      const m = Memory.creeps[name];
-      if (m.role in jobs) {
-        m.job = jobs[m.role];
-        m.jobSince = Game.time;
-        m.role = "worker";
-      }
-    }
-    // v4: task is an object ({ t, id, s }); string tasks are dropped, workers start in the free pool.
-    for (const name in Memory.creeps) {
-      const m = Memory.creeps[name] as CreepMemory & { task?: unknown };
-      if (typeof m.task === "string") {
-        delete m.task;
-        delete m.job;
-      }
-    }
-    // v5: task shape { t, id, s } -> { type, state }. Old tasks are dropped; workers go back to the pool.
-    for (const name in Memory.creeps) {
-      const m = Memory.creeps[name];
-      const t = m.task as { t?: string } | undefined;
-      if (t && t.t !== undefined) {
-        delete m.task;
-        delete m.job;
-      }
-    }
-    // v6: shared task fields move up: { type, state: { id, since, ...rest } } -> { type, id, since, state? }.
-    for (const name in Memory.creeps) {
-      const m = Memory.creeps[name];
-      const old = m.task as { type?: string; state?: Record<string, unknown> } | undefined;
-      if (!old?.type || old.state === undefined || !("since" in old.state)) continue;
-      const { id, since, ...rest } = old.state as { id?: string; since: number };
-      m.task = { type: old.type, since };
-      if (id) m.task.id = id;
-      if (Object.keys(rest).length > 0) m.task.state = rest;
+      Memory.creeps[name] = migrateCreep(Memory.creeps[name] as LegacyCreepMemory, Game.time);
     }
     Memory.version = MEMORY_VERSION;
   }

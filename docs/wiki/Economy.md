@@ -1,16 +1,17 @@
-`src/roles/mining.ts`, `src/roles/logistics.ts`, `src/links.ts`. Stage 2: static mining and logistics.
+`src/tasks.ts` (mine task), `src/jobs.ts` (hauler pool), `src/roles/logistics.ts`, `src/links.ts`. Stage 2: static mining and logistics.
 
 ## Static mining
 
 Gated by `staticMining` (RCL 2) and by the source having a built container.
 
 - **Miner:** up to 5 WORK and 1 MOVE (550 energy saturates a source), plus a CARRY when affordable.
-  It parks on the container and harvests; energy drops into the container. With a CARRY and a link
+  It spawns with a never-ending `mine` task whose `id` is its source. It parks on the container and harvests; energy drops into the container. With a CARRY and a link
   next to it, it fills the link. It repairs its container below 80% when it carries energy.
   A replacement is spawned when the old miner has fewer than `distance + 20` ticks to live.
-- **Hauler:** CARRY+MOVE pairs. Takes spilled energy near its source, then the container, and carries
-  it to spawn and extensions, then towers, then the controller container, then storage.
-  CARRY per source = `ceil(10 * (2 * distance + 4) / 50)`, split over up to 3 haulers.
+- **Hauler:** CARRY+MOVE pairs, in a room pool (not bound to a source). The pool sends the closest free empty
+  hauler to each pickup (spills near sources, source containers); full haulers deliver to spawn and extensions,
+  then towers, then the controller container, then storage.
+  CARRY per mined source = `ceil(10 * (2 * distance + 4) / 50)`, up to 3 haulers per source; the room wants the sum.
 - Workers harvest only sources that are not statically mined; the pool shrinks and outdated workers are recycled.
 
 ## Delivery
@@ -23,7 +24,7 @@ Builders repair roads and containers below 60% when there is nothing to build.
 
 1. Recovery: no workers and no haulers. A hauler if miners are alive, else a worker, from whatever energy is there.
 2. A miner for a source with a container and no (long-lived) miner.
-3. Haulers for mined sources.
+3. Haulers, until the pool has the sum wanted for all mined sources.
 4. Workers (see [Spawning](Spawning)).
 
 ## Links (RCL 5)

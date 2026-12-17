@@ -74,7 +74,7 @@ export function collectStats(): TickStats {
     };
   }
   for (const creep of Object.values(Game.creeps)) {
-    const r = rooms[creep.memory.room];
+    const r = rooms[creep.memory.homeRoom];
     if (r) r.creeps++;
   }
   return {

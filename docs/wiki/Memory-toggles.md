@@ -63,5 +63,6 @@ Memory.creeps["h1abc"].recycle = true
 
 ## Do not edit
 
-`Memory.version`, `Memory.rooms[room].rcl` and `Memory.rooms[room].nukes` are bot state, not toggles.
-Changing them by hand triggers migrations or wrong level-up logs.
+`Memory.version`, `Memory.rooms[room].rcl`, `Memory.rooms[room].nukes` and creep `role`, `homeRoom` and
+`task` are bot state, not toggles. Changing them by hand triggers migrations, wrong level-up logs or confused
+creeps. To send a creep back to its free pool, `delete Memory.creeps[name].task` is safe.

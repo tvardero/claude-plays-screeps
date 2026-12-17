@@ -8,8 +8,8 @@
 import { buildPriority } from "./construction/layout";
 import { roomIndex, structures } from "./core/cache";
 import { go } from "./core/move";
-import { assignSource, bubble, sourceSlots } from "./roles/common";
-import { claimFillTarget, controllerContainer, controllerLink, needsEnergy } from "./roles/logistics";
+import { bubble } from "./roles/common";
+import { claimFillTarget, controllerContainer, controllerLink, needsEnergy, sourceContainer, sourceLink } from "./roles/logistics";
 
 export type TaskType =
   | "harvest"
@@ -20,7 +20,8 @@ export type TaskType =
   | "build"
   | "repair"
   | "stock"
-  | "upgrade";
+  | "upgrade"
+  | "mine";
 
 type AnyTarget = _HasId & { pos: RoomPosition };
 
@@ -37,6 +38,7 @@ export interface TaskStates {
   repair: { until: number };
   stock: None;
   upgrade: None;
+  mine: None;
 }
 
 interface TaskDef<S = Record<string, unknown>> {
@@ -112,6 +114,30 @@ export const TASKS: { [K in TaskType]: TaskDef<TaskStates[K]> } = {
       if (c.transfer(t as StructureContainer, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
     },
   },
+  /**
+   * Static miner: parks on the source's container and harvests forever (never done); energy drops into
+   * the container. With a CARRY part and a link next to it, it fills the link; it repairs its container.
+   */
+  mine: {
+    validate: (_c, t) => !!t,
+    isDone: () => false,
+    run: (c, t) => {
+      const source = t as Source;
+      const box = sourceContainer(source);
+      const spot = box?.pos ?? source.pos;
+      const range = box ? 0 : 1;
+      if (c.pos.getRangeTo(spot) > range) return go(c, spot, { range });
+      if (c.store.getCapacity() > 0) {
+        const link = sourceLink(source);
+        if (link && c.pos.isNearTo(link) && c.store.getFreeCapacity() === 0) c.transfer(link, RESOURCE_ENERGY);
+        else if (box && box.hits < box.hitsMax * 0.8 && energy(c) > 0) {
+          c.repair(box);
+          return;
+        }
+      }
+      c.harvest(source);
+    },
+  },
   upgrade: {
     validate: (_c, t) => !!t && (t as StructureController).my,
     isDone: empty,
@@ -128,12 +154,63 @@ export type TaskPick = {
 
 // ---- pickers: choose the next task for a creep ----
 
-/** Harvest the assigned source, or wait near it when every free tile is taken. */
+/** Free walkable tiles around a source, cached in the heap (terrain never changes). */
+const slotCache: Record<string, number> = {};
+export function sourceSlots(source: Source): number {
+  if (slotCache[source.id] !== undefined) return slotCache[source.id];
+  const terrain = source.room.getTerrain();
+  let n = 0;
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -1; dy <= 1; dy++) {
+      if ((dx || dy) && terrain.get(source.pos.x + dx, source.pos.y + dy) !== TERRAIN_MASK_WALL) n++;
+    }
+  }
+  return (slotCache[source.id] = n);
+}
+
+/** Creeps per source with a harvest or wait task on it, this tick (heap). */
+const harvestLoad = { time: -1, load: new Map<string, number>(), mined: new Set<string>() };
+function refreshLoad(): void {
+  if (harvestLoad.time === Game.time) return;
+  harvestLoad.time = Game.time;
+  harvestLoad.load.clear();
+  harvestLoad.mined.clear();
+  for (const c of Object.values(Game.creeps)) {
+    const t = c.memory.task;
+    if (!t?.id) continue;
+    if (t.type === "harvest" || t.type === "wait") harvestLoad.load.set(t.id, (harvestLoad.load.get(t.id) ?? 0) + 1);
+    else if (t.type === "mine") harvestLoad.mined.add(t.id);
+  }
+}
+function loadOf(id: string): number {
+  refreshLoad();
+  return harvestLoad.load.get(id) ?? 0;
+}
+
+/** A source with a container and a miner on it (static mining). */
+export function isMined(source: Source): boolean {
+  refreshLoad();
+  return harvestLoad.mined.has(source.id) && !!sourceContainer(source);
+}
+
+/**
+ * Harvest the source with the lowest load per (free tiles + 1), skipping statically mined ones; or wait
+ * 2 tiles away when every free tile is taken (one spare per source, so mining never pauses).
+ */
 export function pickHarvest(creep: Creep): TaskPick | null {
-  const src = assignSource(creep);
-  if (!src) return null;
+  const sources = creep.room.find(FIND_SOURCES).filter((s) => s.energy > 0 && !isMined(s));
+  if (sources.length === 0) return null;
+  const ratio = (s: Source) => loadOf(s.id) / (sourceSlots(s) + 1);
+  const src = sources.reduce((a, b) => (ratio(a) <= ratio(b) ? a : b));
+  harvestLoad.load.set(src.id, loadOf(src.id) + 1);
   const busy = !creep.pos.isNearTo(src) && src.pos.findInRange(FIND_CREEPS, 1).length >= sourceSlots(src);
   return busy ? { type: "wait", target: src, state: { range: 2 } } : { type: "harvest", target: src };
+}
+
+/** Any source with energy (last-resort gathering, even where a miner works). */
+function pickAnyHarvest(creep: Creep): TaskPick | null {
+  const src = creep.pos.findClosestByRange(FIND_SOURCES_ACTIVE);
+  return src ? { type: "harvest", target: src } : null;
 }
 
 /** Energy for non-harvest jobs: controller link/container (upgraders), dropped, stores, else harvest. */
@@ -155,7 +232,13 @@ export function pickGather(creep: Creep, nearController: boolean): TaskPick | nu
   ].filter((s) => s.store[RESOURCE_ENERGY] >= need);
   const store = creep.pos.findClosestByRange(stores);
   if (store) return { type: "take", target: store };
-  return pickHarvest(creep);
+  return pickHarvest(creep) ?? pickAnyHarvest(creep);
+}
+
+/** Storage with room, as the last place to put carried energy (haulers). */
+export function pickStore(creep: Creep): TaskPick | null {
+  const st = creep.room.storage;
+  return st && st.store.getFreeCapacity(RESOURCE_ENERGY) > 0 ? { type: "stock", target: st } : null;
 }
 
 export function pickDeliver(creep: Creep): TaskPick | null {

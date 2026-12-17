@@ -45,41 +45,47 @@ describe("allocate", () => {
   });
 });
 
-/** First rule whose condition passes (ignores task availability, which needs game objects). */
-function firstRule(over: Partial<RuleCtx>): string {
+/** Names of rules whose condition passes, in order (task availability needs game objects). */
+function passing(over: Partial<RuleCtx>): string[] {
   const x = {
-    creep: {} as Creep,
-    room: { energyAvailable: 300, energyCapacityAvailable: 300 } as Room,
+    room: {} as Room,
     d: d(),
     have: jobs(),
     want: jobs(),
     total: 5,
     carrying: false,
+    full: false,
+    starving: false,
     ...over,
   } as RuleCtx;
-  return RULES.find((r) => r.when(x))!.name;
+  return RULES.filter((r) => r.when(x)).map((r) => r.name);
 }
 
 describe("RULES", () => {
-  it("feeds a starving spawn first", () => {
-    const room = { energyAvailable: 0, energyCapacityAvailable: 300 } as Room;
-    expect(firstRule({ room, have: jobs({ upgrade: 1 }) })).toBe("nobody feeds a starving spawn");
+  it("feeds a starving spawn first, even with a partial load", () => {
+    expect(passing({ carrying: true, starving: true, have: jobs({ upgrade: 1 }) })[0]).toBe("spawn starving, nobody delivers");
   });
 
   it("keeps at least one upgrader", () => {
-    expect(firstRule({ have: jobs({ deliver: 2 }), want: jobs({ deliver: 4, upgrade: 1 }) })).toBe("no creep upgrades");
-    expect(firstRule({ total: 1, want: jobs({ deliver: 1 }) })).toBe("deliverers < share");
+    expect(passing({ carrying: true, full: true, have: jobs({ deliver: 2 }) })[0]).toBe("no creep upgrades");
+    expect(passing({ carrying: true, full: true, total: 1 })[0]).toBe("spawn or extensions need energy");
   });
 
-  it("fills shares in order deliver, build, repair", () => {
+  it("full workers spend: deliver, then shares for build and repair", () => {
     const want = jobs({ deliver: 2, build: 2, repair: 1, upgrade: 1 });
-    expect(firstRule({ have: jobs({ upgrade: 1, deliver: 2 }), want })).toBe("builders < share");
-    expect(firstRule({ have: jobs({ upgrade: 1, deliver: 2, build: 2 }), want })).toBe("repairers < share");
+    const names = passing({ carrying: true, full: true, have: jobs({ upgrade: 1, deliver: 2 }), want });
+    expect(names.slice(0, 3)).toEqual(["spawn or extensions need energy", "builders below share", "repairers below share"]);
   });
 
-  it("falls through to spending carried energy, then upgrading", () => {
-    const have = jobs({ upgrade: 1 });
-    expect(firstRule({ have, carrying: true })).toBe("carrying, spawn needs energy");
-    expect(firstRule({ have })).toBe("spare energy goes to the controller");
+  it("a partly full worker tops up before spending (no emergency)", () => {
+    const names = passing({ carrying: true, full: false, have: jobs({ upgrade: 1 }), want: jobs({ deliver: 4, upgrade: 1 }) });
+    expect(names[0]).toBe("harvesters below share");
+    expect(names).not.toContain("spawn or extensions need energy");
+    expect(names.indexOf("gather")).toBeLessThan(names.indexOf("nothing to gather, deliver"));
+  });
+
+  it("empty workers only gather", () => {
+    const names = passing({ have: jobs({ upgrade: 1 }) });
+    expect(names).toEqual(["gather"]);
   });
 });

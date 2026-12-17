@@ -14,10 +14,8 @@ export interface SourceInfo {
   /** Path length from the spawn. */
   distance: number;
   container: boolean;
-  /** Up-to-date miners that will live long enough to not need a replacement yet. */
+  /** Up-to-date miners (mine task on this source) that will live long enough to not need a replacement yet. */
   miners: number;
-  /** Up-to-date haulers. */
-  haulers: number;
 }
 
 export interface RoomCensus {
@@ -30,6 +28,8 @@ export interface RoomCensus {
   buildRemaining: number;
   repairNeeded: boolean;
   storedEnergy: number;
+  /** Up-to-date haulers in the room (haulers are a room pool, not bound to sources). */
+  haulers: number;
   /** All creeps per role, except ones being recycled. */
   counts: Record<Role, number>;
   /** Creeps per role whose body is not outdated for the current energy capacity. */
@@ -41,6 +41,7 @@ export interface RoomCensus {
 export interface OutdatedCreep {
   name: string;
   role: Role;
+  /** Miners: the source of their mine task. */
   sourceId?: string;
   cost: number;
 }
@@ -54,6 +55,7 @@ export function isOutdated(cost: number, fullCost: number): boolean {
 
 export interface SpawnRequest {
   role: Role;
+  /** Miners: source for their never-ending mine task. */
   sourceId?: string;
   body: BodyPartConstant[];
   /** Spawn now with what is there instead of waiting for full capacity. */
@@ -65,6 +67,16 @@ const isStatic = (c: RoomCensus, s: SourceInfo) => c.staticMining && s.container
 export function haulersWanted(c: RoomCensus, s: SourceInfo): number {
   const perHauler = Math.min(16, Math.floor(c.capacity / 100));
   return Math.min(3, Math.ceil(carryNeeded(s.distance) / Math.max(1, perHauler)));
+}
+
+/** Haulers the room pool needs: the sum over statically mined sources. */
+export function roomHaulersWanted(c: RoomCensus): number {
+  return c.sources.filter((s) => s.miners > 0).reduce((sum, s) => sum + haulersWanted(c, s), 0);
+}
+
+/** Largest CARRY need among mined sources, to size a pool hauler. */
+function maxCarry(c: RoomCensus): number {
+  return Math.max(1, ...c.sources.filter((s) => s.miners > 0).map((s) => carryNeeded(s.distance)));
 }
 
 /**
@@ -102,10 +114,12 @@ export function chooseRecycle(c: RoomCensus): string | null {
       if (c.fresh.worker >= want && c.fresh.worker > 0) return o.name;
       continue;
     }
+    if (o.role === "hauler") {
+      if (c.haulers > 0 && c.haulers >= roomHaulersWanted(c)) return o.name;
+      continue;
+    }
     const src = c.sources.find((s) => s.id === o.sourceId);
-    if (!src) continue;
-    if (o.role === "miner" && src.miners > 0) return o.name;
-    if (o.role === "hauler" && src.haulers > 0 && src.haulers >= haulersWanted(c, src)) return o.name;
+    if (o.role === "miner" && src && src.miners > 0) return o.name;
   }
   return null;
 }
@@ -116,18 +130,16 @@ export function nextSpawn(c: RoomCensus): SpawnRequest | null {
   const anyMiner = c.sources.some((s) => s.miners > 0);
   if (n.worker === 0 && n.hauler === 0) {
     if (anyMiner && c.staticMining) {
-      const s = c.sources.find((x) => x.miners > 0)!;
-      return { role: "hauler", sourceId: s.id, body: haulerBody(Math.max(c.available, 100)), emergency: true };
+      return { role: "hauler", body: haulerBody(Math.max(c.available, 100)), emergency: true };
     }
     return { role: "worker", body: workerBody(Math.max(c.available, 200)), emergency: true };
   }
   if (c.staticMining) {
     const needMiner = c.sources.find((s) => s.container && s.miners === 0);
     if (needMiner) return { role: "miner", sourceId: needMiner.id, body: minerBody(c.capacity), emergency: false };
-    const needHauler = c.sources.find((s) => s.miners > 0 && s.haulers < haulersWanted(c, s));
-    if (needHauler) {
-      const body = haulerBody(c.capacity, carryNeeded(needHauler.distance));
-      return { role: "hauler", sourceId: needHauler.id, body, emergency: needHauler.haulers === 0 && n.worker === 0 };
+    if (c.haulers < roomHaulersWanted(c)) {
+      const body = haulerBody(c.capacity, maxCarry(c));
+      return { role: "hauler", body, emergency: c.haulers === 0 && n.worker === 0 };
     }
   }
   if (c.fresh.worker < workerTarget(c)) return { role: "worker", body: workerBody(c.capacity), emergency: false };
@@ -156,12 +168,10 @@ function staticSources(room: Room, spawn: StructureSpawn): SourceStatic[] {
 function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus {
   const statics = staticSources(room, spawn);
   const capacity = room.energyCapacityAvailable;
-  const fullCost = (role: Role, sourceId?: string): number => {
+  const longest = Math.max(10, ...statics.map((s) => s.distance));
+  const fullCost = (role: Role): number => {
     if (role === "miner") return bodyCost(minerBody(capacity));
-    if (role === "hauler") {
-      const d = statics.find((s) => s.id === sourceId)?.distance ?? 10;
-      return bodyCost(haulerBody(capacity, carryNeeded(d)));
-    }
+    if (role === "hauler") return bodyCost(haulerBody(capacity, carryNeeded(longest)));
     return bodyCost(workerBody(capacity));
   };
   const counts: Record<Role, number> = { worker: 0, miner: 0, hauler: 0 };
@@ -174,8 +184,8 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
     if (!(role in counts)) continue;
     counts[role]++;
     const cost = bodyCost(c.body.map((p) => p.type));
-    if (!c.spawning && isOutdated(cost, fullCost(role, c.memory.sourceId))) {
-      outdated.push({ name: c.name, role, sourceId: c.memory.sourceId, cost });
+    if (!c.spawning && isOutdated(cost, fullCost(role))) {
+      outdated.push({ name: c.name, role, sourceId: role === "miner" ? c.memory.task?.id : undefined, cost });
     } else {
       fresh[role]++;
       freshCreeps.push(c);
@@ -183,16 +193,17 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
   }
   const sources = statics.map((s): SourceInfo => {
     const src = Game.getObjectById(s.id);
-    const mine = freshCreeps.filter((c) => c.memory.sourceId === s.id);
     return {
       id: s.id,
       slots: s.slots,
       distance: s.distance,
       container: !!src && !!sourceContainer(src),
-      miners: mine.filter(
-        (c) => c.memory.role === "miner" && (c.ticksToLive === undefined || c.ticksToLive > s.distance + 20),
+      miners: freshCreeps.filter(
+        (c) =>
+          c.memory.role === "miner" &&
+          c.memory.task?.id === s.id &&
+          (c.ticksToLive === undefined || c.ticksToLive > s.distance + 20),
       ).length,
-      haulers: mine.filter((c) => c.memory.role === "hauler").length,
     };
   });
   const buildRemaining = roomIndex(room)
@@ -209,6 +220,7 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
     buildRemaining,
     repairNeeded,
     storedEnergy: room.storage?.store[RESOURCE_ENERGY] ?? 0,
+    haulers: fresh.hauler,
     counts,
     fresh,
     outdated,
@@ -217,7 +229,7 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
 
 export function runSpawning(): void {
   const byRoom: Record<string, Creep[]> = {};
-  for (const creep of Object.values(Game.creeps)) (byRoom[creep.memory.room] ??= []).push(creep);
+  for (const creep of Object.values(Game.creeps)) (byRoom[creep.memory.homeRoom] ??= []).push(creep);
 
   for (const room of Object.values(Game.rooms)) {
     if (!room.controller?.my) continue;
@@ -240,8 +252,8 @@ export function runSpawning(): void {
     if (!req.emergency && room.energyAvailable < Math.min(cost, room.energyCapacityAvailable)) continue;
 
     const name = `${req.role[0]}${Game.time.toString(36)}`;
-    const memory: CreepMemory = { role: req.role, room: room.name };
-    if (req.sourceId) memory.sourceId = req.sourceId as Id<Source>;
+    const memory: CreepMemory = { role: req.role, homeRoom: room.name };
+    if (req.role === "miner" && req.sourceId) memory.task = { type: "mine", id: req.sourceId, since: Game.time };
     const result = spawn.spawnCreep(req.body, name, { memory });
     if (result === OK) {
       log.info("spawn", `${room.name}: ${name} (${req.role}, ${req.body.length} parts, ${cost}${req.emergency ? ", emergency" : ""})`);

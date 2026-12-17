@@ -7,7 +7,6 @@ const src = (over: Partial<SourceInfo> = {}): SourceInfo => ({
   distance: 10,
   container: false,
   miners: 0,
-  haulers: 0,
   ...over,
 });
 
@@ -21,6 +20,7 @@ const census = (over: Partial<RoomCensus> = {}): RoomCensus => {
     buildRemaining: 0,
     repairNeeded: false,
     storedEnergy: 0,
+    haulers: 0,
     counts: { worker: 9, miner: 0, hauler: 0 },
     outdated: [],
     ...over,
@@ -59,7 +59,7 @@ describe("nextSpawn", () => {
       sources: [src({ id: "a", container: true, miners: 1 })],
       counts: { worker: 0, miner: 1, hauler: 0 },
     });
-    expect(nextSpawn(c)).toMatchObject({ role: "hauler", sourceId: "a", emergency: true });
+    expect(nextSpawn(c)).toMatchObject({ role: "hauler", emergency: true });
   });
 
   it("spawns a miner for a source with a container, then its haulers", () => {
@@ -68,7 +68,7 @@ describe("nextSpawn", () => {
       sourceId: "a",
     });
     const withMiner = census({ capacity: 550, sources: [src({ id: "a", container: true, miners: 1 })] });
-    expect(nextSpawn(withMiner)).toMatchObject({ role: "hauler", sourceId: "a" });
+    expect(nextSpawn(withMiner)).toMatchObject({ role: "hauler" });
   });
 
   it("ignores static mining while the feature is off", () => {
@@ -110,7 +110,8 @@ describe("recycling", () => {
     const c = census({
       counts: m,
       fresh: { ...m, miner: 1 },
-      sources: [src({ id: "a", container: true, miners: 1, haulers: 1 })],
+      sources: [src({ id: "a", container: true, miners: 1 })],
+      haulers: 1,
       outdated: [{ name: "m_old", role: "miner", sourceId: "a", cost: 250 }],
     });
     expect(chooseRecycle(c)).toBe("m_old");

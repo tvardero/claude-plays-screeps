@@ -22,3 +22,19 @@ describe("TASKS", () => {
     expect(TASKS.build.validate(creep(50, 0), null, st)).toBe(false);
   });
 });
+
+describe("gather tasks finish only when full", () => {
+  it("harvest, pickup and take are not done after a partial gather", () => {
+    for (const t of ["harvest", "pickup", "take"] as const) {
+      expect(TASKS[t].isDone(creep(2, 48), null, st)).toBe(false);
+      expect(TASKS[t].isDone(creep(50, 0), null, st)).toBe(true);
+    }
+  });
+
+  it("harvest is interrupted only when the source is empty or gone", () => {
+    const src = (energy: number) => ({ energy }) as unknown as Source & { pos: RoomPosition };
+    expect(TASKS.harvest.validate(creep(2, 48), src(1000), st)).toBe(true);
+    expect(TASKS.harvest.validate(creep(2, 48), src(0), st)).toBe(false);
+    expect(TASKS.harvest.validate(creep(2, 48), null, st)).toBe(false);
+  });
+});

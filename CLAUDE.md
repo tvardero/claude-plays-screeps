@@ -54,7 +54,9 @@ offense and trading, within CPU and memory limits. The colony must always surviv
 
 - `src/processes.ts` registers processes; the kernel (`src/core/kernel.ts`) runs each in its own
   try/catch, by priority. New systems are new processes, not code in `main.ts`.
-- Roles in `src/roles/`, each creep isolated in try/catch.
+- Roles in `src/roles/`, each creep isolated in try/catch. Creep memory is only `{ role, homeRoom, task?,
+  recycle? }`: behavior is driven by the task object (`src/tasks.ts`), and free creeps get tasks from rule
+  lists (`src/jobs.ts`). Do not add per-creep state outside the task.
 - Trade memory for CPU (person's standing preference): cache aggressively. Hot data in the global heap
   (`src/core/cache.ts`: per-tick room index, cached structure ids; `src/core/move.ts`: paths and cost
   matrices), large static data in raw segments (stats: 90, room plans: 91), and `Memory` only for small
