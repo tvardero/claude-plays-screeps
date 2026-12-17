@@ -19,24 +19,34 @@ interface Traffic {
 const traffic: Record<string, Traffic> = {};
 const matrices: Record<string, { time: number; count: number; matrix: CostMatrix }> = {};
 
+/**
+ * True when a structure (or one of our construction sites for it) stops our creeps. Our own sites of
+ * obstacle types block our own creeps, but PathFinder does not know that, so they go in the matrix.
+ */
+export function blocksMovement(type: StructureConstant, myRampart = false): boolean {
+  if (type === STRUCTURE_ROAD || type === STRUCTURE_CONTAINER) return false;
+  if (type === STRUCTURE_RAMPART) return !myRampart;
+  return true;
+}
+
 export function roomMatrix(roomName: string): CostMatrix | undefined {
   const room = Game.rooms[roomName];
   if (!room) return undefined;
   const all = room.find(FIND_STRUCTURES);
+  const sites = room.find(FIND_MY_CONSTRUCTION_SITES);
+  const count = all.length * 1000 + sites.length;
   const hit = matrices[roomName];
-  if (hit && hit.count === all.length && Game.time - hit.time < MATRIX_TTL) return hit.matrix;
+  if (hit && hit.count === count && Game.time - hit.time < MATRIX_TTL) return hit.matrix;
   const matrix = new PathFinder.CostMatrix();
   for (const s of all) {
     if (s.structureType === STRUCTURE_ROAD) {
       if (matrix.get(s.pos.x, s.pos.y) === 0) matrix.set(s.pos.x, s.pos.y, 1);
-    } else if (
-      s.structureType !== STRUCTURE_CONTAINER &&
-      !(s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my)
-    ) {
+    } else if (blocksMovement(s.structureType, (s as StructureRampart).my)) {
       matrix.set(s.pos.x, s.pos.y, 255);
     }
   }
-  matrices[roomName] = { time: Game.time, count: all.length, matrix };
+  for (const s of sites) if (blocksMovement(s.structureType, true)) matrix.set(s.pos.x, s.pos.y, 255);
+  matrices[roomName] = { time: Game.time, count, matrix };
   return matrix;
 }
 

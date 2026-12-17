@@ -68,6 +68,9 @@ Read this before designing a system. Numbers are game constants unless marked as
 
 - Spawn energy budget: RCL1 300, RCL2 550, RCL3 800, RCL4 1300, RCL5 1800, RCL6 2300, RCL7 5600, RCL8 12900.
 - Max 100 construction sites per account. Walls/ramparts must be 2+ tiles from room edge.
+- Our own construction sites of obstacle types (anything but road, container, rampart) block our own
+  creeps, but PathFinder ignores sites. Put them in the cost matrix, or creeps push into them forever
+  (seen in E6S27: 3 workers stuck for 100+ ticks next to extension sites).
 
 ## Controller and survival
 

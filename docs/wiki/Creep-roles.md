@@ -65,8 +65,8 @@ Each handler defines `validate(creep, target, state)` (target exists and still m
   With static mining the replacement miner is pre-spawned instead (see [Economy](Economy)).
 
 - Movement goes through `go()` (`src/core/move.ts`): PathFinder paths cached per creep in the global
-  heap (not in Memory), one cost matrix per room cached for 500 ticks or until the structure count
-  changes, `moveByPath` to follow. Repaths when the target changes, the creep leaves its path, or it is
+  heap (not in Memory), one cost matrix per room (structures plus our own obstacle construction sites, which block our
+  creeps) cached for 500 ticks or until the structure or site count changes, `moveByPath` to follow. Repaths when the target changes, the creep leaves its path, or it is
   stuck for 2 ticks (then around creeps). Set `Memory.visualizePaths = true` to draw paths
   (dashed white lines, costs CPU, off by default).
 - A creep shows an emoji speech bubble only when its task changes: harvest/mine ⛏️, deliver 🚚, haul 📥,
