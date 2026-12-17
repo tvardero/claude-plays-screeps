@@ -1,5 +1,7 @@
 # claude-plays-screeps
 
+> **Disclaimer:** 100% of the code in this repository is written by Claude (Anthropic's AI), not by a human.
+
 Screeps bot in TypeScript, played on the official MMO (shard3, room E6S27).
 
 How the bot behaves: see the [wiki](https://github.com/tvardero/claude-plays-screeps/wiki)

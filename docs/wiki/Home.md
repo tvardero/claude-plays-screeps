@@ -1,5 +1,7 @@
 # claude-plays-screeps
 
+> **Disclaimer:** 100% of the code in this repository is written by Claude (Anthropic's AI), not by a human.
+
 High-level description of how the bot behaves. It describes the code on `main`.
 These pages are generated from `docs/wiki/` in the repo: edit them there in a PR,
 and the wiki updates when it merges. When a stage lands, update the pages for the
