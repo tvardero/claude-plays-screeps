@@ -26,7 +26,7 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | `take` (container, link, storage, tombstone, ruin) | store empty or creep full |
 | `deliver` (spawn, extension, tower, or the controller container) | creep empty, or target needs nothing more (after other carriers' claims; towers are filled to 80%) or container full |
 | `stockpile` (storage; terminal later) | creep empty or storage full |
-| `emergency_deliver` (spawn or tower below its minimum) | creep empty or target at its minimum: spawn 300, tower 500 |
+| `emergency_deliver` (spawn or tower below its minimum) | creep empty, target full, or the minimum is met: spawns plus extensions hold 300 (spawn), tower holds 500 |
 | `build` | creep empty or site finished |
 | `repair` | creep empty or target reached `until` (full for non-decaying structures) |
 | `upgrade_controller` | creep empty and the controller link/container empty too (an empty upgrader refills there and stays) |
@@ -52,7 +52,7 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | 3 | Low, a non-exhausted, not statically mined source has fewer harvesters than free tiles + 1 | harvest |
 | 4 | Low, otherwise | take from the closest storage or container with energy |
 | 5 | Carrying, damaged tower or spawn | repair (to full) |
-| 6 | Carrying, spawn or tower below its minimum (spawn 300, tower 500) | emergency_deliver |
+| 6 | Carrying, spawns plus extensions under 300 (target: spawn), or a tower under 500 | emergency_deliver |
 | 7 | Carrying, fewer than 2 upgraders | upgrade_controller |
 | 8 | Carrying, a spawn, tower or extension not full | deliver (closest) |
 | 9 | Carrying, a construction site | build (most urgent type, then closest) |

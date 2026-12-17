@@ -82,9 +82,12 @@ export const TASKS: Record<TaskType, TaskDef> = {
       if (c.transfer(t as StructureStorage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
     },
   },
-  /** Top up a spawn or tower that is below its minimum (`EMERGENCY_MIN`). Ends at the minimum or when empty. */
+  /**
+   * Top up a spawn (room energy in spawns and extensions below 300) or a tower (below 500). Ends when that
+   * is no longer true, the target is full, or the creep is empty.
+   */
   emergency_deliver: {
-    ended: (c, t) => !t || empty(c) || (t as StructureSpawn).store[RESOURCE_ENERGY] >= emergencyMin(t as StructureSpawn),
+    ended: (c, t) => !t || empty(c) || !belowMin(t as StructureSpawn),
     run: (c, t) => {
       if (c.transfer(t as StructureSpawn, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
     },
@@ -190,13 +193,23 @@ export function emergencyMin(s: { structureType: string; store: { getCapacity(r:
   return Math.min(cap, s.structureType === STRUCTURE_TOWER ? EMERGENCY_MIN.tower : EMERGENCY_MIN.spawn);
 }
 
+/**
+ * A tower below its own minimum, or a spawn (with room in it) while the spawns and extensions together
+ * hold less than the spawn minimum.
+ */
+function belowMin(s: StructureSpawn | StructureTower): boolean {
+  if (s.store.getFreeCapacity(RESOURCE_ENERGY) === 0) return false;
+  const have = s.structureType === STRUCTURE_SPAWN ? s.room.energyAvailable : s.store[RESOURCE_ENERGY];
+  return have < emergencyMin(s);
+}
+
 /** Closest own spawn or tower below its minimum that nobody is already topping up. */
 export function findEmergencyDeliver(creep: Creep): StructureSpawn | StructureTower | null {
   const room = creep.room;
   const low = [
     ...structures<StructureSpawn>(room, STRUCTURE_SPAWN),
     ...structures<StructureTower>(room, STRUCTURE_TOWER),
-  ].filter((s) => s.my && s.store[RESOURCE_ENERGY] < emergencyMin(s) && targeting(s.id) === 0);
+  ].filter((s) => s.my && belowMin(s) && targeting(s.id) === 0);
   return creep.pos.findClosestByRange(low);
 }
 
