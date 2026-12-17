@@ -23,6 +23,8 @@ export interface TickStats {
   cpu: { used: number; limit: number; bucket: number };
   gcl: { level: number; progress: number; progressTotal: number };
   gpl: number;
+  /** Pixels owned by the account. */
+  pixels: number;
   creeps: number;
   credits: number;
   memoryBytes: number;
@@ -86,6 +88,7 @@ export function collectStats(): TickStats {
     },
     gcl: { level: Game.gcl.level, progress: Game.gcl.progress, progressTotal: Game.gcl.progressTotal },
     gpl: Game.gpl?.level ?? 0,
+    pixels: Game.resources?.[PIXEL] ?? 0,
     creeps: Object.keys(Game.creeps).length,
     credits: Game.market?.credits ?? 0,
     memoryBytes: RawMemory.get().length,
