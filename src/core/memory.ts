@@ -56,8 +56,10 @@ export function migrateCreep(m: LegacyCreepMemory, now: number): CreepMemory {
     if (id) task.target = id;
     delete task.amount;
     delete task.range;
-    delete task.x;
-    delete task.y;
+    if (t!.type === "wait") {
+      delete task.x;
+      delete task.y;
+    }
     out.task = task as CreepMemory["task"];
   } else if (role === "miner" && m.sourceId) {
     out.task = { type: "infinite_mine", target: m.sourceId, since: now };

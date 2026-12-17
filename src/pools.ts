@@ -14,6 +14,7 @@ import {
   findDropped,
   findEmergencyDeliver,
   findHarvestSpot,
+  harvestFields,
   findRemains,
   findRepair,
   findSite,
@@ -96,7 +97,16 @@ export const WORKER_CONDITIONS: Condition[] = [
   // Gather.
   { name: "dropped energy", when: (x) => x.low, assign: assignTo("pickup", (x) => findDropped(x.creep)) },
   { name: "tombstone or ruin with energy", when: (x) => x.low, assign: assignTo("take", (x) => findRemains(x.creep)) },
-  { name: "harvesters below free tiles + 1", when: (x) => x.low, assign: assignTo("harvest", (x) => findHarvestSpot(x.creep)) },
+  {
+    name: "harvesters below free tiles + 1",
+    when: (x) => x.low,
+    assign: (x) => {
+      const src = findHarvestSpot(x.creep);
+      if (!src) return false;
+      setTask(x.creep, "harvest", src, harvestFields(x.creep, src));
+      return true;
+    },
+  },
   { name: "closest storage or container with energy", when: (x) => x.low, assign: assignTo("take", (x) => findStore(x.creep)) },
   // Spend.
   { name: "damaged tower or spawn", when: (x) => x.carrying, assign: assignTo("repair", (x) => findCriticalRepair(x.room)) },

@@ -14,6 +14,9 @@ interface CreepMemory {
     reason?: string;
     /** repair: stop at this many hits. */
     until?: number;
+    /** harvest: the reserved tile next to the source (none for the +1 overflow creep). */
+    x?: number;
+    y?: number;
   };
 }
 

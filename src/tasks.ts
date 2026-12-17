@@ -44,10 +44,26 @@ function controllerStores(room: Room): (StructureLink | StructureContainer)[] {
 
 export const TASKS: Record<TaskType, TaskDef> = {
   /** Ends when full, or the source is exhausted or gone. */
+  /**
+   * Harvest from a reserved tile (`x`/`y`, deepest free tile first). The +1 overflow creep has no tile: it
+   * keeps pathing next to the source and reserves a tile as soon as one frees up.
+   */
   harvest: {
     ended: (c, t) => !t || (t as Source).energy === 0 || full(c),
-    run: (c, t) => {
-      if (c.harvest(t as Source) === ERR_NOT_IN_RANGE) go(c, t!);
+    run: (c, t, task) => {
+      const source = t as Source;
+      if (task.x === undefined || task.y === undefined) {
+        const spot = freeHarvestSpot(source, c.name);
+        if (spot) {
+          task.x = spot.x;
+          task.y = spot.y;
+          reservedSpots(source.id).add(`${spot.x},${spot.y}`);
+        }
+      }
+      if (c.pos.isNearTo(source)) c.harvest(source);
+      if (task.x !== undefined && task.y !== undefined) {
+        if (c.pos.x !== task.x || c.pos.y !== task.y) go(c, new RoomPosition(task.x, task.y, source.room.name), { range: 0 });
+      } else if (!c.pos.isNearTo(source)) go(c, source);
     },
   },
   /** Ends when the pile is gone or the creep is full. */
@@ -294,6 +310,88 @@ export function findControllerContainer(creep: Creep): StructureContainer | null
 export function findStorage(creep: Creep): StructureStorage | null {
   const st = creep.room.storage;
   return st?.my && st.store.getFreeCapacity(RESOURCE_ENERGY) > 0 ? st : null;
+}
+
+// ---- harvest spots ----
+
+/** Free tiles next to each source, deepest first (longest walk from the spawn), cached 1000 ticks (heap). */
+const spotCache: Record<string, { time: number; spots: { x: number; y: number }[] }> = {};
+const SPOT_TTL = 1000;
+
+export function harvestSpots(source: Source): { x: number; y: number }[] {
+  const hit = spotCache[source.id];
+  if (hit && Game.time - hit.time < SPOT_TTL) return hit.spots;
+  const room = source.room;
+  const terrain = room.getTerrain();
+  const spawn = room.find(FIND_MY_SPAWNS)[0];
+  const matrix = new PathFinder.CostMatrix();
+  const solid = new Set<string>();
+  for (const s of room.find(FIND_STRUCTURES)) {
+    if (s.structureType === STRUCTURE_ROAD) matrix.set(s.pos.x, s.pos.y, 1);
+    else if (s.structureType !== STRUCTURE_CONTAINER && s.structureType !== STRUCTURE_RAMPART) {
+      matrix.set(s.pos.x, s.pos.y, 255);
+      solid.add(`${s.pos.x},${s.pos.y}`);
+    }
+  }
+  const tiles: { x: number; y: number; d: number }[] = [];
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -1; dy <= 1; dy++) {
+      const x = source.pos.x + dx;
+      const y = source.pos.y + dy;
+      if ((!dx && !dy) || terrain.get(x, y) === TERRAIN_MASK_WALL || solid.has(`${x},${y}`)) continue;
+      let d = 0;
+      if (spawn) {
+        const res = PathFinder.search(
+          spawn.pos,
+          { pos: new RoomPosition(x, y, room.name), range: 0 },
+          { maxRooms: 1, plainCost: 2, swampCost: 10, roomCallback: () => matrix },
+        );
+        d = res.incomplete ? -1 : res.cost;
+      }
+      if (d >= 0) tiles.push({ x, y, d });
+    }
+  }
+  tiles.sort((a, b) => b.d - a.d);
+  const spots = tiles.map(({ x, y }) => ({ x, y }));
+  spotCache[source.id] = { time: Game.time, spots };
+  return spots;
+}
+
+/** Tiles reserved by harvest tasks per source, this tick (heap). */
+const reserved = { time: -1, bySource: new Map<string, Set<string>>() };
+function reservedSpots(sourceId: string): Set<string> {
+  if (reserved.time !== Game.time) {
+    reserved.time = Game.time;
+    reserved.bySource.clear();
+    for (const c of Object.values(Game.creeps)) {
+      const t = c.memory.task;
+      if (t?.type !== "harvest" || !t.target || t.x === undefined) continue;
+      if (!reserved.bySource.has(t.target)) reserved.bySource.set(t.target, new Set());
+      reserved.bySource.get(t.target)!.add(`${t.x},${t.y}`);
+    }
+  }
+  if (!reserved.bySource.has(sourceId)) reserved.bySource.set(sourceId, new Set());
+  return reserved.bySource.get(sourceId)!;
+}
+
+/** Deepest tile next to the source that no harvest task holds and no other creep stands on. */
+function freeHarvestSpot(source: Source, self: string): { x: number; y: number } | null {
+  const taken = reservedSpots(source.id);
+  for (const s of harvestSpots(source)) {
+    if (taken.has(`${s.x},${s.y}`)) continue;
+    const other = source.room.lookForAt(LOOK_CREEPS, s.x, s.y)[0];
+    if (other && other.name !== self && !other.memory?.task) continue;
+    return s;
+  }
+  return null;
+}
+
+/** Harvest task fields for a creep just assigned to this source: a reserved tile, or none (overflow). */
+export function harvestFields(creep: Creep, source: Source): Partial<Task> {
+  const spot = freeHarvestSpot(source, creep.name);
+  if (!spot) return {};
+  reservedSpots(source.id).add(`${spot.x},${spot.y}`);
+  return { x: spot.x, y: spot.y };
 }
 
 // ---- source bookkeeping ----

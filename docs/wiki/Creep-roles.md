@@ -14,7 +14,7 @@ Creep memory is just `{ role, homeRoom, task? }`.
 A creep's task is a flat object in memory: `{ type, target, since, ...fields }`. `type` picks the logic in
 `TASKS` (`src/tasks.ts`), `target` is the target's id, set once at assignment: the creep moves to and
 works on that object and never searches again (target gone or invalid: the task ends), `since` the start tick. Other fields are type-specific:
-`until` (repair, hits to reach). `reason` says why it was given: the name of the pool condition that assigned it, or `spawn` (miners), `outdated`
+`until` (repair, hits to reach), `x`/`y` (harvest: reserved tile). `reason` says why it was given: the name of the pool condition that assigned it, or `spawn` (miners), `outdated`
 (recycling), `hauler pickup` (hauler pool matching), `no source` (a miner that lost its task). No task means the creep is **free**.
 
 Each task's logic has `ended(creep, target, task)` and `run`. A task ends only by its own logic; nothing interrupts it from outside.
@@ -22,7 +22,7 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | Task | Ends when |
 | --- | --- |
 | `pickup` | pile gone or creep full |
-| `harvest` | creep full (never after a partial harvest), source exhausted or gone |
+| `harvest` | creep full (never after a partial harvest), source exhausted or gone. Works from a reserved tile `x`/`y` next to the source: the deepest free one (longest path from the spawn) first, so crevices fill before the open side and more creeps fit around it. The +1 overflow creep has no tile, paths next to the source and takes a tile once one frees up |
 | `take` (container, link, storage, tombstone, ruin) | store empty or creep full |
 | `deliver` (spawn, extension, tower, or the controller container) | creep empty, or target needs nothing more (after other carriers' claims; towers are filled to 80%) or container full |
 | `stockpile` (storage; terminal later) | creep empty or storage full |
