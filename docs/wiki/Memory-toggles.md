@@ -7,6 +7,7 @@ All are optional; leaving one unset gives the default. Changes apply on the next
 | `Memory.disabledFeatures` | string[] | `[]` | Features listed here are off in every room, whatever the RCL |
 | `Memory.visualizePaths` | boolean | `false` | Draws creep paths with RoomVisual. Costs CPU |
 | `Memory.publicSay` | boolean | `false` | Task speech bubbles are visible to other players too |
+| `Memory.sayEveryTick` | boolean | `false` | Creeps show their task bubble every tick, not only when the task changes (`Memory.sayEveryTick = true`) |
 | `Memory.creeps[name].task` = `{ type: "recycle_self", since: Game.time }` | task | unset | That creep walks to the nearest spawn and is recycled |
 
 ## Log level

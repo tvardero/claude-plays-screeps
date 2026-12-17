@@ -25,6 +25,8 @@ interface Memory {
   disabledFeatures?: string[];
   /** Draw creep paths with RoomVisual (costs CPU). */
   visualizePaths?: boolean;
+  /** Show the task bubble every tick, not only when the task changes. */
+  sayEveryTick?: boolean;
   /** Show task bubbles to other players too. */
   publicSay?: boolean;
 }

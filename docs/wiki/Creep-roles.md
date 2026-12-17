@@ -88,6 +88,6 @@ An empty creep with nothing to gather passes none (non-energy cargo is not handl
   stuck for 2 ticks (then around creeps). Set `Memory.visualizePaths = true` to draw paths
   (dashed white lines, costs CPU, off by default).
 - A creep shows an emoji speech bubble only when its task changes: harvest/infinite_mine ⛏️, deliver 🚚, haul 📥,
-  build 🔨, repair 🔧, upgrade_controller ⚡, stock 📦, pickup 🫳, take 🔋, idle 💤, wait ⏳, recycle_self ♻, shown as emoji plus word (for example "⛏ harvest"; long names are shortened: "⚡ upgrade", "⛏ mine", "♻ recycle"). Bubbles are private unless `Memory.publicSay = true`.
+  build 🔨, repair 🔧, upgrade_controller ⚡, stock 📦, pickup 🫳, take 🔋, idle 💤, wait ⏳, recycle_self ♻, shown as emoji plus word (for example "⛏ harvest"; long names are shortened: "⚡ upgrade", "⛏ mine", "♻ recycle"). Bubbles are private unless `Memory.publicSay = true`; `Memory.sayEveryTick = true` shows them every tick.
 - Each creep runs in its own try/catch, so one bad creep does not stop the others.
 - Creeps with an unknown role are ignored.

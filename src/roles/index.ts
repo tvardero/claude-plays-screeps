@@ -49,6 +49,8 @@ export function runCreeps(): void {
     if (!role) continue;
     try {
       role(creep);
+      // Optional: show the current task every tick, not only when it changes.
+      if (Memory.sayEveryTick) creep.say(bubble(creep.memory.task?.type ?? "idle"), Memory.publicSay ?? false);
     } catch (err) {
       log.error(`creep ${creep.name}`, describeError(err));
     }
