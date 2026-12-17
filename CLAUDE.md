@@ -1,7 +1,12 @@
 # Notes for Claude
 
-Screeps bot in TypeScript. Goal: expand as far as possible with strong economy, defense,
-offense and trading, within CPU and memory limits. The colony must always survive.
+Screeps bot in TypeScript.
+
+**Ultimate goal: farm access keys (`accessKey`) and CPU unlocks (`cpuUnlock`).** Both are account
+resources bought on the market with credits, so judge every change by what it adds to credit income:
+pixels from spare bucket first (TL-21, needs no terminal), then selling commodities, minerals and energy.
+Keep bought keys and unlocks; never call `Game.cpu.unlock()` unless the person asks. Expansion, economy,
+defense and offense serve that income. The colony must always survive, and survival beats income.
 
 ## Game
 
@@ -37,6 +42,8 @@ offense and trading, within CPU and memory limits. The colony must always surviv
 
 - Linear project "Screeps AI" in team TL. TL-11 to TL-20 are stages 0 to 9.
 - Advance one stage at a time; finish a stage's exit criteria before starting the next.
+  Exception: TL-21 (pixels, selling them, buying keys and unlocks) runs alongside the current stage.
+- Priority order: survival, credit income (TL-21, TL-18 market, TL-17 commodities), growth. Offense (TL-19) only where it pays.
 - Schedules: an hourly emergency check (colony alive, spawning, no hostiles winning, no error
   spam), and an evolution run 4 times a day (review stats, improve the bot, deploy).
 

@@ -114,7 +114,12 @@ Read this before designing a system. Numbers are game constants unless marked as
 - Global heap resets without warning (code push, server). Everything in `global` must rebuild lazily.
   Store positions as compact strings, not objects. Put stats/large data in RawMemory segments
   (100 segments x 100 KB, up to 10 active per tick, set the next tick's active list in advance).
-- `Game.cpu.generatePixel()` costs 10,000 bucket. Do not use it while CPU-starved.
+- `Game.cpu.generatePixel()` costs 10,000 bucket (`PIXEL_CPU_COST`; old forum posts say 5,000, check in game).
+  Do not use it while CPU-starved. Forum posts (2020) say the call cancels that tick's creep and structure
+  intents: verify before relying on it. The bucket refills by `limit - used` per tick, so at 3 of 20 CPU a full
+  bucket takes about 590 ticks (about 30 min on shard3).
+- Pixels, `cpuUnlock` and `accessKey` are account resources (`Game.resources`). They trade on the market
+  without a terminal: `Game.market.deal(id, amount)` with no room name. A CPU unlock gives one day of full CPU.
 
 ## Market, terminal and resources
 
