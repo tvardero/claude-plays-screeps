@@ -14,7 +14,7 @@ which features a level-up enabled. Turn a feature off from the console with
 | `sourceContainers` | 1 | 2 | A container next to each source |
 | `controllerContainer` | 1 | 2 | A container 2 tiles from the controller, filled by haulers |
 | `towers` | 1 | 3 | Tower sites next to the spawn |
-| `roads` | 1 | 2 | Roads from the spawn to the containers, after extensions |
+| `roads` | 1 | 2 | Roads from the spawn to the containers, after extensions and containers |
 | `staticMining` | 2 | 2 | Miners and haulers once a source has a container (see [Economy](Economy)) |
 | `storage` | 2 | 4 | Storage in the nearest free slot by the spawn |
 | `links` | 2 | 5 | Links: controller first, then sources farthest first, then next to storage |
@@ -29,8 +29,8 @@ which features a level-up enabled. Turn a feature off from the console with
 - Towers, then storage, then extensions take the nearest free slots, up to what the RCL allows.
 - Links go next to the controller container, next to each source container (farthest source first),
   then next to storage, never on a planned road.
-- Order: extensions, then roads, then containers. Roads start once all extensions for the current RCL
-  are built; containers once every planned road is built (no road site open, nothing left to place).
+- Order: extensions, then containers, then roads. Containers start once all extensions for the current RCL
+  are built; roads once every planned container is built (no container site open, nothing left to place).
 - Roads follow paths from the spawn to each container and never cross
   the first 66 slots (kept for RCL 8 extensions and towers).
 - At most 10 open sites per room and 90 per account.
