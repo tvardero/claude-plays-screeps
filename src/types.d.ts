@@ -3,8 +3,8 @@ interface CreepMemory {
   room: string;
   working?: boolean;
   sourceId?: Id<Source>;
-  /** Current task label, for speech bubbles on change. */
-  task?: string;
+  /** Current task (src/tasks.ts): type, target id, tick started. Workers commit to it until done. */
+  task?: { t: string; id?: string; s: number };
   /** Worker job (src/jobs.ts). */
   job?: "deliver" | "build" | "repair" | "upgrade";
   /** Tick the job was assigned. */

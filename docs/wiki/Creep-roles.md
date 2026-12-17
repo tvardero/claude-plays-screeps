@@ -1,34 +1,63 @@
-`src/roles/`. Three roles: generic **workers** (a pool, jobs assigned by demand), and the Stage 2
-specialists **miner** and **hauler**. `working` turns on when the creep is full and off when it is empty.
+`src/roles/`, `src/tasks.ts`, `src/jobs.ts`. Three roles: generic **workers** (a pool, dispatched by rules),
+and the Stage 2 specialists **miner** and **hauler**.
 
-| Role / job | Gathers | Works on (first that applies) |
+| Role | Does |
+| --- | --- |
+| worker | Runs one task object at a time (below); free workers are dispatched by the rule list |
+| miner | Sits on its source container and harvests (see [Economy](Economy)) |
+| hauler | Its source container and spills to spawn/extensions, towers, controller container, storage |
+
+## Task objects
+
+A creep's task is an object in memory: `{ t: type, id: target id, s: tick started }`. Each type in
+`TASKS` (`src/tasks.ts`) defines `validate` (target exists and still makes sense), `isDone` and `run`.
+
+| Task | Done when | Invalid when |
 | --- | --- | --- |
-| worker: `deliver` | Harvests its source (while not statically mined), else stores | Fill spawn, extensions, towers; else build; else stock the controller container; else upgrade |
-| worker: `build` | Dropped energy, containers/storage, then harvest | Highest-priority site, nearest first; else repair; else upgrade |
-| worker: `repair` | Same as build | Repair roads/containers below 60%; else build; else upgrade |
-| worker: `upgrade` | Controller link/container first, then as build | Upgrade controller |
-| miner | Its source container (static) | See [Economy](Economy) |
-| hauler | Its source container and spills | Spawn/extensions, towers, controller container, storage |
+| `harvest` | creep full | source empty |
+| `wait` (near a busy source) | a tile next to the source frees up | source gone |
+| `pickup`, `take` | creep full | pile gone / store empty |
+| `deliver` | creep empty | target full (after other carriers' claims) |
+| `build` | creep empty | site gone (built) |
+| `repair` | creep empty | target above 90% |
+| `stock` (controller container) | creep empty | container full |
+| `upgrade` | creep empty | controller lost |
 
 ## Worker pool
 
-`src/jobs.ts` (process `jobs`, before `creeps`).
+- A worker **commits** to its task. It returns to the **free pool** only when the task is complete or
+  interrupted (invalid target, or emergency preemption). There is no other way back, and busy workers are
+  never rebalanced.
+- A free worker is dispatched at once (same tick) by running `RULES` in `src/jobs.ts` in order. The first rule
+  whose condition passes, and whose job has a task available, assigns that task (and job). If none pass,
+  the worker idles 4 tiles from the spawn (bubble 💤 idle).
+- Each job gives a gather task while the creep is empty (deliver: harvest its source while not statically
+  mined, else stores; upgrade: controller link/container first; build/repair: dropped energy, stores, then
+  harvest) and a work task while it carries energy (deliver: fill spawn/extensions/towers, else stock the
+  controller container; build; repair; upgrade).
 
-- **Allocation:** without haulers, `deliver` comes first, capped by free tiles + 1 per unmined source
-  (the source at 40,44 in E6S27 has 1 free tile: 1 harvesting worker and 1 spare). Then 1 worker always upgrades
-  (once there are 2+ workers, or at once if the controller is below half its downgrade timer). The rest
-  are split by the ratio of outstanding work: construction left, repair hits missing, refill need when
-  haulers cover delivery, and upgrade as the sink.
-- **Commitment:** a worker keeps its job for a whole trip. If the job runs out of targets mid-trip
-  (for example every extension is full), it moves to the next fallback of the same job (deliver: build,
-  stock the controller container, upgrade) and stays there for the rest of the trip, never flipping back.
-  Delivery targets are sticky claims: a carrier keeps its extension until it is full, and its load
-  counts against that extension for every other carrier.
-- **Returning to the pool:** when the trip ends (the worker ran empty) it clears its job and is assigned on
-  the next tick to the job with the largest deficit. Busy workers are never rebalanced.
-- **Emergency preemption:** only if the spawn cannot afford a creep and nobody delivers (without haulers),
-  or the controller is at risk with no upgrader, the fullest non-upgrading worker is pulled off its job.
-- Work estimates are cached in the heap for 20 ticks. On a new job the worker shows the job bubble.
+| # | Rule | Job |
+| --- | --- | --- |
+| 1 | Nobody delivers, haulers do not cover the sources, and the spawn cannot afford a creep | deliver |
+| 2 | Controller below half its downgrade timer and nobody upgrades | upgrade |
+| 3 | No creep upgrades (2+ workers) | upgrade |
+| 4 | Deliverers below their share | deliver |
+| 5 | Builders below their share | build |
+| 6 | Repairers below their share | repair |
+| 7 | Carrying energy and something needs filling (spend only) | deliver |
+| 8 | Carrying energy and a site exists (spend only) | build |
+| 9 | Upgraders below their share | upgrade |
+| 10 | Otherwise | upgrade |
+
+- **Shares** come from `allocate`: without haulers, harvest/deliver first, capped by free tiles + 1 per
+  unmined source; 1 upgrader; the rest split by outstanding work (construction left, repair hits, refill need
+  when haulers cover delivery, upgrade as the sink).
+- **Emergency preemption** (process `jobs`): when rule 1 or 2 applies and there is no free worker, the fullest
+  non-upgrading worker is interrupted and forced onto that job.
+- Delivery targets are sticky claims: a carrier keeps its extension until it is full, and its load counts
+  against it for every other carrier.
+- To add behavior, add a rule to `RULES` (and a task type to `TASKS` if needed).
+- Work estimates are cached in the heap for 20 ticks. Every new task shows its bubble.
 - Harvesting workers pick the source with the lowest load per (free tiles + 1). When every free tile is taken,
   the spare waits 2 tiles away (bubble ⏳ wait), off the access tiles, and steps in as soon as one opens.
   With static mining the replacement miner is pre-spawned instead (see [Economy](Economy)).

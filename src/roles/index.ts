@@ -1,18 +1,8 @@
 import { describeError, log } from "../core/log";
-import {
-  build,
-  cleanTraffic,
-  collectEnergy,
-  fillControllerContainer,
-  go,
-  assignSource,
-  harvest,
-  repair,
-  task,
-  updateWorking,
-  upgrade,
-} from "./common";
-import { claimFillTarget, sourceContainer } from "./logistics";
+import { bubble, cleanTraffic, go, task } from "./common";
+import { dispatch, release } from "../jobs";
+import { runTask } from "../tasks";
+import { claimFillTarget } from "./logistics";
 import { hauler, miner } from "./mining";
 
 type Role = (creep: Creep) => void;
@@ -26,56 +16,21 @@ export function deliver(creep: Creep): boolean {
   return true;
 }
 
-type Action = (creep: Creep) => boolean;
-
-/** What each job does with a full load, in order; later entries are fallbacks for the same trip. */
-const PLANS: Record<NonNullable<CreepMemory["job"]>, Action[]> = {
-  deliver: [deliver, build, fillControllerContainer, upgradeAction],
-  build: [build, repair, upgradeAction],
-  repair: [repair, build, upgradeAction],
-  upgrade: [upgradeAction],
-};
-
-function upgradeAction(creep: Creep): boolean {
-  upgrade(creep);
-  return true;
-}
-
-/** Per creep, how far down its job's plan the current trip has fallen (heap). Never moves back up. */
-const tripStep: Record<string, number> = {};
-
 /**
- * Generic worker; the jobs process (src/jobs.ts) gives it a job. The worker commits to that job for a
- * whole trip: if the job runs out of targets mid-trip it moves on to the next fallback and stays there,
- * never flipping back. It returns itself to the pool (clears its job) only when the trip ends (runs empty).
+ * Generic worker. Runs its task object until the task is done or invalid, then returns to the free
+ * pool and is dispatched to a new job and task at once (src/jobs.ts).
  */
 const worker: Role = (creep) => {
-  const job = creep.memory.job ?? "upgrade";
-  const wasWorking = creep.memory.working ?? false;
-  if (!updateWorking(creep)) {
-    delete tripStep[creep.name];
-    if (wasWorking) {
-      delete creep.memory.job; // trip finished: back to the pool, reassigned next tick
-      return;
-    }
-    if (job === "deliver") return harvestOrCollect(creep);
-    return collectEnergy(creep, job === "upgrade");
-  }
-  const plan = PLANS[job];
-  for (let i = tripStep[creep.name] ?? 0; i < plan.length; i++) {
-    if (plan[i](creep)) {
-      tripStep[creep.name] = i;
-      return;
-    }
-  }
+  if (runTask(creep)) return;
+  const wasIdle = creep.memory.task?.t === "idle";
+  release(creep);
+  if (dispatch(creep)) return;
+  // No rule passed: idle out of the way, 4 tiles from the spawn.
+  creep.memory.task = { t: "idle", s: Game.time };
+  if (!wasIdle) creep.say(bubble("idle"), Memory.publicSay ?? false);
+  const spawn = Game.rooms[creep.memory.room]?.find(FIND_MY_SPAWNS)[0];
+  if (spawn && !creep.pos.inRangeTo(spawn, 4)) go(creep, spawn, { range: 4 });
 };
-
-/** Delivery workers harvest their source while it is not statically mined, else pick up from stores. */
-function harvestOrCollect(creep: Creep): void {
-  const src = assignSource(creep);
-  if (src && !sourceContainer(src)) return harvest(creep);
-  collectEnergy(creep);
-}
 
 /** Walks to the nearest own spawn and gets recycled for part of its energy back. */
 const recycle: Role = (creep) => {
@@ -98,7 +53,6 @@ export const roles: Record<string, Role> = {
 /** Runs every creep, isolating failures per creep. */
 export function runCreeps(): void {
   cleanTraffic();
-  for (const name in tripStep) if (!(name in Game.creeps)) delete tripStep[name];
   for (const creep of Object.values(Game.creeps)) {
     if (creep.spawning) continue;
     const role = creep.memory.recycle ? recycle : roles[creep.memory.role];

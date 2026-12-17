@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocate, type Demand, reassign } from "../src/jobs";
+import { allocate, type Demand, type Job, RULES, type RuleCtx } from "../src/jobs";
 
 const d = (over: Partial<Demand> = {}): Demand => ({
   harvestSlots: 4,
@@ -12,6 +12,13 @@ const d = (over: Partial<Demand> = {}): Demand => ({
 });
 
 const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
+const jobs = (over: Partial<Record<Job, number>> = {}): Record<Job, number> => ({
+  deliver: 0,
+  build: 0,
+  repair: 0,
+  upgrade: 0,
+  ...over,
+});
 
 describe("allocate", () => {
   it("harvests first (by free tiles), keeps one upgrader, splits the rest by work", () => {
@@ -38,35 +45,41 @@ describe("allocate", () => {
   });
 });
 
-describe("reassign", () => {
-  const want = { deliver: 1, build: 1, repair: 0, upgrade: 1 };
+/** First rule whose condition passes (ignores task availability, which needs game objects). */
+function firstRule(over: Partial<RuleCtx>): string {
+  const x = {
+    creep: {} as Creep,
+    room: { energyAvailable: 300, energyCapacityAvailable: 300 } as Room,
+    d: d(),
+    have: jobs(),
+    want: jobs(),
+    total: 5,
+    carrying: false,
+    ...over,
+  } as RuleCtx;
+  return RULES.find((r) => r.when(x))!.name;
+}
 
-  it("places pool workers (no job) into the largest deficit", () => {
-    const ch = reassign([{ name: "a", since: 0 }, { name: "b", job: "upgrade", since: 0 }], want);
-    expect(["deliver", "build"]).toContain(ch.a);
-    expect(ch.b).toBeUndefined();
+describe("RULES", () => {
+  it("feeds a starving spawn first", () => {
+    const room = { energyAvailable: 0, energyCapacityAvailable: 300 } as Room;
+    expect(firstRule({ room, have: jobs({ upgrade: 1 }) })).toBe("nobody feeds a starving spawn");
   });
 
-  it("never moves busy workers outside an emergency", () => {
-    const ws = [
-      { name: "a", job: "upgrade" as const, since: 0 },
-      { name: "b", job: "upgrade" as const, since: 0 },
-      { name: "c", job: "deliver" as const, since: 0 },
-    ];
-    expect(reassign(ws, want)).toEqual({});
+  it("keeps at least one upgrader", () => {
+    expect(firstRule({ have: jobs({ deliver: 2 }), want: jobs({ deliver: 4, upgrade: 1 }) })).toBe("no creep upgrades");
+    expect(firstRule({ total: 1, want: jobs({ deliver: 1 }) })).toBe("deliverers < share");
   });
 
-  it("preempts the fullest non-upgrader in an emergency", () => {
-    const ws = [
-      { name: "a", job: "build" as const, since: 99, energy: 10 },
-      { name: "b", job: "repair" as const, since: 99, energy: 50 },
-      { name: "c", job: "upgrade" as const, since: 0, energy: 50 },
-    ];
-    expect(reassign(ws, { deliver: 1, build: 0, repair: 0, upgrade: 1 }, ["deliver"])).toEqual({ b: "deliver" });
+  it("fills shares in order deliver, build, repair", () => {
+    const want = jobs({ deliver: 2, build: 2, repair: 1, upgrade: 1 });
+    expect(firstRule({ have: jobs({ upgrade: 1, deliver: 2 }), want })).toBe("builders < share");
+    expect(firstRule({ have: jobs({ upgrade: 1, deliver: 2, build: 2 }), want })).toBe("repairers < share");
   });
 
-  it("does not preempt when a pool worker already covers the urgent job", () => {
-    const ws = [{ name: "p", since: 0 }, { name: "a", job: "build" as const, since: 0 }];
-    expect(reassign(ws, { deliver: 1, build: 1, repair: 0, upgrade: 0 }, ["deliver"])).toEqual({ p: "deliver" });
+  it("falls through to spending carried energy, then upgrading", () => {
+    const have = jobs({ upgrade: 1 });
+    expect(firstRule({ have, carrying: true })).toBe("carrying, spawn needs energy");
+    expect(firstRule({ have })).toBe("spare energy goes to the controller");
   });
 });
