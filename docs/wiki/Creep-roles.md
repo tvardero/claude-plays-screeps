@@ -24,7 +24,7 @@ pool erases it in an emergency.
 | `pickup` | pile gone or creep full |
 | `harvest` | creep full (never after a partial harvest), source exhausted or gone |
 | `take` (container, link, storage) | store empty or creep full |
-| `wait` (spare near a busy source) | a tile next to the source frees up. Walks only while 5+ tiles away; within 4 it stands still on a free tile (no road, rampart, structure, site, creep or other object, not next to the source), cached in `x`/`y`, and moves off when that tile gets taken |
+| `wait` (spare near a busy source) | a tile next to the source frees up. Walks to range 2 and stands still there on a free tile (no road, rampart, structure, site, creep or other object, not next to the source), cached in `x`/`y`, and moves off when that tile gets taken |
 | `deliver` (spawn, extension, tower) | creep empty or target needs nothing more (after other carriers' claims) |
 | `build` | creep empty or site finished |
 | `repair` | creep empty or target reached `until` |
@@ -78,7 +78,7 @@ An empty creep with nothing to gather passes none (non-energy cargo is not handl
 - Room estimates are cached in the heap for 20 ticks; per-tick task counts are kept in the heap. Every new
   task shows its bubble.
 - Harvesting workers pick the open source with the lowest load per free tile, counted from current tasks.
-  When every free tile is taken, one spare waits within 4 tiles (bubble ⏳ wait) and steps in as soon as one opens.
+  When every free tile is taken, one spare waits 2 tiles away (bubble ⏳ wait) and steps in as soon as one opens.
   With static mining the replacement miner is pre-spawned instead (see [Economy](Economy)).
 
 - Movement goes through `go()` (`src/core/move.ts`): PathFinder paths cached per creep in the global

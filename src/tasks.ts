@@ -52,7 +52,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
     },
   },
   /**
-   * Spare harvester near a busy source. Walks only while 5+ tiles away; closer, it stands still on a free
+   * Spare harvester near a busy source. Walks to range 2 and stands still there on a free
    * tile (no structure, site, creep or other object, not next to the source), kept in `x`/`y`, and steps
    * off when that tile gets taken. Ends when a tile next to the source frees up.
    */
@@ -174,9 +174,9 @@ export const TASKS: Record<TaskType, TaskDef> = {
 // ---- wait spot ----
 
 /** Range from the source within which a waiting creep stands still. */
-const WAIT_RANGE = 4;
+const WAIT_RANGE = 2;
 
-/** Free tile to stand on: in range 2..4 of the source, not a wall, nothing on it but this creep. */
+/** Free tile to stand on: at range 2 (WAIT_RANGE) of the source, not a wall, nothing on it but this creep. */
 function freeSpot(room: Room, x: number, y: number, source: Source, self: Creep): boolean {
   if (x < 1 || y < 1 || x > 48 || y > 48) return false;
   const r = Math.max(Math.abs(x - source.pos.x), Math.abs(y - source.pos.y));
@@ -190,7 +190,8 @@ function runWait(c: Creep, source: Source | null, task: Task): void {
   if (c.pos.getRangeTo(source) > WAIT_RANGE) {
     delete task.x;
     delete task.y;
-    if (c.pos.getRangeTo(source) >= 5) return go(c, source, { range: WAIT_RANGE });
+    // Far away: just walk; within a few tiles, pick the exact free tile and walk to it.
+    if (c.pos.getRangeTo(source) > WAIT_RANGE + 2) return go(c, source, { range: WAIT_RANGE });
   }
   if (task.x !== undefined && task.y !== undefined) {
     if (c.pos.x === task.x && c.pos.y === task.y) return; // standing still
