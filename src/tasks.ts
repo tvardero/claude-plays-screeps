@@ -583,16 +583,20 @@ export function runTask(creep: Creep): boolean {
 // ---- finders used by pool conditions ----
 
 /** Closest dropped energy pile worth picking up that no other creep is already after. */
-export function findDropped(creep: Creep): Resource | null {
-  return creep.pos.findClosestByRange(FIND_DROPPED_RESOURCES, {
-    filter: (r) => r.resourceType === RESOURCE_ENERGY && worthGoing(creep, r),
+/**
+ * Closest dropped energy, tombstone or ruin still worth the trip when the creep gets there. `skipDropOffs`
+ * leaves alone piles that haulers dropped for workers (range 1 of a construction site, range 2 of the controller).
+ */
+export function findLoose(creep: Creep, skipDropOffs = false): Resource | Tombstone | Ruin | null {
+  const room = creep.room;
+  const sites = skipDropOffs ? roomIndex(room).sites : [];
+  const ctrl = skipDropOffs ? room.controller : undefined;
+  const dropOff = (r: Resource) => (!!ctrl && r.pos.inRangeTo(ctrl, 2)) || sites.some((s) => r.pos.isNearTo(s));
+  const drops = room.find(FIND_DROPPED_RESOURCES, {
+    filter: (r) => r.resourceType === RESOURCE_ENERGY && !(skipDropOffs && dropOff(r)) && worthGoing(creep, r),
   });
-}
-
-/** Closest tombstone or ruin whose energy is still worth the trip when the creep gets there. */
-export function findRemains(creep: Creep): Tombstone | Ruin | null {
   const ok = (r: Tombstone | Ruin) => worthGoing(creep, r);
-  const all: (Tombstone | Ruin)[] = [...creep.room.find(FIND_TOMBSTONES, { filter: ok }), ...creep.room.find(FIND_RUINS, { filter: ok })];
+  const all: (Resource | Tombstone | Ruin)[] = [...drops, ...room.find(FIND_TOMBSTONES, { filter: ok }), ...room.find(FIND_RUINS, { filter: ok })];
   return creep.pos.findClosestByRange(all);
 }
 

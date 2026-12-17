@@ -15,7 +15,6 @@ import {
   findBarrierRepair,
   findCriticalRepair,
   findDecayRepair,
-  findDropped,
   findEmergencyDeliver,
   findHarvestSpot,
   harvestFields,
@@ -23,7 +22,7 @@ import {
   sourceSlots,
   targeting,
   TASKS,
-  findRemains,
+  findLoose,
   findRepair,
   findSite,
   findControllerContainer,
@@ -33,7 +32,6 @@ import {
   planned,
   setNext,
   setTask,
-  worthGoing,
   type TaskType,
 } from "./tasks";
 
@@ -96,6 +94,12 @@ const to = (type: TaskType, find: (x: PoolCtx, c: Creep) => Target | null) =>
     return target ? { type, target } : null;
   };
 
+/** Dropped energy is picked up; tombstones and ruins are withdrawn from. */
+const loose = (x: PoolCtx): Pick | null => {
+  const t = findLoose(seen(x));
+  return t ? { type: "amount" in t ? "pickup" : "take", target: t } : null;
+};
+
 const fill = to("deliver", (x, c) => claimFillTarget(c, undefined, x.virtual));
 const isTower = (s: { structureType: string }) => s.structureType === STRUCTURE_TOWER;
 const fillTower = to("deliver", (x, c) => claimFillTarget(c, isTower, x.virtual));
@@ -148,8 +152,7 @@ export const WORKER_CONDITIONS: Condition[] = [
     },
   },
   // Gather.
-  { name: "dropped energy", when: (x) => x.low && !x.virtual, find: to("pickup", (_x, c) => findDropped(c)) },
-  { name: "tombstone or ruin with energy", when: (x) => x.low && !x.virtual, find: to("take", (_x, c) => findRemains(c)) },
+  { name: "closest dropped energy, tombstone or ruin", when: (x) => x.low && !x.virtual, find: loose },
   { name: "harvesters below free tiles + 1", when: (x) => x.low, find: harvestPick },
   { name: "closest storage or container with energy", when: (x) => x.low, find: to("take", (_x, c) => findStore(c)) },
   // Spend.
@@ -319,21 +322,21 @@ export function assignFree(creep: Creep): string | null {
 
 // ---- pools process ----
 
-/** Pickups for haulers (tombstones and ruins, spills near sources, source containers), biggest first, net of haulers already going. */
+/** Hauler pickups: closest loose energy per hauler first (not hauler drop-offs), then source containers, biggest first, net of haulers already going. */
 function matchHaulers(room: Room, free: Creep[]): void {
   const empty = free.filter((h) => h.store[RESOURCE_ENERGY] === 0);
   if (empty.length === 0) return;
-  const pickups: { type: TaskType; target: Resource | StructureContainer | Tombstone | Ruin; amount: number }[] = [];
-  const remains = (r: Tombstone | Ruin) => r.store[RESOURCE_ENERGY] >= 50;
-  type Decaying = Resource | Tombstone | Ruin;
-  const decays = (t: unknown): t is Decaying => "amount" in (t as object) || "ticksToDecay" in (t as object);
-  for (const r of [...room.find(FIND_TOMBSTONES, { filter: remains }), ...room.find(FIND_RUINS, { filter: remains })]) {
-    pickups.push({ type: "take", target: r, amount: r.store[RESOURCE_ENERGY] });
+  // Each free empty hauler first takes the closest loose energy worth the trip (anywhere, except hauler drop-offs).
+  for (const h of [...empty]) {
+    const t = findLoose(h, true);
+    if (!t) continue;
+    empty.splice(empty.indexOf(h), 1);
+    setTask(h, "amount" in t ? "pickup" : "take", t, { reason: "closest loose energy" });
+    planNext(h);
   }
+  if (empty.length === 0) return;
+  const pickups: { type: TaskType; target: StructureContainer; amount: number }[] = [];
   for (const s of room.find(FIND_SOURCES)) {
-    for (const r of s.pos.findInRange(FIND_DROPPED_RESOURCES, 2)) {
-      if (r.resourceType === RESOURCE_ENERGY && r.amount >= 50) pickups.push({ type: "pickup", target: r, amount: r.amount });
-    }
     const box = sourceContainer(s);
     if (box && box.store[RESOURCE_ENERGY] >= 100) pickups.push({ type: "take", target: box, amount: box.store[RESOURCE_ENERGY] });
   }
@@ -343,8 +346,6 @@ function matchHaulers(room: Room, free: Creep[]): void {
     let left = p.amount - busy.filter((h) => h.memory.currentTask!.target === p.target.id).reduce((s, h) => s + h.store.getFreeCapacity(), 0);
     while (left >= 50 && empty.length > 0) {
       const h = p.target.pos.findClosestByRange(empty) ?? empty[0];
-      // Drops, tombstones and ruins decay: skip if too little is left when the closest hauler arrives.
-      if (decays(p.target) && !worthGoing(h, p.target)) break;
       empty.splice(empty.indexOf(h), 1);
       setTask(h, p.type, p.target, { reason: "hauler pickup" });
       planNext(h);
