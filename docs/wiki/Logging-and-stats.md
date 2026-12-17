@@ -1,6 +1,6 @@
 ## Logging
 
-`src/core/log.ts`. Console lines look like `[tick] LEVEL scope: message`, colored by level.
+`src/core/log.ts`. Console lines look like `[tick] LEVEL scope: message`, plain text.
 `Memory.logLevel` sets the threshold: 0 debug, 1 info (default), 2 warn, 3 error.
 
 Logged today: each spawn (info), spawn failures other than low energy (warn),

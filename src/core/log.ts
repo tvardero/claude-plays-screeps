@@ -6,7 +6,6 @@ export enum LogLevel {
 }
 
 const LABELS = ["DEBUG", "INFO", "WARN", "ERROR"];
-const COLORS = ["#888888", "#cccccc", "#ffcc00", "#ff5555"];
 
 function threshold(): number {
   return Memory.logLevel ?? LogLevel.Info;
@@ -14,8 +13,7 @@ function threshold(): number {
 
 function write(level: LogLevel, scope: string, message: string): void {
   if (level < threshold()) return;
-  const text = `[${Game.time}] ${LABELS[level]} ${scope}: ${message}`;
-  console.log(`<span style="color:${COLORS[level]}">${text}</span>`);
+  console.log(`[${Game.time}] ${LABELS[level]} ${scope}: ${message}`);
 }
 
 export const log = {
