@@ -1,0 +1,17 @@
+What each stage will change, so it is clear what the bot does not do yet. Stage details are in Linear (TL-11 to TL-20).
+
+- **Stage 1 (TL-12):** priority spawn queue; bodies sized by available energy while recovering;
+  build order for extensions, containers, first tower.
+- **Stage 2 (TL-13):** static miners on containers and haulers instead of generic harvesters;
+  request-based energy delivery; roads; links at RCL 5.
+- **Stage 3 (TL-14):** automatic RCL 8 room layout, stored in a segment and built as RCL allows.
+  Today nothing places construction sites; they are placed by hand.
+- **Stage 4 (TL-15):** threat assessment, tower focus fire, rampart and wall upkeep, active defenders,
+  better safe mode rules. Today towers shoot the closest hostile and walls are not maintained.
+- **Stage 5 (TL-16):** scouting and room intel, remote mining, claiming new rooms.
+  Today the bot only acts in rooms it owns.
+- **Stage 6 (TL-17):** minerals, labs and boosts, terminal transfers, factory, power.
+- **Stage 7 (TL-18):** market trading with a credit reserve. Today the bot never trades.
+- **Stage 8 (TL-19):** attacking weak rooms and invader cores with squads.
+- **Stage 9 (TL-20):** profiling, heap caching, bucket-based throttling (`minBucket`),
+  and a scheduled health check every few hours.
