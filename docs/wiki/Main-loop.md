@@ -25,6 +25,7 @@ Registered in `src/processes.ts`, in run order:
 | 28 | `pools` | Emergencies, then gives free workers and haulers a task ([Creep roles](Creep-roles#pools-and-conditions)) |
 | 30 | `creeps` | Runs each creep's task |
 | 40 | `construction` | Places construction sites ([Construction](Construction)), `minBucket` 1000 |
+| 90 | `pixels` | In peace time, turns a full CPU bucket (10000) into a pixel, only while average CPU used (about the last 50 ticks) is under half the limit. Peace: no hostiles or incoming nukes in owned rooms, controller above half its downgrade timer, and each room has a worker or hauler. Logged at INFO; owned pixels in stats (`pixels`). Off with `Memory.disablePixels = true` |
 
 Defense runs before spawning and creeps so it always gets CPU first.
 To add a system, write a `run()` function and register it here with a priority.
