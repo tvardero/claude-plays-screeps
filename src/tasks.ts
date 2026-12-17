@@ -144,6 +144,9 @@ export const TASKS: Record<TaskType, TaskDef> = {
       const box = sourceContainer(source);
       const spot = box?.pos ?? source.pos;
       const range = box ? 0 : 1;
+      // A replacement waits near the container until the old miner on it dies or recycles.
+      const holder = box && !c.pos.isEqualTo(box.pos) ? box.pos.lookFor(LOOK_CREEPS)[0] : undefined;
+      if (holder) return waitNear(c, box!.pos);
       if (c.pos.getRangeTo(spot) > range) return go(c, spot, { range });
       if (c.store.getCapacity() > 0) {
         const link = sourceLink(source);
@@ -179,6 +182,36 @@ export const TASKS: Record<TaskType, TaskDef> = {
     },
   },
 };
+
+// ---- waiting replacement miner ----
+
+/** A tile to wait on: in range 1..2 of `at`, walkable, nothing on it (no road, structure, site, creep). */
+function freeWaitTile(c: Creep, x: number, y: number, at: RoomPosition): boolean {
+  if (x < 1 || y < 1 || x > 48 || y > 48) return false;
+  const r = Math.max(Math.abs(x - at.x), Math.abs(y - at.y));
+  if (r < 1 || r > 2 || c.room.getTerrain().get(x, y) === TERRAIN_MASK_WALL) return false;
+  return c.room.lookAt(x, y).every((o) => o.type === LOOK_TERRAIN || o.type === LOOK_FLAGS || (o.type === LOOK_CREEPS && o.creep!.name === c.name));
+}
+
+/** Stands still on a free tile near `at`, or walks to the closest one. */
+function waitNear(c: Creep, at: RoomPosition): void {
+  if (freeWaitTile(c, c.pos.x, c.pos.y, at)) return;
+  let best: RoomPosition | null = null;
+  let bestD = Infinity;
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dy = -2; dy <= 2; dy++) {
+      const x = at.x + dx;
+      const y = at.y + dy;
+      const d = c.pos.getRangeTo(x, y);
+      if (d < bestD && freeWaitTile(c, x, y, at)) {
+        best = new RoomPosition(x, y, c.room.name);
+        bestD = d;
+      }
+    }
+  }
+  if (best) go(c, best, { range: 0 });
+  else if (c.pos.getRangeTo(at) > 3) go(c, at, { range: 3 });
+}
 
 // ---- upgrade standing tile ----
 

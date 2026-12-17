@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseRecycle, haulersWanted, isOutdated, nextSpawn, type RoomCensus, type SourceInfo, workerTarget } from "../src/spawning";
+import { chooseRecycle, haulersWanted, isOutdated, minerLead, nextSpawn, type RoomCensus, type SourceInfo, workerTarget } from "../src/spawning";
 
 const src = (over: Partial<SourceInfo> = {}): SourceInfo => ({
   id: "s1",
@@ -115,5 +115,11 @@ describe("recycling", () => {
       outdated: [{ name: "m_old", role: "miner", sourceId: "a", cost: 250 }],
     });
     expect(chooseRecycle(c)).toBe("m_old");
+  });
+});
+
+describe("minerLead", () => {
+  it("covers spawn time, the walk and a margin", () => {
+    expect(minerLead(20, 6)).toBe(18 + 20 + 50);
   });
 });

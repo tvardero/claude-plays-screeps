@@ -124,6 +124,14 @@ export function chooseRecycle(c: RoomCensus): string | null {
   return null;
 }
 
+/**
+ * A miner with fewer ticks to live than this is replaced ahead of time: spawn time (3 ticks per part),
+ * walk from the spawn, and a margin for waiting on full energy. Pure.
+ */
+export function minerLead(distance: number, parts: number): number {
+  return parts * 3 + distance + 50;
+}
+
 /** What to spawn next, in priority order: recovery, miners, haulers, workers. Pure. */
 export function nextSpawn(c: RoomCensus): SpawnRequest | null {
   const n = c.counts;
@@ -202,7 +210,7 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
         (c) =>
           c.memory.role === "miner" &&
           c.memory.task?.target === s.id &&
-          (c.ticksToLive === undefined || c.ticksToLive > s.distance + 20),
+          (c.ticksToLive === undefined || c.ticksToLive > minerLead(s.distance, minerBody(capacity).length)),
       ).length,
     };
   });
