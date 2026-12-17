@@ -1,5 +1,5 @@
 /**
- * Tasks. A creep's current task is `creep.memory.task`, a flat object: `type` picks the logic in `TASKS`,
+ * Tasks. A creep's current task is `creep.memory.currentTask`, a flat object: `type` picks the logic in `TASKS`,
  * `target` is the target's id, fixed at assignment (never re-searched), `since` the start tick, and any other field is type-specific (`until` for repair). No task means the creep is free and its pool (src/pools.ts) assigns one.
  * Each task's own logic decides when it ends (`ended`); pools may also erase a task (emergencies).
  */
@@ -21,10 +21,12 @@ export type TaskType =
   | "infinite_mine"
   | "recycle_self";
 
-export type Task = NonNullable<CreepMemory["task"]>;
+export type Task = CreepTask;
 type Target = _HasId & { pos: RoomPosition };
 
 export interface TaskDef {
+  /** What follows this task: gather (the creep will be empty) or spend (it will carry energy). None: nothing. */
+  then?: "gather" | "spend";
   /** The task is over: its goal is met, the creep can't go on, or the target is gone. */
   ended(creep: Creep, target: Target | null, task: Task): boolean;
   /** One tick of work. */
@@ -50,6 +52,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
    * exhausted) it gives up its tile and steps out of range 1 of the source; only then the task ends.
    */
   harvest: {
+    then: "spend",
     ended: (c, t) => !t || (harvestDone(c, t as Source) && !c.pos.isNearTo(t)),
     run: (c, t, task) => {
       const source = t as Source;
@@ -74,6 +77,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
   },
   /** Ends when the pile is gone or the creep is full. */
   pickup: {
+    then: "spend",
     ended: (c, t) => !t || full(c),
     run: (c, t) => {
       if (c.pickup(t as Resource) === ERR_NOT_IN_RANGE) go(c, t!);
@@ -81,6 +85,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
   },
   /** Withdraw from a container, link, storage, tombstone or ruin. Ends when it is empty or the creep is full. */
   take: {
+    then: "spend",
     ended: (c, t) => !t || (t as StructureContainer).store[RESOURCE_ENERGY] === 0 || full(c),
     run: (c, t) => {
       if (c.withdraw(t as StructureContainer, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
@@ -92,6 +97,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
    * when the creep is empty.
    */
   deliver: {
+    then: "gather",
     ended: (c, t) => !t || empty(c) || (isFillable(t) ? needsEnergy(t, c) <= 0 : (t as StructureContainer).store.getFreeCapacity(RESOURCE_ENERGY) === 0),
     run: (c, t) => {
       if (c.transfer(t as StructureExtension, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
@@ -99,6 +105,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
   },
   /** Put energy into storage (terminal later). Ends when the creep is empty or storage is full. */
   stockpile: {
+    then: "gather",
     ended: (c, t) => !t || empty(c) || (t as StructureStorage).store.getFreeCapacity(RESOURCE_ENERGY) === 0,
     run: (c, t) => {
       if (c.transfer(t as StructureStorage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
@@ -109,6 +116,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
    * is no longer true, the target is full, or the creep is empty.
    */
   emergency_deliver: {
+    then: "gather",
     ended: (c, t) => !t || empty(c) || !belowMin(t as StructureSpawn),
     run: (c, t) => {
       if (c.transfer(t as StructureSpawn, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
@@ -116,6 +124,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
   },
   /** Ends when the creep is empty or the site is finished. */
   build: {
+    then: "gather",
     ended: (c, t) => !t || empty(c),
     run: (c, t) => {
       if (c.build(t as ConstructionSite) === ERR_NOT_IN_RANGE) go(c, t!, { range: 3 });
@@ -123,6 +132,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
   },
   /** Ends when the creep is empty or the structure reaches `until` hits. */
   repair: {
+    then: "gather",
     ended: (c, t, task) => !t || empty(c) || (t as Structure).hits >= (task.until ?? (t as Structure).hitsMax),
     run: (c, t) => {
       if (c.repair(t as Structure) === ERR_NOT_IN_RANGE) go(c, t!, { range: 3 });
@@ -133,6 +143,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
    * upgrading; ends when it is empty and those are empty too.
    */
   upgrade_controller: {
+    then: "gather",
     ended: (c, t) => !t || !(t as StructureController).my || (empty(c) && controllerStores(c.room).length === 0),
     run: (c, t) => {
       if (empty(c)) {
@@ -381,7 +392,7 @@ function reservedSpots(sourceId: string): Set<string> {
     reserved.time = Game.time;
     reserved.bySource.clear();
     for (const c of Object.values(Game.creeps)) {
-      const t = c.memory.task;
+      const t = c.memory.currentTask;
       if (t?.type !== "harvest" || !t.target || t.x === undefined) continue;
       if (!reserved.bySource.has(t.target)) reserved.bySource.set(t.target, new Set());
       reserved.bySource.get(t.target)!.add(`${t.x},${t.y}`);
@@ -397,7 +408,7 @@ function freeHarvestSpot(source: Source, self: string): { x: number; y: number }
   for (const s of harvestSpots(source)) {
     if (taken.has(`${s.x},${s.y}`)) continue;
     const other = source.room.lookForAt(LOOK_CREEPS, s.x, s.y)[0];
-    if (other && other.name !== self && !other.memory?.task) continue;
+    if (other && other.name !== self && !other.memory?.currentTask) continue;
     return s;
   }
   return null;
@@ -440,7 +451,7 @@ function refresh(): void {
   census.byType.clear();
   census.byTarget.clear();
   census.mined.clear();
-  for (const c of Object.values(Game.creeps)) count(c, c.memory.task, 1);
+  for (const c of Object.values(Game.creeps)) count(c, c.memory.currentTask, 1);
 }
 function count(c: Creep, t: Task | undefined, k: number): void {
   if (!t) return;
@@ -473,9 +484,9 @@ export function isMined(source: Source): boolean {
 /** Gives the creep a task and shows its bubble. Extra fields (`range`, `until`) go on the task as is. */
 export function setTask(creep: Creep, type: TaskType, target: Target, extra: Partial<Task> = {}): Task {
   refresh();
-  count(creep, creep.memory.task, -1);
+  count(creep, creep.memory.currentTask, -1);
   const task: Task = { type, target: target.id as string, since: Game.time, ...extra };
-  creep.memory.task = task;
+  creep.memory.currentTask = task;
   count(creep, task, 1);
   creep.say(bubble(type), Memory.publicSay ?? false);
   return task;
@@ -484,8 +495,8 @@ export function setTask(creep: Creep, type: TaskType, target: Target, extra: Par
 /** Erases the creep's task: it is free again. */
 export function clearTask(creep: Creep): void {
   refresh();
-  count(creep, creep.memory.task, -1);
-  delete creep.memory.task;
+  count(creep, creep.memory.currentTask, -1);
+  delete creep.memory.currentTask;
 }
 
 function targetOf(task: Task): Target | null {
@@ -494,7 +505,7 @@ function targetOf(task: Task): Target | null {
 
 /** True when the creep's task has ended (or is unknown). Does not clear it. */
 export function taskEnded(creep: Creep): boolean {
-  const task = creep.memory.task;
+  const task = creep.memory.currentTask;
   const def = task ? (TASKS as Record<string, TaskDef>)[task.type] : undefined;
   return !task || !def || def.ended(creep, targetOf(task), task);
 }
@@ -505,10 +516,10 @@ export function taskEnded(creep: Creep): boolean {
  */
 export function runTask(creep: Creep): boolean {
   if (taskEnded(creep)) {
-    if (creep.memory.task) clearTask(creep);
+    if (creep.memory.currentTask) clearTask(creep);
     return false;
   }
-  const task = creep.memory.task!;
+  const task = creep.memory.currentTask!;
   TASKS[task.type as TaskType].run(creep, targetOf(task), task);
   return true;
 }
@@ -542,9 +553,9 @@ export function projectedEnergy(amount: number, ticks: number, ticksToDecay?: nu
   return Math.max(0, left);
 }
 
-/** Least energy a pickup must still hold on arrival: 25% of free capacity, at least 50 (or all the room left). */
-export function minPickup(free: number): number {
-  return Math.min(free, Math.max(50, Math.ceil(free * 0.25)));
+/** A pickup pays when the energy left on arrival is more than twice the tiles walked to it. */
+export function pays(left: number, distance: number): boolean {
+  return left > distance * 2;
 }
 
 /** Rough ticks to reach a target: range, plus 50% for terrain and detours. */
@@ -555,16 +566,14 @@ export function worthGoing(creep: Creep, r: Resource | Tombstone | Ruin): boolea
   const amount = "amount" in r ? r.amount : r.store[RESOURCE_ENERGY];
   const decay = "amount" in r ? undefined : r.ticksToDecay;
   const left = projectedEnergy(amount, eta(creep, r.pos), decay) - targeting(r.id) * 50;
-  return left >= minPickup(creep.store.getFreeCapacity(RESOURCE_ENERGY));
+  return pays(Math.min(left, creep.store.getFreeCapacity(RESOURCE_ENERGY)), creep.pos.getRangeTo(r.pos));
 }
 
-/** Non-exhausted, not statically mined source with fewer harvesters than free tiles + 1, least loaded first. */
+/** Closest non-exhausted, not statically mined source with fewer harvesters than free tiles + 1. */
 export function findHarvestSpot(creep: Creep): Source | null {
-  const open = creep.room
-    .find(FIND_SOURCES)
-    .filter((s) => s.energy > 0 && !isMined(s) && targeting(s.id) < sourceSlots(s) + 1);
-  if (open.length === 0) return null;
-  return open.reduce((a, b) => (targeting(a.id) / sourceSlots(a) <= targeting(b.id) / sourceSlots(b) ? a : b));
+  return creep.pos.findClosestByRange(FIND_SOURCES, {
+    filter: (s) => s.energy > 0 && !isMined(s) && targeting(s.id) < sourceSlots(s) + 1,
+  });
 }
 
 /** Closest storage or container (not a source container while a hauler pool covers it) with energy to give. */

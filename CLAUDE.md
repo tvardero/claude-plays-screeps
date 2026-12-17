@@ -61,9 +61,9 @@ defense and offense serve that income. The colony must always survive, and survi
 
 - `src/processes.ts` registers processes; the kernel (`src/core/kernel.ts`) runs each in its own
   try/catch, by priority. New systems are new processes, not code in `main.ts`.
-- Roles in `src/roles/`, each creep isolated in try/catch. Creep memory is only `{ role, homeRoom, task? }`
+- Roles in `src/roles/`, each creep isolated in try/catch. Creep memory is only `{ role, homeRoom, currentTask?, nextTask? }`
   (recycling is the `recycle_self` task): behavior is driven by the flat task object `{ type, target, since, ...fields }` (`src/tasks.ts`),
-  which ends by its own logic; free creeps (no task) get one from their pool's ordered conditions (`src/pools.ts`). Do not add per-creep state outside the task.
+  which ends by its own logic; `nextTask` is the lookahead (see the Creep-roles wiki); free creeps (no task) get one from their pool's ordered conditions (`src/pools.ts`). Do not add per-creep state outside the task.
 - Trade memory for CPU (person's standing preference): cache aggressively. Hot data in the global heap
   (`src/core/cache.ts`: per-tick room index, cached structure ids; `src/core/move.ts`: paths and cost
   matrices), large static data in raw segments (stats: 90, room plans: 91, WARN/ERROR log ring: 92; readers request them via

@@ -3,13 +3,14 @@ import { HAULER_CONDITIONS, LOW_SHARE, nearEndOfLife, type PoolCtx, WORKER_CONDI
 import { emergencyMin, type TaskType } from "../src/tasks";
 
 /** Names of conditions whose `when` passes, in order (targets need game objects). */
-function passing(energy: number, cap: number, held: Partial<Record<TaskType, number>> = {}, rcl = 2): string[] {
+function passing(energy: number, cap: number, held: Partial<Record<TaskType, number>> = {}, rcl = 2, virtual = false): string[] {
   const x = {
     room: { controller: { level: rcl } } as unknown as Room,
     creep: {} as Creep,
     carrying: energy > 0,
     low: energy < cap * LOW_SHARE,
     holding: (t: TaskType) => held[t] ?? 0,
+    virtual,
   } as PoolCtx;
   return WORKER_CONDITIONS.filter((c) => c.when(x)).map((c) => c.name);
 }
@@ -23,6 +24,13 @@ describe("WORKER_CONDITIONS", () => {
       "harvesters below free tiles + 1",
       "closest storage or container with energy",
     ]);
+  });
+
+  it("lookahead never predicts drops, tombstones or ruins", () => {
+    const names = passing(0, 100, {}, 2, true);
+    expect(names).not.toContain("dropped energy");
+    expect(names).not.toContain("tombstone or ruin with energy");
+    expect(names).toContain("harvesters below free tiles + 1");
   });
 
   it("a full creep spends in the person's order", () => {

@@ -1,7 +1,7 @@
 import { describeError, log } from "../core/log";
 import { bubble, go } from "./common";
 import { cleanTraffic } from "../core/move";
-import { assignFree } from "../pools";
+import { assignFree, promoteNext } from "../pools";
 import { isMined, runTask, setTask, targeting } from "../tasks";
 
 type Role = (creep: Creep) => void;
@@ -13,12 +13,13 @@ function park(creep: Creep): void {
 }
 
 /**
- * Worker or hauler: runs its task. When the task ends this tick, the creep asks its pool for the next one
- * at once (same conditions as the pools process) so no tick is lost; nothing fits: it parks.
+ * Worker or hauler: runs its current task. When it ends this tick, the predicted nextTask is promoted if it
+ * still holds (and started at once), else the creep asks its pool; nothing fits: it parks.
  */
 const pooled: Role = (creep) => {
-  const had = !!creep.memory.task;
+  const had = !!creep.memory.currentTask;
   if (runTask(creep)) return;
+  if (promoteNext(creep) && runTask(creep)) return;
   if (assignFree(creep) && runTask(creep)) return;
   if (had) creep.say(bubble("idle"), Memory.publicSay ?? false);
   park(creep);
@@ -26,7 +27,7 @@ const pooled: Role = (creep) => {
 
 /** Miner: its never-ending `mine` task. A miner without one takes a source nobody mines. */
 const miner: Role = (creep) => {
-  if (!creep.memory.task) {
+  if (!creep.memory.currentTask) {
     const room = Game.rooms[creep.memory.homeRoom] ?? creep.room;
     const src = room.find(FIND_SOURCES).find((s) => !isMined(s) && targeting(s.id) === 0) ?? room.find(FIND_SOURCES)[0];
     if (src) setTask(creep, "infinite_mine", src, { reason: "no source" });
@@ -45,12 +46,12 @@ export function runCreeps(): void {
   cleanTraffic();
   for (const creep of Object.values(Game.creeps)) {
     if (creep.spawning) continue;
-    const role = creep.memory.task?.type === "recycle_self" ? runTask : roles[creep.memory.role];
+    const role = creep.memory.currentTask?.type === "recycle_self" ? runTask : roles[creep.memory.role];
     if (!role) continue;
     try {
       role(creep);
       // Optional: show the current task every tick, not only when it changes.
-      if (Memory.sayEveryTick) creep.say(bubble(creep.memory.task?.type ?? "idle"), Memory.publicSay ?? false);
+      if (Memory.sayEveryTick) creep.say(bubble(creep.memory.currentTask?.type ?? "idle"), Memory.publicSay ?? false);
     } catch (err) {
       log.error(`creep ${creep.name}`, describeError(err));
     }

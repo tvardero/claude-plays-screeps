@@ -1,7 +1,7 @@
 `src/roles/`, `src/tasks.ts`, `src/pools.ts`. Three roles: generic **workers**, and the Stage 2
 specialists **miner** and **hauler**. Every creep acts only on its task.
 
-Creep memory is just `{ role, homeRoom, task? }`.
+Creep memory is just `{ role, homeRoom, currentTask?, nextTask? }`.
 
 | Role | Does |
 | --- | --- |
@@ -64,8 +64,24 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 
 There are no shares and no emergencies: workers take the first rule that applies.
 
-**Worth the trip** (drops, tombstones, ruins; both pools): the energy left on arrival must be at least 25% of
-the creep's free capacity, and at least 50. Arrival is estimated as range × 1.5 ticks. A drop loses
+## Lookahead (`nextTask`)
+
+When a worker or hauler gets a task, its next one is planned at once and kept in `nextTask` (same shape).
+Each task type says what comes after it: `then: "spend"` (harvest, pickup, take) or `then: "gather"` (deliver,
+emergency_deliver, build, repair, upgrade_controller, stockpile). The pool's conditions are run as if the
+current task had ended at its target, full after gathering or empty after spending.
+
+- A predicted harvest picks the closest source with room and ignores free tiles; the tile is checked and
+  reserved only when the task starts. This cuts trips to a far source picked only because it had a free tile.
+- Drops, tombstones and ruins are never predicted (they decay); they are found only when the creep is free.
+- Delivery targets are only peeked at, not claimed, during prediction.
+- Haulers do not predict their next pickup; the hauler pool matches them when they are free.
+- When `currentTask` ends, `nextTask` is promoted if it still holds: target there, not already done for the
+  real creep, a controller still ours, a source with energy, not statically mined and with room (then a tile
+  is reserved). Otherwise it is dropped and the pool picks a task. Every promotion plans a new `nextTask`.
+
+**Worth the trip** (drops, tombstones, ruins; both pools): the energy the creep can take on arrival (capped by
+its free capacity) must be more than 2 × the range walked to it. Arrival is estimated as range × 1.5 ticks. A drop loses
 ceil(amount / 1000) per tick; a tombstone or ruin keeps its energy until it expires, then decays as a drop.
 Energy other creeps are already heading for is subtracted.
 

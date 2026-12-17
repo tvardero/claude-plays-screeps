@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { minPickup, projectedEnergy, TASKS, type Task } from "../src/tasks";
+import { pays, projectedEnergy, TASKS, type Task } from "../src/tasks";
 
 const creep = (energy: number, free: number, near = false) =>
   ({ store: { energy, getFreeCapacity: () => free }, room: {}, pos: { isNearTo: () => near } }) as unknown as Creep;
@@ -57,9 +57,21 @@ describe("decaying energy", () => {
     expect(projectedEnergy(100, 10, 4)).toBe(94);
   });
 
-  it("needs 25% of free capacity, at least 50", () => {
-    expect(minPickup(100)).toBe(50);
-    expect(minPickup(400)).toBe(100);
-    expect(minPickup(30)).toBe(30);
+  it("pays when the amount left beats twice the distance", () => {
+    expect(pays(21, 10)).toBe(true);
+    expect(pays(20, 10)).toBe(false);
+    expect(pays(0, 0)).toBe(false);
+  });
+});
+
+describe("then flags", () => {
+  it("gather tasks spend next, spend tasks gather next", () => {
+    expect(TASKS.harvest.then).toBe("spend");
+    expect(TASKS.pickup.then).toBe("spend");
+    expect(TASKS.take.then).toBe("spend");
+    for (const t of ["deliver", "emergency_deliver", "build", "repair", "upgrade_controller", "stockpile"] as const) {
+      expect(TASKS[t].then).toBe("gather");
+    }
+    expect(TASKS.infinite_mine.then).toBeUndefined();
   });
 });
