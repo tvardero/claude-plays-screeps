@@ -4,7 +4,7 @@
  * Each task's own logic decides when it ends (`ended`); pools may also erase a task (emergencies).
  */
 import { roomIndex, structures } from "./core/cache";
-import { go } from "./core/move";
+import { go, withCreeps } from "./core/move";
 import { bubble } from "./roles/common";
 import { claimFillTarget, controllerContainer, controllerLink, needsEnergy, sourceContainer, sourceLink } from "./roles/logistics";
 
@@ -337,7 +337,14 @@ function harvestDone(c: Creep, source: Source): boolean {
 
 /** Steps out of range 1 of `pos` (flee path), freeing the harvest tiles. */
 function stepAway(c: Creep, pos: RoomPosition): void {
-  const res = PathFinder.search(c.pos, [{ pos, range: 2 }], { flee: true, maxRooms: 1, plainCost: 2, swampCost: 10 });
+  // Structures and creeps block: without them the flee can pick a wall or an occupied tile and the creep never moves.
+  const res = PathFinder.search(c.pos, [{ pos, range: 2 }], {
+    flee: true,
+    maxRooms: 1,
+    plainCost: 2,
+    swampCost: 10,
+    roomCallback: (name) => withCreeps(name),
+  });
   const next = res.path[0];
   if (next) c.move(c.pos.getDirectionTo(next));
 }

@@ -50,7 +50,8 @@ export function roomMatrix(roomName: string): CostMatrix | undefined {
   return matrix;
 }
 
-function withCreeps(roomName: string): CostMatrix | boolean {
+/** Room matrix (structures, sites, roads) with every creep as a wall. */
+export function withCreeps(roomName: string): CostMatrix | boolean {
   const base = roomMatrix(roomName);
   if (!base) return false;
   const m = base.clone();
