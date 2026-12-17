@@ -16,6 +16,7 @@ import {
   clearTask,
   findCriticalRepair,
   findDropped,
+  findRemains,
   findHarvestSpot,
   findRepair,
   findSite,
@@ -130,6 +131,7 @@ export const WORKER_CONDITIONS: Condition[] = [
   { name: "nobody upgrades", when: (x) => x.carrying && x.holding("upgrade_controller") === 0, assign: upgrade },
   // Gather.
   { name: "dropped energy", when: (x) => x.low, assign: assignTo("pickup", (x) => findDropped(x.creep)) },
+  { name: "tombstone or ruin with energy", when: (x) => x.low, assign: assignTo("take", (x) => findRemains(x.creep)) },
   { name: "free tile at a source", when: (x) => x.low, assign: assignTo("harvest", (x) => findHarvestSpot(x.creep)) },
   { name: "energy in storage or containers", when: (x) => x.low, assign: assignTo("take", (x) => findStore(x.creep)) },
   {
@@ -248,11 +250,15 @@ export function assignFree(creep: Creep): string | null {
 
 // ---- pools process ----
 
-/** Pickups for haulers (spills near sources, source containers), biggest first, net of haulers already going. */
+/** Pickups for haulers (tombstones and ruins, spills near sources, source containers), biggest first, net of haulers already going. */
 function matchHaulers(room: Room, free: Creep[]): void {
   const empty = free.filter((h) => h.store[RESOURCE_ENERGY] === 0);
   if (empty.length === 0) return;
-  const pickups: { type: TaskType; target: Resource | StructureContainer; amount: number }[] = [];
+  const pickups: { type: TaskType; target: Resource | StructureContainer | Tombstone | Ruin; amount: number }[] = [];
+  const remains = (r: Tombstone | Ruin) => r.store[RESOURCE_ENERGY] >= 50;
+  for (const r of [...room.find(FIND_TOMBSTONES, { filter: remains }), ...room.find(FIND_RUINS, { filter: remains })]) {
+    pickups.push({ type: "take", target: r, amount: r.store[RESOURCE_ENERGY] });
+  }
   for (const s of room.find(FIND_SOURCES)) {
     for (const r of s.pos.findInRange(FIND_DROPPED_RESOURCES, 2)) {
       if (r.resourceType === RESOURCE_ENERGY && r.amount >= 50) pickups.push({ type: "pickup", target: r, amount: r.amount });

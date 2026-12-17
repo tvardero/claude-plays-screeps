@@ -67,7 +67,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
       if (c.pickup(t as Resource) === ERR_NOT_IN_RANGE) go(c, t!);
     },
   },
-  /** Withdraw from a container, link or storage. Ends when it is empty or the creep is full. */
+  /** Withdraw from a container, link, storage, tombstone or ruin. Ends when it is empty or the creep is full. */
   take: {
     ended: (c, t) => !t || (t as StructureContainer).store[RESOURCE_ENERGY] === 0 || full(c),
     run: (c, t) => {
@@ -327,6 +327,13 @@ export function findDropped(creep: Creep, min = 50): Resource | null {
   return creep.pos.findClosestByRange(FIND_DROPPED_RESOURCES, {
     filter: (r) => r.resourceType === RESOURCE_ENERGY && r.amount >= min && targeting(r.id) * 50 < r.amount,
   });
+}
+
+/** Closest tombstone or ruin holding energy that no other creep is already emptying. */
+export function findRemains(creep: Creep, min = 20): Tombstone | Ruin | null {
+  const has = (r: Tombstone | Ruin) => r.store[RESOURCE_ENERGY] >= min && targeting(r.id) * 50 < r.store[RESOURCE_ENERGY];
+  const all: (Tombstone | Ruin)[] = [...creep.room.find(FIND_TOMBSTONES, { filter: has }), ...creep.room.find(FIND_RUINS, { filter: has })];
+  return creep.pos.findClosestByRange(all);
 }
 
 /** Non-exhausted, not statically mined source with a free tile, least loaded first. */

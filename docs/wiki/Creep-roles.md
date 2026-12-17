@@ -23,7 +23,7 @@ pool erases it in an emergency.
 | --- | --- |
 | `pickup` | pile gone or creep full |
 | `harvest` | creep full (never after a partial harvest), source exhausted or gone |
-| `take` (container, link, storage) | store empty or creep full |
+| `take` (container, link, storage, tombstone, ruin) | store empty or creep full |
 | `wait` (spare near a busy source) | a tile next to the source frees up. Walks to range 2 and stands still there on a free tile (no road, rampart, structure, site, creep or other object, not next to the source), cached in `x`/`y`, and moves off when that tile gets taken |
 | `deliver` (spawn, extension, tower) | creep empty or target needs nothing more (after other carriers' claims) |
 | `build` | creep empty or site finished |
@@ -49,6 +49,7 @@ pool erases it in an emergency.
 | 1 | Carrying, spawn starving, nobody delivers | deliver |
 | 2 | Carrying, nobody upgrades | upgrade_controller (the upgrader guarantee) |
 | 3 | Low, dropped energy | pickup |
+| 3b | Low, tombstone or ruin with energy | take |
 | 4 | Low, free tile at a non-exhausted, not statically mined source | harvest |
 | 5 | Low, energy in storage or a container | take |
 | 6 | Low, harvesters below share, busy source has no spare yet | wait |
@@ -65,7 +66,7 @@ An empty creep with nothing to gather passes none (non-energy cargo is not handl
 
 - **Shares** (`allocate`): without haulers, harvest first (free tiles + 1 per unmined source); 1 upgrader;
   the rest split by outstanding work (construction left, repair hits, upgrade as the sink).
-- **Hauler pool**: pickups (spills near sources, source containers with 100+) are sorted by amount; each
+- **Hauler pool**: pickups (tombstones and ruins with 50+, spills near sources, source containers with 100+) are sorted by amount; each
   goes to the closest free empty hauler while energy is left after what busy haulers will take. Free
   carrying haulers run `HAULER_CONDITIONS`: deliver, stock the controller container, store in storage.
 - **Emergencies** (pools process): when nobody upgrades and the controller has lost 10% of its downgrade

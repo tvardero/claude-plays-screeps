@@ -38,6 +38,7 @@ describe("WORKER_CONDITIONS", () => {
   it("an empty creep only gathers", () => {
     expect(passing(0, 100, {}, { upgrade_controller: 2 })).toEqual([
       "dropped energy",
+      "tombstone or ruin with energy",
       "free tile at a source",
       "energy in storage or containers",
       "spare at a busy source",
