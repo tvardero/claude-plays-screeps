@@ -4,15 +4,18 @@ import { around, buildPriority, floodFill, keepsAccess, key, openTiles, pickNear
 const open = () => false;
 
 describe("stampSlots", () => {
-  it("returns checkerboard tiles from range 2 outward, never next to the anchor", () => {
+  it("returns checkerboard tiles outward; next to the anchor only the diagonal corners", () => {
     const anchor = { x: 25, y: 25 };
     const slots = stampSlots(anchor, open, new Set(), 4);
     expect(slots.length).toBeGreaterThan(20);
     for (const s of slots) {
-      expect(range(s, anchor)).toBeGreaterThanOrEqual(2);
+      expect(range(s, anchor)).toBeGreaterThanOrEqual(1);
       expect(Math.abs(s.x + s.y - anchor.x - anchor.y) % 2).toBe(0);
     }
     for (let i = 1; i < slots.length; i++) expect(range(slots[i], anchor)).toBeGreaterThanOrEqual(range(slots[i - 1], anchor));
+    const near = slots.filter((s) => range(s, anchor) === 1);
+    expect(near).toHaveLength(4);
+    for (const s of near) expect(s.x !== anchor.x && s.y !== anchor.y).toBe(true);
   });
 
   it("skips walls, avoided tiles and the room edge", () => {
