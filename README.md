@@ -1,6 +1,9 @@
 # claude-plays-screeps
 
-Screeps bot in TypeScript, played on the official MMO (shard1).
+Screeps bot in TypeScript, played on the official MMO (shard3, room E6S27).
+
+How the bot behaves: see the [wiki](https://github.com/tvardero/claude-plays-screeps/wiki)
+(source in `docs/wiki/`, published on merge to `main`).
 
 ## Commands
 
@@ -26,7 +29,7 @@ Load `.env` with `node --env-file=.env scripts/deploy.mjs` or export the vars.
 
 ## Reading stats
 
-Through screeps-mcp, read memory segment 90 on shard1, or in the game console:
+Through screeps-mcp, read memory segment 90 on shard3, or in the game console:
 `JSON.parse(RawMemory.segments[90])` after `RawMemory.setActiveSegments([90])`.
 
 ## Local private server
