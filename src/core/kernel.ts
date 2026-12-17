@@ -1,4 +1,4 @@
-import { describeError, log } from "./log";
+import { describeError, flushLogRing, log } from "./log";
 import { recordProcess, writeStats } from "./stats";
 
 export interface Process {
@@ -34,5 +34,10 @@ export function runTick(processes: Process[]): void {
     writeStats();
   } catch (err) {
     log.error("stats", describeError(err));
+  }
+  try {
+    flushLogRing();
+  } catch (err) {
+    console.log(`log ring: ${describeError(err)}`);
   }
 }

@@ -11,3 +11,18 @@ describe("log", () => {
     spy.mockRestore();
   });
 });
+
+describe("log ring", () => {
+  it("keeps WARN and ERROR lines in segment 92", async () => {
+    const { flushLogRing } = await import("../src/core/log");
+    mockGame();
+    const raw = (globalThis as unknown as { RawMemory: { segments: Record<number, string> } }).RawMemory;
+    raw.segments[92] = "";
+    log.info("x", "not kept");
+    log.warn("x", "kept");
+    flushLogRing();
+    const saved = JSON.parse(raw.segments[92]) as { entries: { l: string; m: string }[] };
+    expect(saved.entries.map((e) => e.m)).toContain("kept");
+    expect(saved.entries.map((e) => e.m)).not.toContain("not kept");
+  });
+});

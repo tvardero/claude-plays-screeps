@@ -18,3 +18,10 @@ safe mode activations (warn), process and creep errors with stack (error), memor
 History lives in the global heap, so it starts over after a global reset.
 Read it with screeps-mcp memory segment tools, or in the console after
 `RawMemory.setActiveSegments([90])`: `JSON.parse(RawMemory.segments[90])`.
+
+## Warning log (segment 92)
+
+WARN and ERROR lines are also kept in a ring buffer of the last 100 entries (messages cut to 500 characters),
+written to raw memory segment 92 at the end of any tick that adds one:
+`{ entries: [{ t: tick, l: "WARN" | "ERROR", s: scope, m: message }] }`. It survives global resets (the old
+entries are merged back once the segment is readable). The emergency check reads it to see warnings between runs.

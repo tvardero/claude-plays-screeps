@@ -1,3 +1,4 @@
+import { PLAN_SEGMENT, requestSegments } from "../core/segments";
 import { isEnabled, rclChanged } from "../core/features";
 import { log } from "../core/log";
 import { around, floodFill, keepsAccess, key, pickNear, type Point, stampSlots } from "./layout";
@@ -20,7 +21,7 @@ interface RoomPlan {
 }
 
 /** Plans live in the global heap and persist in a raw segment, so a global reset costs no replanning. */
-export const PLAN_SEGMENT = 91;
+export { PLAN_SEGMENT };
 const PLAN_VERSION = 2;
 /** upgradeController works from this range. */
 const UPGRADE_RANGE = 3;
@@ -31,7 +32,7 @@ let dirty = false;
 /** Loads plans from the segment once per global reset. False while the segment is not readable yet. */
 function loadPlans(): boolean {
   if (loaded) return true;
-  RawMemory.setActiveSegments([PLAN_SEGMENT]);
+  requestSegments();
   const raw = RawMemory.segments[PLAN_SEGMENT];
   if (raw === undefined) return false;
   try {

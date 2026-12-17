@@ -35,6 +35,6 @@ export function mockGame(overrides: Record<string, unknown> = {}): void {
     ...overrides,
   };
   g.Memory = { creeps: {} };
-  g.RawMemory = { segments: {} as Record<number, string>, get: () => "{}" };
+  g.RawMemory = { segments: {} as Record<number, string>, get: () => "{}", setActiveSegments: () => undefined };
   g.console = console;
 }

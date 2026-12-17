@@ -59,11 +59,14 @@ offense and trading, within CPU and memory limits. The colony must always surviv
   which ends by its own logic; free creeps (no task) get one from their pool's ordered conditions (`src/pools.ts`). Do not add per-creep state outside the task.
 - Trade memory for CPU (person's standing preference): cache aggressively. Hot data in the global heap
   (`src/core/cache.ts`: per-tick room index, cached structure ids; `src/core/move.ts`: paths and cost
-  matrices), large static data in raw segments (stats: 90, room plans: 91), and `Memory` only for small
+  matrices), large static data in raw segments (stats: 90, room plans: 91, WARN/ERROR log ring: 92; readers request them via
+  `src/core/segments.ts`), and `Memory` only for small
   persistent state, since Memory is parsed every tick at a cost that grows with its size. Everything in the
   heap must rebuild lazily after a global reset. Measure CPU per process (stats history) before and after
   a caching change; drop caches that do not pay off.
 - Bump `MEMORY_VERSION` in `src/core/memory.ts` with a migration when the Memory layout changes.
-- Log via `log` from `src/core/log.ts`, never bare `console.log`.
+- Log via `log` from `src/core/log.ts`, never bare `console.log`. WARN and ERROR lines also go to a ring buffer
+  (last 100) in raw segment **92**: `{ entries: [{ t: tick, l: "WARN"|"ERROR", s: scope, m: message }] }`. The
+  hourly emergency check reads it (`/api/user/memory-segment?segment=92&shard=shard3`) to see warnings between runs.
 - Pure logic (targets, body building) stays testable without game objects; add vitest tests for it.
 - Strict TypeScript, typed-screeps globals, ES2018 target.
