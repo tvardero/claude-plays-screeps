@@ -1,6 +1,7 @@
 import { PLAN_SEGMENT, requestSegments } from "../core/segments";
 import { isEnabled, rclChanged } from "../core/features";
 import { log } from "../core/log";
+import { type BarrierLayer, type DefensePlan, planDefense } from "./defense";
 import { around, floodFill, keepsAccess, key, pickNear, type Point, stampSlots } from "./layout";
 
 /** Ticks between planning runs; also runs on RCL change and after a global reset. */
@@ -18,6 +19,8 @@ interface RoomPlan {
   controllerContainer: Point | null;
   roads?: Point[];
   links?: Point[];
+  /** Barrier walls and ramparts, exit roads and tower spots; null when no barrier line exists. */
+  defense?: DefensePlan | null;
 }
 
 /** Plans live in the global heap and persist in a raw segment, so a global reset costs no replanning. */
@@ -324,9 +327,18 @@ function planRoom(room: Room): void {
   };
   const rcl = ctrl.level;
 
-  if (isEnabled(room, "towers")) fillSlots(p, STRUCTURE_TOWER, plan.slots, rcl);
-  if (isEnabled(room, "storage")) fillSlots(p, STRUCTURE_STORAGE, plan.slots, rcl);
-  if (isEnabled(room, "extensions")) fillSlots(p, STRUCTURE_EXTENSION, plan.slots, rcl);
+  // The defense plan picks the tower spots, so it is made before the first tower (bucket permitting).
+  if (plan.defense === undefined && Game.cpu.bucket >= DEFENSE_PLAN_BUCKET) {
+    plan.defense = planDefense(room, plan.anchor, plan.slots.slice(0, RESERVED_SLOTS), keepTiles(plan));
+    dirty = true;
+  }
+  const towerSpots = plan.defense?.towers ?? [];
+  const towerKeys = new Set(towerSpots.map((t) => key(t.x, t.y)));
+  const freeSlots = plan.slots.filter((s) => !towerKeys.has(key(s.x, s.y)));
+
+  if (isEnabled(room, "towers")) fillSlots(p, STRUCTURE_TOWER, towerSpots.length ? towerSpots : plan.slots, rcl);
+  if (isEnabled(room, "storage")) fillSlots(p, STRUCTURE_STORAGE, freeSlots, rcl);
+  if (isEnabled(room, "extensions")) fillSlots(p, STRUCTURE_EXTENSION, freeSlots, rcl);
   // Order: extensions, then containers, then roads.
   const extensionsBuilt = room.find(FIND_MY_STRUCTURES, {
     filter: (s) => s.structureType === STRUCTURE_EXTENSION,
@@ -358,6 +370,14 @@ function planRoom(room: Room): void {
       place(p, STRUCTURE_ROAD, r);
     }
   }
+  if (extensionsDone && plan.defense) placeDefense(p, plan.defense, room);
+  if (containersDone && plan.defense && isEnabled(room, "exitRoads")) {
+    for (const r of plan.defense.exitRoads) {
+      if (p.budget <= 0) break;
+      if (roadAt(room, r) || p.occupied.has(key(r.x, r.y))) continue;
+      place(p, STRUCTURE_ROAD, r);
+    }
+  }
   if (isEnabled(room, "links")) {
     if (!plan.roads) {
       plan.roads = planRoads(room, plan);
@@ -372,6 +392,71 @@ function planRoom(room: Room): void {
   }
 }
 
+/** Planning the defense line runs a max-flow over the room (tens of CPU, once): only with a healthy bucket. */
+const DEFENSE_PLAN_BUCKET = 3000;
+
+/** Tiles the barrier must keep inside: containers and links. */
+function keepTiles(plan: RoomPlan): Point[] {
+  return [...plan.sourceContainers, ...(plan.controllerContainer ? [plan.controllerContainer] : []), ...(plan.links ?? [])];
+}
+
+function roadAt(room: Room, at: Point): boolean {
+  return room.lookForAt(LOOK_STRUCTURES, at.x, at.y).some((s) => s.structureType === STRUCTURE_ROAD);
+}
+
+/** Structure types a rampart goes over (`coreRamparts`). */
+const CORE: StructureConstant[] = ["spawn", "tower", "storage", "terminal"];
+
+/** Rampart site on a tile unless one is there already (ramparts may share a tile with any structure). */
+function placeRampart(p: Placer, at: Point): void {
+  if (p.budget <= 0) return;
+  const here = p.room.lookAt(at.x, at.y);
+  if (here.some((l) => l.structure?.structureType === STRUCTURE_RAMPART || l.constructionSite)) return;
+  const res = p.room.createConstructionSite(at.x, at.y, STRUCTURE_RAMPART);
+  if (res === OK) {
+    p.budget--;
+    log.info("construction", `${p.room.name}: rampart site at ${at.x},${at.y}`);
+  } else if (res !== ERR_RCL_NOT_ENOUGH) {
+    log.warn("construction", `${p.room.name}: rampart at ${at.x},${at.y} -> ${res}`);
+  }
+}
+
+function placeLayer(p: Placer, layer: BarrierLayer, room: Room): void {
+  for (const r of layer.ramparts) placeRampart(p, r);
+  for (const w of layer.walls) {
+    if (p.budget <= 0) break;
+    if (p.occupied.has(key(w.x, w.y))) continue;
+    // A road laid since planning keeps the tile passable: rampart it instead.
+    if (roadAt(room, w)) placeRampart(p, w);
+    else place(p, STRUCTURE_WALL, w);
+  }
+}
+
+/** Every tile of the layer holds a finished wall or rampart. */
+function layerBuilt(room: Room, layer: BarrierLayer): boolean {
+  return [...layer.walls, ...layer.ramparts].every((t) =>
+    room.lookForAt(LOOK_STRUCTURES, t.x, t.y).some((s) => s.structureType === STRUCTURE_WALL || s.structureType === STRUCTURE_RAMPART),
+  );
+}
+
+/**
+ * Outer barrier line (`barriers`) and ramparts over core structures (`coreRamparts`) first; each inner
+ * line only once everything before it is built.
+ */
+function placeDefense(p: Placer, plan: DefensePlan, room: Room): void {
+  const core = room.find(FIND_MY_STRUCTURES, { filter: (s) => CORE.includes(s.structureType) });
+  if (isEnabled(room, "coreRamparts")) for (const s of core) placeRampart(p, { x: s.pos.x, y: s.pos.y });
+  if (!isEnabled(room, "barriers")) return;
+  placeLayer(p, plan, room);
+  const coreDone = !isEnabled(room, "coreRamparts") ||
+    core.every((s) => s.pos.lookFor(LOOK_STRUCTURES).some((r) => r.structureType === STRUCTURE_RAMPART));
+  if (!coreDone || !layerBuilt(room, plan)) return;
+  for (const layer of plan.inner ?? []) {
+    placeLayer(p, layer, room);
+    if (!layerBuilt(room, layer)) return;
+  }
+}
+
 /** Places construction sites for every owned room, gated by RCL features. */
 export function runConstruction(): void {
   if (!loadPlans()) return;
@@ -382,6 +467,18 @@ export function runConstruction(): void {
     planRoom(room);
   }
   savePlans();
+}
+
+/** "x,y" keys of the walls this bot planned in a room (leftover walls are not in it, so never repaired). */
+const wallKeys: Record<string, { plan: DefensePlan; keys: Set<string> }> = {};
+export function plannedWalls(roomName: string): Set<string> {
+  const d = plans[roomName]?.defense;
+  if (!d) return new Set();
+  const hit = wallKeys[roomName];
+  if (hit && hit.plan === d) return hit.keys;
+  const keys = new Set([d, ...(d.inner ?? [])].flatMap((l) => l.walls.map((w) => key(w.x, w.y))));
+  wallKeys[roomName] = { plan: d, keys };
+  return keys;
 }
 
 /** Debug helper: the cached plan for a room. */

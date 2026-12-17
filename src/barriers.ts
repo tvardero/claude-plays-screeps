@@ -1,0 +1,60 @@
+/**
+ * Barrier upkeep targets. Barriers are this bot's own ramparts and the walls it planned (leftover walls
+ * from earlier owners are never repaired). Hits targets rise with RCL; rampart decay (300 hits per 100
+ * ticks) costs 3 energy per 100 ticks each whatever its hits, so only the build-up is a real expense.
+ */
+import { structures } from "./core/cache";
+import { plannedWalls } from "./construction";
+
+/** Hits each barrier is kept at, by RCL. Pure table. */
+export const BARRIER_TARGET: Record<number, number> = {
+  0: 0,
+  1: 0,
+  2: 0,
+  3: 20_000,
+  4: 50_000,
+  5: 150_000,
+  6: 500_000,
+  7: 1_500_000,
+  8: 3_000_000,
+};
+/** Above this target, keep growing only while storage holds `STORAGE_RESERVE` energy (income first). */
+export const LEAN_TARGET = 150_000;
+export const STORAGE_RESERVE = 50_000;
+/** A barrier below this is about to be lost (fresh ramparts start at 1 hit and decay 300 per 100 ticks). */
+export const BARRIER_CRITICAL = 5_000;
+/** Barriers are topped up once below this share of the target. */
+export const BARRIER_TOPUP_BELOW = 0.75;
+
+/** Barrier hits target for a room's RCL and storage energy. Pure. */
+export function barrierTarget(rcl: number, storageEnergy: number): number {
+  const base = BARRIER_TARGET[rcl] ?? 0;
+  return storageEnergy >= STORAGE_RESERVE ? base : Math.min(base, LEAN_TARGET);
+}
+
+export function roomBarrierTarget(room: Room): number {
+  return barrierTarget(room.controller?.my ? room.controller.level : 0, room.storage?.store[RESOURCE_ENERGY] ?? 0);
+}
+
+/** Own ramparts and planned walls in the room (per-tick room index). */
+export function barriers(room: Room): (StructureRampart | StructureWall)[] {
+  const planned = plannedWalls(room.name);
+  const walls = planned.size
+    ? structures<StructureWall>(room, STRUCTURE_WALL).filter((w) => planned.has(`${w.pos.x},${w.pos.y}`))
+    : [];
+  return [...structures<StructureRampart>(room, STRUCTURE_RAMPART).filter((r) => r.my), ...walls];
+}
+
+/** The weakest barrier below `below` hits, among those `skip` does not exclude. */
+export function weakestBarrier(
+  room: Room,
+  below: number,
+  skip?: (s: Structure) => boolean,
+): StructureRampart | StructureWall | null {
+  let best: StructureRampart | StructureWall | null = null;
+  for (const b of barriers(room)) {
+    if (b.hits >= below || (skip && skip(b))) continue;
+    if (!best || b.hits < best.hits) best = b;
+  }
+  return best;
+}

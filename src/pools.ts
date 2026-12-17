@@ -8,7 +8,9 @@
  */
 import { buildPriority } from "./construction/layout";
 import { claimFillTarget, sourceContainer } from "./roles/logistics";
+import { towersUnderAttack } from "./defense";
 import {
+  findBarrierRepair,
   findCriticalRepair,
   findDecayRepair,
   findDropped,
@@ -93,6 +95,12 @@ const to = (type: TaskType, find: (x: PoolCtx, c: Creep) => Target | null) =>
   };
 
 const fill = to("deliver", (x, c) => claimFillTarget(c, undefined, x.virtual));
+const isTower = (s: { structureType: string }) => s.structureType === STRUCTURE_TOWER;
+const fillTower = to("deliver", (x, c) => claimFillTarget(c, isTower, x.virtual));
+const barrierRepair = (critical: boolean) => (x: PoolCtx): Pick | null => {
+  const r = findBarrierRepair(x.room, critical);
+  return r ? { type: "repair", target: r.target, fields: { until: r.until } } : null;
+};
 const toControllerContainer = to("deliver", (_x, c) => findControllerContainer(c));
 const stockpile = to("stockpile", (_x, c) => findStorage(c));
 const emergencyDeliver = to("emergency_deliver", (_x, c) => findEmergencyDeliver(c));
@@ -145,18 +153,21 @@ export const WORKER_CONDITIONS: Condition[] = [
   // Spend.
   { name: "damaged tower or spawn", when: (x) => x.carrying, find: to("repair", (x) => findCriticalRepair(x.room)) },
   { name: "spawn or tower below minimum", when: (x) => x.carrying, find: emergencyDeliver },
+  { name: "tower not full during an attack", when: (x) => x.carrying && towersUnderAttack(x.room), find: fillTower },
+  { name: "barrier about to be lost", when: (x) => x.carrying, find: barrierRepair(true) },
   { name: "fewer than 2 upgraders", when: (x) => x.carrying && x.holding("upgrade_controller") < 2, find: upgrade },
   { name: "spawn, tower or extension not full", when: (x) => x.carrying, find: fill },
   { name: "construction site", when: (x) => x.carrying, find: to("build", (_x, c) => findSite(c, buildPriority)) },
   { name: "damaged non-decaying structure", when: (x) => x.carrying, find: to("repair", (_x, c) => findRepair(c)) },
   {
-    name: "worn road, container or rampart",
+    name: "worn road or container",
     when: (x) => x.carrying,
     find: (x) => {
       const r = findDecayRepair(seen(x));
       return r ? { type: "repair", target: r.target, fields: { until: r.until } } : null;
     },
   },
+  { name: "barrier below target", when: (x) => x.carrying, find: barrierRepair(false) },
   // At max RCL the controller takes only 15 energy per tick: the rest is stockpiled.
   { name: "upgrade", when: (x) => x.carrying && (x.room.controller?.level ?? 0) < 8, find: upgrade },
   { name: "stockpile", when: (x) => x.carrying, find: stockpile },
@@ -165,6 +176,7 @@ export const WORKER_CONDITIONS: Condition[] = [
 /** Conditions for a free hauler that carries energy. Empty haulers are matched to pickups by distance. */
 export const HAULER_CONDITIONS: Condition[] = [
   { name: "spawn or tower below minimum", when: (x) => x.carrying, find: emergencyDeliver },
+  { name: "tower not full during an attack", when: (x) => x.carrying && towersUnderAttack(x.room), find: fillTower },
   { name: "spawn, tower or extension not full", when: (x) => x.carrying, find: fill },
   { name: "controller container has room, below RCL 8", when: (x) => x.carrying && (x.room.controller?.level ?? 0) < 8, find: toControllerContainer },
   { name: "stockpile", when: (x) => x.carrying, find: stockpile },

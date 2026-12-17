@@ -1,11 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { HAULER_CONDITIONS, LOW_SHARE, nearEndOfLife, type PoolCtx, WORKER_CONDITIONS } from "../src/pools";
 import { emergencyMin, type TaskType } from "../src/tasks";
+import { mockGame } from "./setup";
 
 /** Names of conditions whose `when` passes, in order (targets need game objects). */
 function passing(energy: number, cap: number, held: Partial<Record<TaskType, number>> = {}, rcl = 2, virtual = false): string[] {
   const x = {
-    room: { controller: { level: rcl } } as unknown as Room,
+    room: { name: "W1N1", controller: { level: rcl }, find: () => [] } as unknown as Room,
     creep: {} as Creep,
     carrying: energy > 0,
     low: energy < cap * LOW_SHARE,
@@ -14,6 +15,8 @@ function passing(energy: number, cap: number, held: Partial<Record<TaskType, num
   } as PoolCtx;
   return WORKER_CONDITIONS.filter((c) => c.when(x)).map((c) => c.name);
 }
+
+beforeEach(() => mockGame());
 
 describe("WORKER_CONDITIONS", () => {
   it("an empty creep only gathers: dropped, remains, harvest, then stores", () => {
@@ -37,11 +40,13 @@ describe("WORKER_CONDITIONS", () => {
     expect(passing(100, 100)).toEqual([
       "damaged tower or spawn",
       "spawn or tower below minimum",
+      "barrier about to be lost",
       "fewer than 2 upgraders",
       "spawn, tower or extension not full",
       "construction site",
       "damaged non-decaying structure",
-      "worn road, container or rampart",
+      "worn road or container",
+      "barrier below target",
       "upgrade",
       "stockpile",
     ]);
@@ -67,6 +72,7 @@ describe("WORKER_CONDITIONS", () => {
   it("haulers: emergency, fill, controller container, stockpile", () => {
     expect(HAULER_CONDITIONS.map((c) => c.name)).toEqual([
       "spawn or tower below minimum",
+      "tower not full during an attack",
       "spawn, tower or extension not full",
       "controller container has room, below RCL 8",
       "stockpile",

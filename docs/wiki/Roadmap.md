@@ -19,11 +19,13 @@ income, growth. Stages still advance one at a time, except **TL-21** (below), wh
   storage and `stockpile`, road and container repair, links (RCL 5), traffic repathing.
   Left: confirm in game once source containers are built (both sources mined near full rate, spawning limited
   by capacity, not delivery); tune hauler counts; roads on hot paths from traffic data.
-- **Stage 3 (TL-14):** automatic RCL 8 room layout. Today a checkerboard around the spawn (see
-  [Construction](Construction)) places extensions, towers, storage and links. Leftover walls in E6S27 are kept;
-  min-cut ramparts should only fill the gaps.
-- **Stage 4 (TL-15):** threat assessment, tower focus fire, rampart and wall upkeep, active defenders,
-  better safe mode rules. Today towers shoot the closest hostile and walls are not maintained.
+- **Stage 3 (TL-14): in progress, code live.** Done: defense layout (min-cut outer line that fills the gaps between
+  leftover walls, exit roads with ramparts where they cross, thin inner lines, tower spots, core ramparts), RCL 3 gated.
+  Left: a full RCL 8 layout (labs, terminal, factory, nuker, power spawn) replacing the checkerboard; plans checked on
+  10+ sample rooms.
+- **Stage 4 (TL-15):** partly done with Stage 3: threat classes, tower focus fire and hold fire, barrier targets by
+  RCL, towers stocked during attacks, hostile sighting WARNs. Left: active defenders, better safe mode rules,
+  nuke response.
 - **Stage 5 (TL-16):** scouting and room intel, remote mining, claiming new rooms. Today the bot only acts in
   rooms it owns. Avoid expanding toward the nuker owner south-east of E6S27.
 - **Stage 6 (TL-17):** minerals, labs and boosts, terminal transfers, factory, power. Pick commodities by sale value.

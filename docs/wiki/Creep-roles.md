@@ -24,7 +24,7 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | `pickup` | pile gone or creep full |
 | `harvest` | creep full (never after a partial harvest) or source exhausted, and the creep has stepped out of range 1 of the source (it gives up its tile and moves away first); or source gone. Works from a reserved tile `x`/`y` next to the source: the deepest free one (longest path from the spawn) first, so crevices fill before the open side and more creeps fit around it. The +1 overflow creep has no tile, paths next to the source and takes a tile once one frees up |
 | `take` (container, link, storage, tombstone, ruin) | store empty or creep full |
-| `deliver` (spawn, extension, tower, or the controller container) | creep empty, or target needs nothing more (after other carriers' claims; towers are filled to 80%) or container full |
+| `deliver` (spawn, extension, tower, or the controller container) | creep empty, or target needs nothing more (after other carriers' claims; towers are filled to 80%, or full while a dangerous hostile is in the room) or container full |
 | `stockpile` (storage; terminal later) | creep empty or storage full |
 | `emergency_deliver` (spawn or tower below its minimum) | creep empty, target full, or the minimum is met: spawns plus extensions hold 300 (spawn), tower holds 500 |
 | `build` | creep empty or site finished |
@@ -54,13 +54,19 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | 4 | Low, otherwise | take from the closest storage or container with energy |
 | 5 | Carrying, damaged tower or spawn | repair (to full) |
 | 6 | Carrying, spawns plus extensions under 300 (target: spawn), or a tower under 500 | emergency_deliver |
-| 7 | Carrying, fewer than 2 upgraders | upgrade_controller |
-| 8 | Carrying, a spawn, tower or extension not full | deliver (closest) |
-| 9 | Carrying, a construction site | build (most urgent type, then closest) |
-| 10 | Carrying, a damaged non-decaying structure (walls excluded) | repair (to full) |
-| 11 | Carrying, a road or container below 60% (to 90%), or a rampart below 10k (to 20k) | repair |
-| 12 | Carrying, below RCL 8 | upgrade_controller |
-| 13 | Carrying | stockpile (at RCL 8 the controller takes only 15 energy per tick, so the rest goes to storage) |
+| 7 | Carrying, a dangerous hostile in the room and a tower not full | deliver (towers only, filled to the brim) |
+| 8 | Carrying, an own rampart or planned wall under 5k hits (or under the RCL target if lower) | repair (to the RCL target) |
+| 9 | Carrying, fewer than 2 upgraders | upgrade_controller |
+| 10 | Carrying, a spawn, tower or extension not full | deliver (closest) |
+| 11 | Carrying, a construction site | build (most urgent type, then closest) |
+| 12 | Carrying, a damaged non-decaying structure (walls excluded) | repair (to full) |
+| 13 | Carrying, a road or container below 60% | repair (to 90%) |
+| 14 | Carrying, an own rampart or planned wall below 75% of the RCL target (weakest first) | repair (to the target) |
+| 15 | Carrying, below RCL 8 | upgrade_controller |
+| 16 | Carrying | stockpile (at RCL 8 the controller takes only 15 energy per tick, so the rest goes to storage) |
+
+Barrier targets are on [Defense and survival](Defense-and-survival#barriers). Leftover walls from earlier owners
+are never repaired.
 
 There are no shares and no emergencies: workers take the first rule that applies.
 
@@ -90,7 +96,7 @@ Energy other creeps are already heading for is subtracted.
 
 - **Hauler pool**: pickups (tombstones and ruins with 50+, spills near sources, source containers with 100+) are sorted by amount; each
   goes to the closest free empty hauler while energy is left after what busy haulers will take. Free
-  carrying haulers run `HAULER_CONDITIONS`: emergency_deliver, deliver to a spawn/tower/extension, deliver
+  carrying haulers run `HAULER_CONDITIONS`: emergency_deliver, towers to the brim while a dangerous hostile is in the room, deliver to a spawn/tower/extension, deliver
   to the controller container (below RCL 8 only), then stockpile in storage.
 - To add behavior, add a condition (and a task type in `TASKS` if needed).
 - Delivery targets are sticky claims: a carrier keeps its extension until it is full, and its load counts

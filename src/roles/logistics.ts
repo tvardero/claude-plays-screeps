@@ -1,4 +1,5 @@
 import { byId, roomLandmarks, structures } from "../core/cache";
+import { towersUnderAttack } from "../defense";
 
 /**
  * Request-based delivery with sticky claims: a carrier keeps its fill target (heap, per creep) until the
@@ -25,13 +26,17 @@ function rebuildClaims(): void {
   }
 }
 
-/** Towers are topped up only below this share, so they do not soak up every trip. */
+/** Towers are topped up only below this share, so they do not soak up every trip (filled to the brim during an attack). */
 const TOWER_REFILL = 0.8;
 
 /** Energy a structure still needs after other carriers' claims (`self` excluded). */
 export function needsEnergy(s: Fillable, self?: Creep): number {
   rebuildClaims();
-  if (s.structureType === STRUCTURE_TOWER && s.store[RESOURCE_ENERGY] >= s.store.getCapacity(RESOURCE_ENERGY) * TOWER_REFILL) {
+  if (
+    s.structureType === STRUCTURE_TOWER &&
+    !towersUnderAttack(s.room) &&
+    s.store[RESOURCE_ENERGY] >= s.store.getCapacity(RESOURCE_ENERGY) * TOWER_REFILL
+  ) {
     return 0;
   }
   const mine = self && sticky[self.name] === s.id ? self.store[RESOURCE_ENERGY] : 0;

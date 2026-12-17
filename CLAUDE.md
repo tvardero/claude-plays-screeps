@@ -75,5 +75,8 @@ defense and offense serve that income. The colony must always survive, and survi
 - Log via `log` from `src/core/log.ts`, never bare `console.log`. WARN and ERROR lines also go to a ring buffer
   (last 100) in raw segment **92**: `{ entries: [{ t: tick, l: "WARN"|"ERROR", s: scope, m: message }] }`. The
   hourly emergency check reads it (`/api/user/memory-segment?segment=92&shard=shard3`) to see warnings between runs.
+- Defense layout (min-cut barrier lines, exit roads, tower spots) is planned once into the room plan (segment 91) by
+  `src/construction/defense.ts`; tower math is pure in `src/threat.ts`. Leftover walls from earlier owners in E6S27 are
+  part of the barrier but never repaired; only own ramparts and planned walls count as barriers (`src/barriers.ts`).
 - Pure logic (targets, body building) stays testable without game objects; add vitest tests for it.
 - Strict TypeScript, typed-screeps globals, ES2018 target.

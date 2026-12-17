@@ -3,6 +3,7 @@
  * `target` is the target's id, fixed at assignment (never re-searched), `since` the start tick, and any other field is type-specific (`until` for repair). No task means the creep is free and its pool (src/pools.ts) assigns one.
  * Each task's own logic decides when it ends (`ended`); pools may also erase a task (emergencies).
  */
+import { BARRIER_CRITICAL, BARRIER_TOPUP_BELOW, roomBarrierTarget, weakestBarrier } from "./barriers";
 import { roomIndex, structures } from "./core/cache";
 import { go, withCreeps } from "./core/move";
 import { bubble } from "./roles/common";
@@ -629,11 +630,9 @@ export function findCriticalRepair(room: Room): StructureTower | StructureSpawn 
 
 /** Structures that lose hits on their own. Walls are left alone (kept as they are, never repaired). */
 const DECAYING = new Set<string>([STRUCTURE_ROAD, STRUCTURE_CONTAINER, STRUCTURE_RAMPART]);
-/** Decaying structures are picked below this share of hits (ramparts below `RAMPART_MIN` hits). */
+/** Roads and containers are picked below this share of hits (ramparts: see `findBarrierRepair`). */
 export const DECAY_REPAIR_BELOW = 0.6;
 export const DECAY_REPAIR_TO = 0.9;
-export const RAMPART_MIN = 10000;
-export const RAMPART_TO = 20000;
 
 /** Closest damaged non-decaying structure (extensions, storage, links, ...) nobody is repairing yet. */
 export function findRepair(creep: Creep): Structure | null {
@@ -643,18 +642,30 @@ export function findRepair(creep: Creep): Structure | null {
   return creep.pos.findClosestByRange(damaged);
 }
 
-/** Closest road, container or rampart below its threshold, nobody repairing it yet; with the hits to reach. */
+/** Closest road or container below its threshold, nobody repairing it yet; with the hits to reach. */
 export function findDecayRepair(creep: Creep): { target: Structure; until: number } | null {
   const damaged = roomStructures(creep.room).filter(
     (s) =>
       DECAYING.has(s.structureType) &&
+      s.structureType !== STRUCTURE_RAMPART &&
       targeting(s.id) === 0 &&
-      (s.structureType === STRUCTURE_RAMPART ? s.hits < RAMPART_MIN : s.hits < s.hitsMax * DECAY_REPAIR_BELOW),
+      s.hits < s.hitsMax * DECAY_REPAIR_BELOW,
   );
   const target = creep.pos.findClosestByRange(damaged);
   if (!target) return null;
-  const until = target.structureType === STRUCTURE_RAMPART ? RAMPART_TO : Math.floor(target.hitsMax * DECAY_REPAIR_TO);
-  return { target, until };
+  return { target, until: Math.floor(target.hitsMax * DECAY_REPAIR_TO) };
+}
+
+/**
+ * Weakest own rampart or planned wall nobody repairs yet: `critical` ones (about to be lost) first, else
+ * those below `BARRIER_TOPUP_BELOW` of the RCL target. Repairs up to the target.
+ */
+export function findBarrierRepair(room: Room, critical: boolean): { target: Structure; until: number } | null {
+  const target = roomBarrierTarget(room);
+  if (target <= 0) return null;
+  const below = critical ? Math.min(BARRIER_CRITICAL, target) : target * BARRIER_TOPUP_BELOW;
+  const b = weakestBarrier(room, below, (s) => targeting(s.id) > 0);
+  return b ? { target: b, until: target } : null;
 }
 
 /** Own (or ownerless) structures in the room. */

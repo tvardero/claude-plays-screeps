@@ -10,6 +10,7 @@ Object.assign(g, {
   CLAIM: "claim",
   TOUGH: "tough",
   RESOURCE_ENERGY: "energy",
+  FIND_HOSTILE_CREEPS: 103,
   STRUCTURE_ROAD: "road",
   STRUCTURE_CONTAINER: "container",
   STRUCTURE_RAMPART: "rampart",
