@@ -27,7 +27,7 @@ that already exist stay and are still used.
 | --- | --- | --- | --- |
 | `extensions` | 1 | 2 | Extension sites around the spawn |
 | `sourceContainers` | 1 | 2 | Container next to each source |
-| `controllerContainer` | 1 | 2 | Container near the controller |
+| `controllerContainer` | 1 | 2 | Container in the controller's upgrade area (range 3) |
 | `towers` | 1 | 3 | Tower sites next to the spawn |
 | `roads` | 1 | 2 | Roads from the spawn to sources and controller, after extensions and containers |
 | `staticMining` | 2 | 2 | Static miners and haulers; workers harvest instead |

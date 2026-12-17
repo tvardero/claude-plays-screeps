@@ -119,9 +119,14 @@ export const TASKS: Record<TaskType, TaskDef> = {
         return;
       }
       const ctrl = t as StructureController;
-      if (c.upgradeController(ctrl) === ERR_NOT_IN_RANGE) go(c, ctrl, { range: 3 });
-      // Top up from an adjacent controller store while upgrading, to never walk away.
-      else if (c.store.getFreeCapacity(RESOURCE_ENERGY) > 0) {
+      if (c.upgradeController(ctrl) === ERR_NOT_IN_RANGE) {
+        // Head for a free tile next to the controller container that is in upgrade range (refills without
+        // walking), else anywhere in range.
+        const spot = upgradeStand(c, ctrl);
+        if (spot) go(c, spot, { range: 0 });
+        else go(c, ctrl, { range: 3 });
+      } else if (c.store.getFreeCapacity(RESOURCE_ENERGY) > 0) {
+        // Top up from an adjacent controller store while upgrading, to never walk away.
         const near = controllerStores(c.room).find((s) => c.pos.isNearTo(s));
         if (near) c.withdraw(near, RESOURCE_ENERGY);
       }
@@ -174,6 +179,39 @@ export const TASKS: Record<TaskType, TaskDef> = {
     },
   },
 };
+
+// ---- upgrade standing tile ----
+
+/** Free walkable tile next to the controller container and within range 3 of the controller, closest first. */
+function upgradeStand(c: Creep, ctrl: StructureController): RoomPosition | null {
+  const box = controllerContainer(c.room);
+  if (!box) return null;
+  const terrain = c.room.getTerrain();
+  let best: RoomPosition | null = null;
+  let bestD = Infinity;
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -1; dy <= 1; dy++) {
+      const x = box.pos.x + dx;
+      const y = box.pos.y + dy;
+      if ((!dx && !dy) || x < 1 || y < 1 || x > 48 || y > 48) continue;
+      if (terrain.get(x, y) === TERRAIN_MASK_WALL || Math.max(Math.abs(x - ctrl.pos.x), Math.abs(y - ctrl.pos.y)) > 3) continue;
+      const blocked = c.room
+        .lookAt(x, y)
+        .some(
+          (o) =>
+            (o.type === LOOK_CREEPS && o.creep!.name !== c.name) ||
+            (o.type === LOOK_STRUCTURES && !([STRUCTURE_ROAD, STRUCTURE_CONTAINER, STRUCTURE_RAMPART] as string[]).includes(o.structure!.structureType)),
+        );
+      if (blocked) continue;
+      const d = c.pos.getRangeTo(x, y);
+      if (d < bestD) {
+        best = new RoomPosition(x, y, c.room.name);
+        bestD = d;
+      }
+    }
+  }
+  return best;
+}
 
 // ---- delivery targets ----
 

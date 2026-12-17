@@ -21,7 +21,9 @@ interface RoomPlan {
 
 /** Plans live in the global heap and persist in a raw segment, so a global reset costs no replanning. */
 export const PLAN_SEGMENT = 91;
-const PLAN_VERSION = 1;
+const PLAN_VERSION = 2;
+/** upgradeController works from this range. */
+const UPGRADE_RANGE = 3;
 let plans: Record<string, RoomPlan> = {};
 let loaded = false;
 let dirty = false;
@@ -50,12 +52,59 @@ function savePlans(): void {
 
 const toPoint = (p: RoomPosition): Point => ({ x: p.x, y: p.y });
 
+/** Cost matrix with every non-walkable structure (constructed walls included) blocked. */
+function structureMatrix(room: Room): CostMatrix {
+  const m = new PathFinder.CostMatrix();
+  for (const s of room.find(FIND_STRUCTURES)) {
+    if (s.structureType === STRUCTURE_ROAD) m.set(s.pos.x, s.pos.y, 1);
+    else if (s.structureType !== STRUCTURE_CONTAINER && s.structureType !== STRUCTURE_RAMPART) m.set(s.pos.x, s.pos.y, 255);
+  }
+  return m;
+}
+
+/** End of the shortest walkable path from `from` to within `dist` of `to` (walls and structures respected). */
 function pathEnd(room: Room, from: RoomPosition, to: RoomPosition, dist: number): Point | null {
-  const res = PathFinder.search(from, { pos: to, range: dist }, { maxRooms: 1, plainCost: 2, swampCost: 10 });
+  const matrix = structureMatrix(room);
+  const res = PathFinder.search(
+    from,
+    { pos: to, range: dist },
+    { maxRooms: 1, plainCost: 2, swampCost: 10, roomCallback: () => matrix },
+  );
   const last = res.path[res.path.length - 1];
   if (!res.incomplete && last && last.getRangeTo(to) === dist) return toPoint(last);
   const terrain = room.getTerrain();
   return pickNear(to, from, dist, (x, y) => terrain.get(x, y) === TERRAIN_MASK_WALL);
+}
+
+/**
+ * Controller container: in the upgrade area (range 3 of the controller, which may be behind a wall),
+ * at the end of the shortest walkable path from the spawn, or a tile next to it with more free standing
+ * tiles around it that are also in upgrade range. Upgraders stand next to it.
+ */
+function upgradeSpot(room: Room, from: RoomPosition, ctrl: RoomPosition, isWall: (x: number, y: number) => boolean): Point | null {
+  const end = pathEnd(room, from, ctrl, UPGRADE_RANGE);
+  if (!end) return null;
+  const inRange = (x: number, y: number) => Math.max(Math.abs(x - ctrl.x), Math.abs(y - ctrl.y)) <= UPGRADE_RANGE;
+  const ok = (x: number, y: number) => x > 0 && y > 0 && x < 49 && y < 49 && !isWall(x, y) && inRange(x, y);
+  const standing = (p: Point) => {
+    let n = 0;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if ((dx || dy) && ok(p.x + dx, p.y + dy)) n++;
+    return n;
+  };
+  let best = end;
+  let bestN = standing(end);
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -1; dy <= 1; dy++) {
+      const p = { x: end.x + dx, y: end.y + dy };
+      if ((!dx && !dy) || !ok(p.x, p.y)) continue;
+      const n = standing(p);
+      if (n > bestN) {
+        best = p;
+        bestN = n;
+      }
+    }
+  }
+  return best;
 }
 
 function makePlan(room: Room, spawn: StructureSpawn): RoomPlan {
@@ -75,7 +124,7 @@ function makePlan(room: Room, spawn: StructureSpawn): RoomPlan {
   }
   for (const m of room.find(FIND_MINERALS)) around(m.pos, 1).forEach((k) => avoid.add(k));
   const ctrl = room.controller;
-  const controllerContainer = ctrl ? pathEnd(room, spawn.pos, ctrl.pos, 2) : null;
+  const controllerContainer = ctrl ? upgradeSpot(room, spawn.pos, ctrl.pos, isWall) : null;
   if (ctrl) around(ctrl.pos, 3).forEach((k) => avoid.add(k));
   for (const c of [...sourceContainers, ...(controllerContainer ? [controllerContainer] : [])]) {
     around(c, 1).forEach((k) => avoid.add(k));

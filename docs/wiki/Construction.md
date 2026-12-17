@@ -12,7 +12,7 @@ which features a level-up enabled. Turn a feature off from the console with
 | --- | --- | --- | --- |
 | `extensions` | 1 | 2 | Extension sites around the spawn |
 | `sourceContainers` | 1 | 2 | A container next to each source |
-| `controllerContainer` | 1 | 2 | A container 2 tiles from the controller, filled by haulers |
+| `controllerContainer` | 1 | 2 | A container in the controller's upgrade area (range 3, can be behind a wall), filled by haulers |
 | `towers` | 1 | 3 | Tower sites next to the spawn |
 | `roads` | 1 | 2 | Roads from the spawn to the containers, after extensions and containers |
 | `staticMining` | 2 | 2 | Miners and haulers once a source has a container (see [Economy](Economy)) |
@@ -25,7 +25,9 @@ which features a level-up enabled. Turn a feature off from the console with
 - The plan is cached in the global heap and saved to raw segment 91, so a global reset does not replan: checkerboard slots around the first spawn (range 2 to 10, same
   diagonal parity as the spawn, so every slot has free tiles to walk through). Tiles within 2 of sources,
   3 of the controller and 1 of containers stay clear.
-- Container spots are the last step of a path from the spawn to the source (range 1) or controller (range 2).
+- Container spots are the last step of a walkable path (constructed walls and structures respected) from the
+  spawn to the source (range 1) or into the controller's upgrade area (range 3; it may be behind a wall). The
+  controller container may shift one tile to have more free standing tiles in upgrade range around it.
 - Towers, then storage, then extensions take the nearest free slots, up to what the RCL allows.
 - Links go next to the controller container, next to each source container (farthest source first),
   then next to storage, never on a planned road.
