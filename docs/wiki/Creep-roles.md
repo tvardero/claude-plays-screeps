@@ -86,6 +86,8 @@ current task had ended at its target, full after gathering or empty after spendi
 - Haulers do not predict their next pickup; the hauler pool matches them when they are free.
 - Predictions count other creeps' planned `nextTask`s along with current tasks, so caps such as "fewer than 2
   upgraders" hold across plans.
+- When `currentTask` ends, the rules the lookahead skips (drops, tombstones, ruins) are checked first if they rank
+  above the planned rule; one that finds something worth the trip replaces `nextTask`.
 - When `currentTask` ends, `nextTask` is promoted if it still holds: the condition that planned it still
   passes for the real creep (e.g. still fewer than 2 upgraders), target there, not already done for the
   real creep, a controller still ours, a source with energy, not statically mined and with room (then a tile

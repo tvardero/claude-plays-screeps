@@ -280,9 +280,20 @@ export function promoteNext(creep: Creep): boolean {
   const next = creep.memory.nextTask;
   setNext(creep, undefined);
   if (!next) return false;
+  const conditions = conditionsFor(creep) ?? [];
+  const real = contextFor(creep);
+  const at = conditions.findIndex((c) => c.name === next.reason);
+  // Rules the lookahead skips (drops, tombstones, ruins) and that rank above the plan win now if they find something.
+  for (const c of conditions.slice(0, Math.max(0, at))) {
+    if (!c.when(real) || c.when({ ...real, virtual: true })) continue;
+    const pick = c.find(real);
+    if (pick) {
+      give(creep, c.name, pick);
+      return true;
+    }
+  }
   // The condition that planned it must still pass for the real creep now (e.g. still fewer than 2 upgraders).
-  const cond = conditionsFor(creep)?.find((c) => c.name === next.reason);
-  if (cond && !cond.when(contextFor(creep))) return false;
+  if (at >= 0 && !conditions[at].when(real)) return false;
   const target = next.target ? (Game.getObjectById(next.target as Id<Target>) as Target | null) : null;
   if (!target) return false;
   const def = TASKS[next.type as TaskType];
