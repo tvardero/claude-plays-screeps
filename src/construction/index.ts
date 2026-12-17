@@ -277,12 +277,40 @@ function planRoom(room: Room): void {
   if (isEnabled(room, "towers")) fillSlots(p, STRUCTURE_TOWER, plan.slots, rcl);
   if (isEnabled(room, "storage")) fillSlots(p, STRUCTURE_STORAGE, plan.slots, rcl);
   if (isEnabled(room, "extensions")) fillSlots(p, STRUCTURE_EXTENSION, plan.slots, rcl);
-  // Containers wait until extensions are built: they are useless before static miners anyway.
+  // Order: extensions, then roads, then containers (useless before static miners anyway).
   const extensionsBuilt = room.find(FIND_MY_STRUCTURES, {
     filter: (s) => s.structureType === STRUCTURE_EXTENSION,
   }).length;
-  const extensionsDone = extensionsBuilt >= (CONTROLLER_STRUCTURES[STRUCTURE_EXTENSION][rcl] ?? 0);
-  if (extensionsDone || !isEnabled(room, "extensions")) {
+  const extensionsDone =
+    !isEnabled(room, "extensions") || extensionsBuilt >= (CONTROLLER_STRUCTURES[STRUCTURE_EXTENSION][rcl] ?? 0);
+  let roadsDone = !isEnabled(room, "roads");
+  if (extensionsDone && isEnabled(room, "roads")) {
+    if (!plan.roads) {
+      plan.roads = planRoads(room, plan);
+      dirty = true;
+    }
+    const roadKeys = new Set(
+      room
+        .find(FIND_STRUCTURES, { filter: (s) => s.structureType === STRUCTURE_ROAD })
+        .map((s) => key(s.pos.x, s.pos.y)),
+    );
+    const roadSites = sites.filter((s) => s.structureType === STRUCTURE_ROAD).length;
+    const missing = plan.roads.filter(
+      (r) => !roadKeys.has(key(r.x, r.y)) && !p.occupied.has(key(r.x, r.y)) && !(r.x === plan.anchor.x && r.y === plan.anchor.y),
+    );
+    // Done when no road site is open and nothing more could be placed (unplaceable tiles do not block).
+    let placed = 0;
+    let tried = true;
+    for (const r of missing) {
+      if (p.budget <= 0) {
+        tried = false;
+        break;
+      }
+      if (place(p, STRUCTURE_ROAD, r)) placed++;
+    }
+    roadsDone = roadSites === 0 && placed === 0 && tried;
+  }
+  if (extensionsDone && roadsDone) {
     if (isEnabled(room, "sourceContainers")) fillSlots(p, STRUCTURE_CONTAINER, plan.sourceContainers, rcl);
     if (isEnabled(room, "controllerContainer") && plan.controllerContainer) {
       fillSlots(p, STRUCTURE_CONTAINER, [plan.controllerContainer], rcl);
@@ -299,23 +327,6 @@ function planRoom(room: Room): void {
       dirty = true;
     }
     fillSlots(p, STRUCTURE_LINK, plan.links, rcl);
-  }
-  if (isEnabled(room, "roads") && sites.length === 0) {
-    if (!plan.roads) {
-      plan.roads = planRoads(room, plan);
-      dirty = true;
-    }
-    const roadKeys = new Set(
-      room
-        .find(FIND_STRUCTURES, { filter: (s) => s.structureType === STRUCTURE_ROAD })
-        .map((s) => key(s.pos.x, s.pos.y)),
-    );
-    for (const r of plan.roads) {
-      if (p.budget <= 0) break;
-      if (roadKeys.has(key(r.x, r.y)) || p.occupied.has(key(r.x, r.y))) continue;
-      if (r.x === plan.anchor.x && r.y === plan.anchor.y) continue;
-      place(p, STRUCTURE_ROAD, r);
-    }
   }
 }
 

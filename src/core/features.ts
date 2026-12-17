@@ -16,7 +16,7 @@ export const FEATURES = {
   sourceContainers: { stage: 1, minRcl: 2, description: "container next to each source" },
   controllerContainer: { stage: 1, minRcl: 2, description: "container near the controller, filled by idle harvesters" },
   towers: { stage: 1, minRcl: 3, description: "tower sites next to the spawn" },
-  roads: { stage: 1, minRcl: 3, description: "roads from the spawn to sources and controller" },
+  roads: { stage: 1, minRcl: 2, description: "roads from the spawn to sources and controller, after extensions" },
   staticMining: { stage: 2, minRcl: 2, description: "5-WORK miners on source containers, haulers sized by distance" },
   storage: { stage: 2, minRcl: 4, description: "storage site next to the spawn; haulers stock it" },
   links: { stage: 2, minRcl: 5, description: "controller and source links; source links send to the controller" },
