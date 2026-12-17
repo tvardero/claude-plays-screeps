@@ -62,8 +62,9 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | 12 | Carrying, a damaged non-decaying structure (walls excluded) | repair (to full) |
 | 13 | Carrying, a road or container below 60% | repair (to 90%) |
 | 14 | Carrying, an own rampart, planned or kept wall below 75% of the RCL target (weakest first) | repair (to the target) |
-| 15 | Carrying, below RCL 8 | upgrade_controller |
-| 16 | Carrying | stockpile (at RCL 8 the controller takes only 15 energy per tick, so the rest goes to storage) |
+| 15 | Carrying, a leftover wall in no barrier line marked for dismantling | dismantle (ends when it is gone or the creep is full) |
+| 16 | Carrying, below RCL 8 | upgrade_controller |
+| 17 | Carrying | stockpile (at RCL 8 the controller takes only 15 energy per tick, so the rest goes to storage) |
 
 Barrier targets are on [Defense and survival](Defense-and-survival#barriers). Leftover walls from earlier owners
 are repaired only when they are part of the outer line.

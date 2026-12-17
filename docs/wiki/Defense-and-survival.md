@@ -36,8 +36,9 @@ Planned once per room (when the CPU bucket is at least 3000) and saved with the 
    leftover constructed walls and existing ramparts count as already closed, so the line only fills the gaps.
    Repeating "path from an exit, wall its narrowest point" until no path is left ends in the same place;
    the min-cut gets there in one pass. Barriers stand only 2+ tiles from the edge. Leftover walls that face the
-   outside once the cut is closed are part of the line and repaired to the target like planned walls; leftover
-   walls inside the line are left alone.
+   outside once the cut is closed are part of the line and repaired to the target like planned walls. Leftover
+   walls that bound an inner line's pocket are kept at the inner target. Leftover walls in no line with at most
+   20k hits are dismantled by workers (`dismantleWalls`, RCL 3) so paths get shorter; bigger ones stay.
 2. **Exit roads:** a road from the spawn to each exit side. Where a road crosses a line the tile gets a rampart
    (own creeps pass); every other line tile gets a wall (walls do not decay).
 3. **Inner lines:** per entrance, the cut again from the line before it inward, with every line so far closed;
@@ -48,7 +49,7 @@ Planned once per room (when the CPU bucket is at least 3000) and saved with the 
    weakest combined tower fire over the outer line and the spawn. Extensions and storage skip these spots.
 5. **Core ramparts:** on spawn, towers, storage and terminal.
 
-E6S27: 22 kept leftover walls (18 of them at 1 hit), outer line 7 tiles (2 gaps in the top wall line and 5 across the east corridor), inner lines of
+E6S27: 22 kept leftover walls (18 of them at 1 hit), 6 to dismantle (29,36-38 and 45-47,30), outer line 7 tiles (2 gaps in the top wall line and 5 across the east corridor), inner lines of
 4 + 2 + 6 and 5 + 6 tiles.
 
 ## Barriers

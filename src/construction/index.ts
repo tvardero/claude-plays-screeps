@@ -330,7 +330,7 @@ function planRoom(room: Room): void {
 
   // The defense plan picks the tower spots, so it is made before the first tower (bucket permitting).
   // Plans from before kept walls were tracked are redone once.
-  if (plan.defense && !plan.defense.kept) plan.defense = undefined;
+  if (plan.defense && !plan.defense.dismantle) plan.defense = undefined;
   if (plan.defense === undefined && Game.cpu.bucket >= DEFENSE_PLAN_BUCKET) {
     plan.defense = planDefense(room, plan.anchor, plan.slots.slice(0, RESERVED_SLOTS), keepTiles(plan));
     dirty = true;
@@ -482,7 +482,7 @@ export function plannedWalls(roomName: string): Set<string> {
   const hit = wallKeys[roomName];
   if (hit && hit.plan === d) return hit.keys;
   const keys = new Set([d, ...(d.inner ?? [])].flatMap((l) => l.walls.map((w) => key(w.x, w.y))));
-  for (const w of d.kept ?? []) keys.add(key(w.x, w.y));
+  for (const w of [...(d.kept ?? []), ...(d.innerKept ?? [])]) keys.add(key(w.x, w.y));
   wallKeys[roomName] = { plan: d, keys };
   return keys;
 }
@@ -495,8 +495,21 @@ export function innerTiles(roomName: string): Set<string> {
   const hit = innerKeys[roomName];
   if (hit && hit.plan === d) return hit.keys;
   const keys = new Set((d.inner ?? []).flatMap((l) => [...l.walls, ...l.ramparts].map((w) => key(w.x, w.y))));
+  for (const w of d.innerKept ?? []) keys.add(key(w.x, w.y));
   innerKeys[roomName] = { plan: d, keys };
   return keys;
+}
+
+/** Leftover walls still standing that the defense plan marked for dismantling (gated by `dismantleWalls`). */
+export function wallsToDismantle(room: Room): StructureWall[] {
+  const d = plans[room.name]?.defense;
+  if (!d?.dismantle?.length || !isEnabled(room, "dismantleWalls")) return [];
+  const out: StructureWall[] = [];
+  for (const p of d.dismantle) {
+    const w = room.lookForAt(LOOK_STRUCTURES, p.x, p.y).find((s) => s.structureType === STRUCTURE_WALL);
+    if (w) out.push(w as StructureWall);
+  }
+  return out;
 }
 
 /** Debug helper: the cached plan for a room. */

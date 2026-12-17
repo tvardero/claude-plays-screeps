@@ -47,6 +47,7 @@ describe("WORKER_CONDITIONS", () => {
       "damaged non-decaying structure",
       "worn road or container",
       "barrier below target",
+      "unneeded leftover wall",
       "upgrade",
       "stockpile",
     ]);

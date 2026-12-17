@@ -20,6 +20,7 @@ which features a level-up enabled. Turn a feature off from the console with
 | `links` | 2 | 5 | Links: controller first, then sources farthest first, then next to storage |
 | `barriers` | 3 | 3 | Walls on the min-cut line, ramparts where exit roads cross it; inner lines once it stands (see [Defense](Defense-and-survival#defense-layout)) |
 | `exitRoads` | 3 | 3 | Roads from the spawn to each exit side, after containers |
+| `dismantleWalls` | 3 | 3 | Workers dismantle cheap leftover walls (20k hits or less) that are in no barrier line |
 | `coreRamparts` | 3 | 3 | Ramparts over spawn, towers, storage and terminal |
 | `towerTargeting` | 3 | 3 | Informational: tower focus fire, hold fire and barrier upkeep (towers exist from RCL 3) |
 

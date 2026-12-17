@@ -4,7 +4,8 @@
  *    terrain walls, the leftover constructed walls and existing ramparts counted as already closed.
  *    Repeating "find a path from an exit, wall its narrowest point" until no path is left ends in the
  *    same place; the min-cut gets there in one pass and never uses more tiles than needed.
- *    Leftover walls that face the outside are part of the line and repaired like planned walls.
+ *    Leftover walls that face the outside are part of the line and repaired like planned walls; those
+ *    bounding inner pockets are kept at the inner target; cheap ones in no line are dismantled.
  * 2. Exit roads: a road from the spawn to each exit side. Where a road crosses the cut the tile gets a
  *    rampart (own creeps pass, hostiles do not); every other cut tile gets a wall (no decay upkeep).
  * 3. Inner lines: per entrance, the cut again from the line before it inward, kept where it is at most
@@ -26,12 +27,18 @@ export interface DefensePlan extends BarrierLayer {
   inner: BarrierLayer[];
   /** Leftover walls that face the outside (part of the barrier): repaired to the target like planned walls. */
   kept: Point[];
+  /** Leftover walls bounding the inner lines' pockets: kept at the inner target. */
+  innerKept: Point[];
+  /** Leftover walls in no line, cheap to remove (`DISMANTLE_MAX_HITS`): dismantled to free paths. */
+  dismantle: Point[];
   /** Road tiles from the spawn to each exit side (room edge tiles left out). */
   exitRoads: Point[];
   /** Tower spots, best first (up to 6). */
   towers: Point[];
 }
 
+/** Leftover walls above this many hits are left standing even when unneeded (dismantling is 50 hits per WORK per tick). */
+export const DISMANTLE_MAX_HITS = 20_000;
 /** An inner line is planned only while its bottleneck is this thin. */
 export const MAX_INNER_TILES = 7;
 const MAX_INNER_LAYERS = 2;
@@ -73,22 +80,26 @@ export function groups(tiles: readonly Point[]): Point[][] {
 }
 
 /**
- * Tiles in `closed` with a neighbour reachable from the room edge without crossing a closed or terrain-wall
- * tile: the closed tiles that face the outside. Pure.
+ * Tiles in `closed` with a neighbour reachable from the room edge (or from the open tiles next to `starts`)
+ * without crossing a closed or terrain-wall tile: the closed tiles that face that region. Pure.
  */
-export function facingOutside(closed: readonly Point[], isWall: (x: number, y: number) => boolean): Point[] {
+export function facingOutside(
+  closed: readonly Point[],
+  isWall: (x: number, y: number) => boolean,
+  starts?: readonly Point[],
+): Point[] {
   const shut = new Set(closed.map((c) => key(c.x, c.y)));
   const blocked = (x: number, y: number) => isWall(x, y) || shut.has(key(x, y));
   const seen = new Uint8Array(2500);
   const queue: number[] = [];
-  for (let i = 0; i < 50; i++) {
-    for (const [x, y] of [[i, 0], [i, 49], [0, i], [49, i]]) {
-      if (!blocked(x, y) && !seen[y * 50 + x]) {
-        seen[y * 50 + x] = 1;
-        queue.push(y * 50 + x);
-      }
+  const seed = (x: number, y: number) => {
+    if (x >= 0 && y >= 0 && x <= 49 && y <= 49 && !blocked(x, y) && !seen[y * 50 + x]) {
+      seen[y * 50 + x] = 1;
+      queue.push(y * 50 + x);
     }
-  }
+  };
+  if (starts) for (const s of starts) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) seed(s.x + dx, s.y + dy);
+  else for (let i = 0; i < 50; i++) for (const [x, y] of [[i, 0], [i, 49], [0, i], [49, i]]) seed(x, y);
   for (let q = 0; q < queue.length; q++) {
     const x = queue[q] % 50;
     const y = Math.floor(queue[q] / 50);
@@ -140,16 +151,16 @@ export function planDefense(
   }
 
   // Leftover walls facing the outside once the cut is closed: the rest of the outer line.
-  const leftover = new Set(
-    room.find(FIND_STRUCTURES, { filter: (s) => s.structureType === STRUCTURE_WALL }).map((s) => key(s.pos.x, s.pos.y)),
-  );
+  const leftoverWalls = room.find(FIND_STRUCTURES, { filter: (s) => s.structureType === STRUCTURE_WALL });
+  const leftover = new Set(leftoverWalls.map((s) => key(s.pos.x, s.pos.y)));
   const lineTiles = [...closed].map((k) => {
     const [x, y] = k.split(",").map(Number);
     return { x, y };
   });
-  const kept = facingOutside([...lineTiles, ...cut], (x, y) => terrain.get(x, y) === TERRAIN_MASK_WALL).filter((p) =>
-    leftover.has(key(p.x, p.y)),
-  );
+  const isTerrain = (x: number, y: number) => terrain.get(x, y) === TERRAIN_MASK_WALL;
+  const kept = facingOutside([...lineTiles, ...cut], isTerrain).filter((p) => leftover.has(key(p.x, p.y)));
+  const keptKeys = new Set(kept.map((p) => key(p.x, p.y)));
+  const innerKept: Point[] = [];
 
   // Inner lines: per entrance (a group of touching cut tiles), the cut again from that group inward,
   // with every line so far closed, kept while it stays thin.
@@ -164,6 +175,18 @@ export function planDefense(
       if (!inner || inner.length === 0 || inner.length > MAX_INNER_TILES) continue;
       next.push(inner);
       for (const p of inner) layer.set(key(p.x, p.y), p);
+      // Leftover walls bounding the pocket between this entrance's last line and its new one.
+      const shut = [...closed].map((k) => {
+        const [x, y] = k.split(",").map(Number);
+        return { x, y };
+      });
+      for (const w of facingOutside([...shut, ...inner], isTerrain, front)) {
+        const k = key(w.x, w.y);
+        if (leftover.has(k) && !keptKeys.has(k)) {
+          keptKeys.add(k);
+          innerKept.push(w);
+        }
+      }
     }
     if (layer.size === 0) break;
     layers.push([...layer.values()]);
@@ -201,6 +224,10 @@ export function planDefense(
     return layer;
   };
   const { walls, ramparts } = split(cut);
+  // Leftover walls in no line only get in the way of paths: cheap ones are dismantled.
+  const dismantle = leftoverWalls
+    .filter((w) => !keptKeys.has(key(w.pos.x, w.pos.y)) && w.hits <= DISMANTLE_MAX_HITS)
+    .map((w) => toPoint(w.pos));
   const inner = layers.map(split);
 
   const existing = room.find(FIND_MY_STRUCTURES, { filter: (s) => s.structureType === STRUCTURE_TOWER }).map((s) => toPoint(s.pos));
@@ -214,7 +241,7 @@ export function planDefense(
 
   log.info(
     "construction",
-    `${room.name}: defense plan: ${walls.length} walls (+${kept.length} kept), ${ramparts.length} ramparts, inner lines ${inner.map((l) => l.walls.length + l.ramparts.length).join("+") || "none"}, ${roads.size} exit road tiles, towers at ${towers.map((t) => `${t.x},${t.y}`).join(" ")}`,
+    `${room.name}: defense plan: ${walls.length} walls (+${kept.length} kept, +${innerKept.length} inner kept, ${dismantle.length} to dismantle), ${ramparts.length} ramparts, inner lines ${inner.map((l) => l.walls.length + l.ramparts.length).join("+") || "none"}, ${roads.size} exit road tiles, towers at ${towers.map((t) => `${t.x},${t.y}`).join(" ")}`,
   );
-  return { walls, ramparts, inner, kept, exitRoads: [...roads.values()], towers };
+  return { walls, ramparts, inner, kept, innerKept, dismantle, exitRoads: [...roads.values()], towers };
 }

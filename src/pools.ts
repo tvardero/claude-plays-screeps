@@ -6,6 +6,7 @@
  * Haulers: each pickup goes to the closest free empty hauler; carrying haulers run `HAULER_CONDITIONS`.
  * Miners are not pooled: their `infinite_mine` task never ends.
  */
+import { wallsToDismantle } from "./construction";
 import { buildPriority } from "./construction/layout";
 import { isCriticalRoom, mayRun, noteShed, roomsByImportance } from "./core/budget";
 import { claimFillTarget, sourceContainer } from "./roles/logistics";
@@ -169,6 +170,11 @@ export const WORKER_CONDITIONS: Condition[] = [
     },
   },
   { name: "barrier below target", when: (x) => x.carrying, find: barrierRepair(false) },
+  {
+    name: "unneeded leftover wall",
+    when: (x) => x.carrying,
+    find: to("dismantle", (_x, c) => c.pos.findClosestByRange(wallsToDismantle(c.room).filter((w) => targeting(w.id) === 0))),
+  },
   // At max RCL the controller takes only 15 energy per tick: the rest is stockpiled.
   { name: "upgrade", when: (x) => x.carrying && (x.room.controller?.level ?? 0) < 8, find: upgrade },
   { name: "stockpile", when: (x) => x.carrying, find: stockpile },

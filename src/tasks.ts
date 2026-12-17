@@ -16,6 +16,7 @@ export type TaskType =
   | "deliver"
   | "build"
   | "repair"
+  | "dismantle"
   | "emergency_deliver"
   | "stockpile"
   | "upgrade_controller"
@@ -129,6 +130,14 @@ export const TASKS: Record<TaskType, TaskDef> = {
     ended: (c, t) => !t || empty(c),
     run: (c, t) => {
       if (c.build(t as ConstructionSite) === ERR_NOT_IN_RANGE) go(c, t!, { range: 3 });
+    },
+  },
+  /** Take down a structure (a leftover wall in no barrier line). Ends when it is gone or the creep is full. */
+  dismantle: {
+    then: "spend",
+    ended: (c, t) => !t || full(c),
+    run: (c, t) => {
+      if (c.dismantle(t as Structure) === ERR_NOT_IN_RANGE) go(c, t!);
     },
   },
   /** Ends when the creep is empty or the structure reaches `until` hits. */

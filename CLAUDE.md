@@ -79,7 +79,7 @@ defense and offense serve that income. The colony must always survive, and survi
   hourly emergency check reads it (`/api/user/memory-segment?segment=92&shard=shard3`) to see warnings between runs.
 - Defense layout (min-cut barrier lines, exit roads, tower spots) is planned once into the room plan (segment 91) by
   `src/construction/defense.ts`; tower math is pure in `src/threat.ts`. Leftover walls from earlier owners that face the
-  outside are part of the outer line and repaired like planned walls (person, 2026-12-17); other leftover walls are
-  left alone. Barriers are own ramparts plus planned and kept walls (`src/barriers.ts`).
+  outside are part of the outer line and repaired like planned walls, those bounding inner lines too (person, 2026-12-17);
+  cheap leftover walls in no line are dismantled for pathing. Barriers are own ramparts plus planned and kept walls (`src/barriers.ts`).
 - Pure logic (targets, body building) stays testable without game objects; add vitest tests for it.
 - Strict TypeScript, typed-screeps globals, ES2018 target.
