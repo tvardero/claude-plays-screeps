@@ -17,8 +17,8 @@ Survival guarantees today:
 
 ## Nukes
 
-The `nukes` process scans owned rooms every 100 ticks (`FIND_NUKES`). Each incoming nuke is logged as an
-ERROR with its launch room, landing tile and landing tick, and stored as `"x,y,landingTick,launchRoom"` in
+The `nukes` process scans owned rooms every 100 ticks (`FIND_NUKES`). Each incoming nuke is logged as a
+WARN with its launch room, landing tile and landing tick, and stored as `"x,y,landingTick,launchRoom"` in
 `Memory.rooms[room].nukes` and in the stats segment (`rooms[room].nukes`), so the hourly emergency check
 sees it. There is no automatic response yet (planned in Stage 4: ramparts over key structures in the
 blast radius, evacuating creeps before impact, pausing construction in the radius).

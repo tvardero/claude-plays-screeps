@@ -7,7 +7,7 @@ function isDangerous(c: Creep): boolean {
 /** Ticks between nuke scans; nukes fly 50,000 ticks, so this is plenty. */
 const NUKE_SCAN_INTERVAL = 100;
 
-/** Logs incoming nukes as errors and records them in room memory and stats for the emergency check. */
+/** Logs incoming nukes as warnings and records them in room memory and stats for the emergency check. */
 export function scanNukes(): void {
   if (Game.time % NUKE_SCAN_INTERVAL !== 0) return;
   for (const room of Object.values(Game.rooms)) {
@@ -20,7 +20,7 @@ export function scanNukes(): void {
     }
     mem.nukes = nukes.map((n) => `${n.pos.x},${n.pos.y},${Game.time + n.timeToLand},${n.launchRoomName}`);
     for (const n of nukes) {
-      log.error(
+      log.warn(
         "defense",
         `${room.name}: NUKE from ${n.launchRoomName} lands at ${n.pos.x},${n.pos.y} on tick ${Game.time + n.timeToLand} (in ${n.timeToLand})`,
       );
