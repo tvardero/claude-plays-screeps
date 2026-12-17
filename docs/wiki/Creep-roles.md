@@ -37,7 +37,7 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 
 - The **pools** process (priority 28) runs every free worker through `WORKER_CONDITIONS` (`src/pools.ts`)
   in order. The first condition that passes and finds a target assigns the task. None pass: the creep is
-  skipped, stays free and parks 4 tiles from the spawn (bubble 💤 idle).
+  skipped, stays free and parks on a bare tile (no road, structure or site) 2 to 4 tiles from the spawn (bubble 💤 idle).
 - A task that ends during the creeps process asks the pool for the next one at once, so no tick is lost.
 - Conditions see the creep (position, cargo) and the room (`PoolCtx`): how many workers hold each task
   type.

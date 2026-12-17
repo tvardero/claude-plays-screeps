@@ -8,10 +8,43 @@ import { isMined, runTask, setTask, targeting } from "../tasks";
 
 type Role = (creep: Creep) => void;
 
-/** Free creep with nothing to do: parks 4 tiles from its home spawn. */
+/** Parked creeps stay within this range of the spawn, never next to it. */
+const PARK_RANGE = 4;
+
+/** Tile with nothing on it (no road, structure, site or other creep) and not a terrain wall. */
+function bare(room: Room, x: number, y: number, self: Creep): boolean {
+  if (x < 1 || y < 1 || x > 48 || y > 48 || room.getTerrain().get(x, y) === TERRAIN_MASK_WALL) return false;
+  return !room.lookAt(x, y).some(
+    (o) => o.type === LOOK_STRUCTURES || o.type === LOOK_CONSTRUCTION_SITES || (o.type === LOOK_CREEPS && o.creep!.name !== self.name),
+  );
+}
+
+/**
+ * Free creep with nothing to do: parks on a bare tile (no road or other structure) 2..4 tiles from its home
+ * spawn, the one closest to the creep. Stays put once on one.
+ */
 function park(creep: Creep): void {
   const spawn = Game.rooms[creep.memory.homeRoom]?.find(FIND_MY_SPAWNS)[0];
-  if (spawn && !creep.pos.inRangeTo(spawn, 4)) go(creep, spawn, { range: 4 });
+  if (!spawn) return;
+  const room = spawn.room;
+  const here = creep.pos.getRangeTo(spawn);
+  if (creep.room.name === room.name && here >= 2 && here <= PARK_RANGE && bare(room, creep.pos.x, creep.pos.y, creep)) return;
+  let best: RoomPosition | null = null;
+  let bestD = Infinity;
+  for (let dx = -PARK_RANGE; dx <= PARK_RANGE; dx++) {
+    for (let dy = -PARK_RANGE; dy <= PARK_RANGE; dy++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 2) continue;
+      const x = spawn.pos.x + dx;
+      const y = spawn.pos.y + dy;
+      const d = creep.pos.getRangeTo(x, y);
+      if (d < bestD && bare(room, x, y, creep)) {
+        best = new RoomPosition(x, y, room.name);
+        bestD = d;
+      }
+    }
+  }
+  if (best) go(creep, best, { range: 0 });
+  else if (!creep.pos.inRangeTo(spawn, PARK_RANGE)) go(creep, spawn, { range: PARK_RANGE });
 }
 
 /**
