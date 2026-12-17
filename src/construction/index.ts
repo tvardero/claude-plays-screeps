@@ -1,6 +1,6 @@
 import { isEnabled, rclChanged } from "../core/features";
 import { log } from "../core/log";
-import { around, key, pickNear, type Point, stampSlots } from "./layout";
+import { around, floodFill, keepsAccess, key, pickNear, type Point, stampSlots } from "./layout";
 
 /** Ticks between planning runs; also runs on RCL change and after a global reset. */
 const INTERVAL = 100;
@@ -153,17 +153,46 @@ function planLinks(room: Room, plan: RoomPlan): Point[] {
 
 interface Placer {
   room: Room;
+  /** Tiles that must stay reachable: free tiles around sources, minerals and the controller. */
+  access: Point[];
+  /** Tiles creeps cannot walk on (terrain walls and non-walkable structures/sites). */
+  solid: Set<string>;
+  /** Cached flood fill from the spawn over `solid`. */
+  reach?: Set<string>;
+  anchor: Point;
   occupied: Set<string>;
   budget: number;
   counts: Partial<Record<BuildableStructureConstant, number>>;
 }
 
+const WALKABLE: string[] = [STRUCTURE_ROAD, STRUCTURE_CONTAINER, STRUCTURE_RAMPART];
+
+/** Rejects a non-walkable structure that would cut off any tile next to a source, mineral or controller. */
+function blocksAccess(p: Placer, type: BuildableStructureConstant, at: Point): boolean {
+  if (WALKABLE.includes(type)) return false;
+  const terrain = p.room.getTerrain();
+  const blocked = (x: number, y: number) => terrain.get(x, y) === TERRAIN_MASK_WALL || p.solid.has(key(x, y));
+  p.reach ??= floodFill(p.anchor, blocked);
+  // A tile nobody can reach now cannot cut anything off.
+  if (!p.reach.has(key(at.x, at.y))) return false;
+  const targets = p.access.filter((t) => p.reach!.has(key(t.x, t.y)));
+  return !keepsAccess(p.anchor, targets, blocked, at);
+}
+
 function place(p: Placer, type: BuildableStructureConstant, at: Point): boolean {
   if (p.budget <= 0 || p.occupied.has(key(at.x, at.y))) return false;
+  if (blocksAccess(p, type, at)) {
+    log.debug("construction", `${p.room.name}: skip ${type} at ${at.x},${at.y}, it would block access`);
+    return false;
+  }
   const res = p.room.createConstructionSite(at.x, at.y, type);
   if (res === OK) {
     p.budget--;
     p.occupied.add(key(at.x, at.y));
+    if (!WALKABLE.includes(type)) {
+      p.solid.add(key(at.x, at.y));
+      p.reach = undefined;
+    }
     p.counts[type] = (p.counts[type] ?? 0) + 1;
     log.info("construction", `${p.room.name}: ${type} site at ${at.x},${at.y}`);
     return true;
@@ -179,6 +208,29 @@ function fillSlots(p: Placer, type: BuildableStructureConstant, slots: Point[], 
     if ((p.counts[type] ?? 0) >= allowed || p.budget <= 0) return;
     place(p, type, slot);
   }
+}
+
+/** Free tiles next to sources, minerals and the controller (cached per room: terrain never changes). */
+const accessCache: Record<string, Point[]> = {};
+function accessTiles(room: Room): Point[] {
+  if (accessCache[room.name]) return accessCache[room.name];
+  const terrain = room.getTerrain();
+  const objects: RoomPosition[] = [
+    ...room.find(FIND_SOURCES).map((s) => s.pos),
+    ...room.find(FIND_MINERALS).map((m) => m.pos),
+    ...(room.controller ? [room.controller.pos] : []),
+  ];
+  const out: Point[] = [];
+  for (const o of objects) {
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const x = o.x + dx;
+        const y = o.y + dy;
+        if ((dx || dy) && x > 0 && x < 49 && y > 0 && y < 49 && terrain.get(x, y) !== TERRAIN_MASK_WALL) out.push({ x, y });
+      }
+    }
+  }
+  return (accessCache[room.name] = out);
 }
 
 function planRoom(room: Room): void {
@@ -206,7 +258,20 @@ function planRoom(room: Room): void {
     counts[s.structureType] = (counts[s.structureType] ?? 0) + 1;
   }
   const accountRoom = MAX_ACCOUNT_SITES - Object.keys(Game.constructionSites).length;
-  const p: Placer = { room, occupied, counts, budget: Math.min(MAX_ROOM_SITES - sites.length, accountRoom) };
+  const solid = new Set<string>();
+  for (const s of room.find(FIND_STRUCTURES)) {
+    if (!WALKABLE.includes(s.structureType)) solid.add(key(s.pos.x, s.pos.y));
+  }
+  for (const s of sites) if (!WALKABLE.includes(s.structureType)) solid.add(key(s.pos.x, s.pos.y));
+  const p: Placer = {
+    room,
+    access: accessTiles(room),
+    solid,
+    anchor: plan.anchor,
+    occupied,
+    counts,
+    budget: Math.min(MAX_ROOM_SITES - sites.length, accountRoom),
+  };
   const rcl = ctrl.level;
 
   if (isEnabled(room, "towers")) fillSlots(p, STRUCTURE_TOWER, plan.slots, rcl);

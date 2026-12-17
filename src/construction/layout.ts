@@ -98,3 +98,36 @@ export const BUILD_PRIORITY: Record<string, number> = {
 export function buildPriority(type: string): number {
   return BUILD_PRIORITY[type] ?? 5;
 }
+
+const DIRS = [-1, 0, 1];
+
+/**
+ * 8-way flood fill from `start` over tiles that are not blocked (creeps move diagonally and can
+ * pass between diagonally adjacent structures). Returns reachable tile keys.
+ */
+export function floodFill(start: Point, blocked: Blocked): Set<string> {
+  const seen = new Set<string>([key(start.x, start.y)]);
+  const queue: Point[] = [start];
+  while (queue.length > 0) {
+    const p = queue.pop()!;
+    for (const dx of DIRS) {
+      for (const dy of DIRS) {
+        const x = p.x + dx;
+        const y = p.y + dy;
+        if ((!dx && !dy) || x < 0 || x > 49 || y < 0 || y > 49) continue;
+        const k = key(x, y);
+        if (seen.has(k) || blocked(x, y)) continue;
+        seen.add(k);
+        queue.push({ x, y });
+      }
+    }
+  }
+  return seen;
+}
+
+/** True when every target tile is reachable from `start` with `extra` also blocked. */
+export function keepsAccess(start: Point, targets: Point[], blocked: Blocked, extra: Point): boolean {
+  const ek = key(extra.x, extra.y);
+  const fill = floodFill(start, (x, y) => blocked(x, y) || key(x, y) === ek);
+  return targets.every((t) => fill.has(key(t.x, t.y)));
+}

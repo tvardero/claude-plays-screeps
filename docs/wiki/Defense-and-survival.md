@@ -10,7 +10,7 @@
 
 Survival guarantees today:
 
-- Recovery spawning when harvesters are gone (see [Spawning](Spawning)).
+- Recovery spawning when workers and haulers are gone (see [Spawning](Spawning)).
 - Harvesters fall back to build and upgrade, so energy is never wasted and the
   controller keeps progressing (no downgrade while creeps live).
 - Process and creep isolation, so a bug in one system does not freeze the colony.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { around, buildPriority, key, openTiles, pickNear, range, stampSlots } from "../src/construction/layout";
+import { around, buildPriority, floodFill, keepsAccess, key, openTiles, pickNear, range, stampSlots } from "../src/construction/layout";
 
 const open = () => false;
 
@@ -42,5 +42,20 @@ describe("helpers", () => {
   it("builds extensions before containers before roads", () => {
     expect(buildPriority("extension")).toBeLessThan(buildPriority("container"));
     expect(buildPriority("container")).toBeLessThan(buildPriority("road"));
+  });
+});
+
+describe("access checks", () => {
+  it("flood fill moves diagonally between diagonal blockers", () => {
+    const walls = new Set(["5,4", "4,5"]);
+    const fill = floodFill({ x: 4, y: 4 }, (x, y) => walls.has(key(x, y)));
+    expect(fill.has(key(5, 5))).toBe(true);
+  });
+
+  it("rejects a tile that seals off a target", () => {
+    // Corridor at x=10 between walls at x=9 and x=11 for y in 0..49: blocking (10,20) cuts it.
+    const blocked = (x: number) => x !== 10;
+    expect(keepsAccess({ x: 10, y: 0 }, [{ x: 10, y: 40 }], blocked, { x: 10, y: 20 })).toBe(false);
+    expect(keepsAccess({ x: 10, y: 0 }, [{ x: 10, y: 40 }], blocked, { x: 10, y: 45 })).toBe(true);
   });
 });

@@ -29,7 +29,7 @@ that already exist stay and are still used.
 | `controllerContainer` | 1 | 2 | Container near the controller |
 | `towers` | 1 | 3 | Tower sites next to the spawn |
 | `roads` | 1 | 3 | Roads from the spawn to sources and controller |
-| `staticMining` | 2 | 2 | Static miners and haulers; spawning falls back to generic harvesters |
+| `staticMining` | 2 | 2 | Static miners and haulers; workers harvest instead |
 | `storage` | 2 | 4 | Storage site next to the spawn |
 | `links` | 2 | 5 | Link sites and link transfers |
 

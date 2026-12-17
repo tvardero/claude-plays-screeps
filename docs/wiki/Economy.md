@@ -11,7 +11,7 @@ Gated by `staticMining` (RCL 2) and by the source having a built container.
 - **Hauler:** CARRY+MOVE pairs. Takes spilled energy near its source, then the container, and carries
   it to spawn and extensions, then towers, then the controller container, then storage.
   CARRY per source = `ceil(10 * (2 * distance + 4) / 50)`, split over up to 3 haulers.
-- Harvesters are only spawned for sources that are not statically mined. Surplus harvesters live out their life.
+- Workers harvest only sources that are not statically mined; the pool shrinks and outdated workers are recycled.
 
 ## Delivery
 
@@ -21,10 +21,10 @@ Builders repair roads and containers below 60% when there is nothing to build.
 
 ## Spawn priority
 
-1. Recovery: no harvesters and no haulers. A hauler if miners are alive, else a harvester, from whatever energy is there.
+1. Recovery: no workers and no haulers. A hauler if miners are alive, else a worker, from whatever energy is there.
 2. A miner for a source with a container and no (long-lived) miner.
 3. Haulers for mined sources.
-4. Harvesters, upgraders, builders (see [Spawning](Spawning)).
+4. Workers (see [Spawning](Spawning)).
 
 ## Links (RCL 5)
 

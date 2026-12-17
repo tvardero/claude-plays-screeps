@@ -5,7 +5,7 @@ import { isEnabled } from "./core/features";
 import { log } from "./core/log";
 import { sourceContainer } from "./roles/logistics";
 
-export type Role = "harvester" | "upgrader" | "builder" | "miner" | "hauler";
+export type Role = "worker" | "miner" | "hauler";
 
 export interface SourceInfo {
   id: string;
@@ -67,21 +67,23 @@ export function haulersWanted(c: RoomCensus, s: SourceInfo): number {
   return Math.min(3, Math.ceil(carryNeeded(s.distance) / Math.max(1, perHauler)));
 }
 
-/** Desired generic workers per room; fewer, bigger creeps as the energy budget grows. */
-export function workerTargets(c: RoomCensus): { harvester: number; upgrader: number; builder: number } {
+/**
+ * Desired workers per room (the pool; jobs are split in src/jobs.ts). Sized as the sum of what used to be
+ * harvesters (capped by free tiles per unmined source), upgraders and builders.
+ */
+export function workerTarget(c: RoomCensus): number {
   const work = Math.max(1, workerBody(c.capacity).filter((p) => p === WORK).length);
   // A source gives 10 energy/tick (5 WORK). Workers spend about half their time walking,
-  // so aim for ~8 WORK per source, limited by the tiles around it and 3 creeps.
+  // so aim for ~8 WORK per source, limited by the free tiles around it and 3 creeps.
   const perSource = Math.ceil(8 / work);
   const manual = c.sources.filter((s) => !isStatic(c, s));
-  let harvester = manual.reduce((sum, s) => sum + Math.min(perSource, s.slots, 3), 0);
-  if (manual.length === c.sources.length) harvester = Math.max(2, harvester);
-  let upgrader = c.rcl < 2 ? 2 : work >= 4 ? 2 : 3;
-  if (c.storedEnergy > 50000) upgrader++;
-  if (c.storedEnergy > 200000) upgrader++;
-  const builder =
-    c.buildRemaining > 0 ? (c.buildRemaining > 5000 && work < 4 ? 2 : 1) : c.repairNeeded ? 1 : 0;
-  return { harvester, upgrader, builder };
+  let harvest = manual.reduce((sum, s) => sum + Math.min(perSource, s.slots, 3), 0);
+  if (manual.length === c.sources.length) harvest = Math.max(2, harvest);
+  let upgrade = c.rcl < 2 ? 2 : work >= 4 ? 2 : 3;
+  if (c.storedEnergy > 50000) upgrade++;
+  if (c.storedEnergy > 200000) upgrade++;
+  const build = c.buildRemaining > 0 ? (c.buildRemaining > 5000 && work < 4 ? 2 : 1) : c.repairNeeded ? 1 : 0;
+  return harvest + upgrade + build;
 }
 
 /**
@@ -89,15 +91,15 @@ export function workerTargets(c: RoomCensus): { harvester: number; upgrader: num
  * Never during recovery, and never below a role's target. Pure.
  */
 export function chooseRecycle(c: RoomCensus): string | null {
-  if (c.counts.harvester + c.counts.hauler === 0) return null;
+  if (c.counts.worker + c.counts.hauler === 0) return null;
   const req = nextSpawn(c);
   if (req?.emergency) return null;
-  const want = workerTargets(c);
+  const want = workerTarget(c);
   const byCost = [...c.outdated].sort((a, b) => a.cost - b.cost);
   for (const o of byCost) {
-    if (o.role === "harvester" || o.role === "upgrader" || o.role === "builder") {
-      // Replacement spawned: up-to-date creeps alone meet the target.
-      if (c.fresh[o.role] >= want[o.role] && c.fresh[o.role] > 0) return o.name;
+    if (o.role === "worker") {
+      // Replacement spawned: up-to-date workers alone meet the target.
+      if (c.fresh.worker >= want && c.fresh.worker > 0) return o.name;
       continue;
     }
     const src = c.sources.find((s) => s.id === o.sourceId);
@@ -108,16 +110,16 @@ export function chooseRecycle(c: RoomCensus): string | null {
   return null;
 }
 
-/** What to spawn next, in priority order: recovery, miners, haulers, harvesters, upgraders, builders. Pure. */
+/** What to spawn next, in priority order: recovery, miners, haulers, workers. Pure. */
 export function nextSpawn(c: RoomCensus): SpawnRequest | null {
   const n = c.counts;
   const anyMiner = c.sources.some((s) => s.miners > 0);
-  if (n.harvester === 0 && n.hauler === 0) {
+  if (n.worker === 0 && n.hauler === 0) {
     if (anyMiner && c.staticMining) {
       const s = c.sources.find((x) => x.miners > 0)!;
       return { role: "hauler", sourceId: s.id, body: haulerBody(Math.max(c.available, 100)), emergency: true };
     }
-    return { role: "harvester", body: workerBody(Math.max(c.available, 200)), emergency: true };
+    return { role: "worker", body: workerBody(Math.max(c.available, 200)), emergency: true };
   }
   if (c.staticMining) {
     const needMiner = c.sources.find((s) => s.container && s.miners === 0);
@@ -125,13 +127,10 @@ export function nextSpawn(c: RoomCensus): SpawnRequest | null {
     const needHauler = c.sources.find((s) => s.miners > 0 && s.haulers < haulersWanted(c, s));
     if (needHauler) {
       const body = haulerBody(c.capacity, carryNeeded(needHauler.distance));
-      return { role: "hauler", sourceId: needHauler.id, body, emergency: needHauler.haulers === 0 && n.harvester === 0 };
+      return { role: "hauler", sourceId: needHauler.id, body, emergency: needHauler.haulers === 0 && n.worker === 0 };
     }
   }
-  const want = workerTargets(c);
-  for (const role of ["harvester", "upgrader", "builder"] as const) {
-    if (c.fresh[role] < want[role]) return { role, body: workerBody(c.capacity), emergency: false };
-  }
+  if (c.fresh.worker < workerTarget(c)) return { role: "worker", body: workerBody(c.capacity), emergency: false };
   return null;
 }
 
@@ -165,7 +164,7 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
     }
     return bodyCost(workerBody(capacity));
   };
-  const counts: Record<Role, number> = { harvester: 0, upgrader: 0, builder: 0, miner: 0, hauler: 0 };
+  const counts: Record<Role, number> = { worker: 0, miner: 0, hauler: 0 };
   const fresh: Record<Role, number> = { ...counts };
   const outdated: OutdatedCreep[] = [];
   const active = creeps.filter((c) => !c.memory.recycle);

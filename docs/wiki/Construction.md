@@ -12,7 +12,7 @@ which features a level-up enabled. Turn a feature off from the console with
 | --- | --- | --- | --- |
 | `extensions` | 1 | 2 | Extension sites around the spawn |
 | `sourceContainers` | 1 | 2 | A container next to each source |
-| `controllerContainer` | 1 | 2 | A container 2 tiles from the controller, stocked by idle harvesters |
+| `controllerContainer` | 1 | 2 | A container 2 tiles from the controller, stocked by delivery workers and haulers |
 | `towers` | 1 | 3 | Tower sites next to the spawn |
 | `roads` | 1 | 3 | Roads from the spawn to the containers |
 | `staticMining` | 2 | 2 | Miners and haulers once a source has a container (see [Economy](Economy)) |
@@ -33,8 +33,11 @@ which features a level-up enabled. Turn a feature off from the console with
 - Roads wait until no sites are left. They follow paths from the spawn to each container and never cross
   the first 66 slots (kept for RCL 8 extensions and towers).
 - At most 10 open sites per room and 90 per account.
+- Access check: before placing a non-walkable structure (anything but roads, containers, ramparts), an 8-way
+  flood fill from the spawn (creeps move diagonally and pass between diagonal structures) must still reach
+  every free tile next to sources, minerals and the controller. Placements that would cut one off are skipped.
 
 ## Building
 
-Builders (and harvesters with nothing to fill) build the highest-priority site, nearest first:
+Workers on `build` (and delivery workers with nothing to fill) build the highest-priority site, nearest first:
 spawn, extension, tower, container, storage, others, road.

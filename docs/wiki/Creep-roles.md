@@ -1,15 +1,33 @@
-`src/roles/`. All roles are generic workers that switch between gathering and working:
-`working` turns on when the creep is full and off when it is empty.
+`src/roles/`. Three roles: generic **workers** (a pool, jobs assigned by demand), and the Stage 2
+specialists **miner** and **hauler**. `working` turns on when the creep is full and off when it is empty.
 
-| Role | Gathers | Works on (first that applies) |
+| Role / job | Gathers | Works on (first that applies) |
 | --- | --- | --- |
-| harvester | Harvests its assigned source | Fill spawn, extensions, towers; else build; else stock the controller container; else upgrade |
-| upgrader | Controller link/container, dropped energy, container/storage, then harvest | Upgrade controller |
-| builder | Same as upgrader | Build the highest-priority site, nearest first; else repair roads/containers; else upgrade |
+| worker: `deliver` | Harvests its source (while not statically mined), else stores | Fill spawn, extensions, towers; else build; else stock the controller container; else upgrade |
+| worker: `build` | Dropped energy, containers/storage, then harvest | Highest-priority site, nearest first; else repair; else upgrade |
+| worker: `repair` | Same as build | Repair roads/containers below 60%; else build; else upgrade |
+| worker: `upgrade` | Controller link/container first, then as build | Upgrade controller |
 | miner | Its source container (static) | See [Economy](Economy) |
 | hauler | Its source container and spills | Spawn/extensions, towers, controller container, storage |
 
-- Each creep is assigned to the source with the fewest creeps on it, and keeps it.
+## Worker pool
+
+`src/jobs.ts` (process `jobs`, before `creeps`).
+
+- **Allocation:** without haulers, `deliver` comes first, capped by the free tiles around unmined sources
+  (the source at 40,44 in E6S27 has 1 free tile, so 1 harvesting worker). Then 1 worker always upgrades
+  (once there are 2+ workers, or at once if the controller is below half its downgrade timer). The rest
+  are split by the ratio of outstanding work: construction left, repair hits missing, refill need when
+  haulers cover delivery, and upgrade as the sink.
+- **Returning to the pool:** a worker keeps its job until the job is done: it finished a trip (ran empty
+  after working) or its job has nothing left (no sites, nothing to repair, nothing to fill). It then clears
+  its job and is reassigned on the next tick to the job with the largest deficit.
+- **Fallback rebalance:** every 100 ticks, workers that held a surplus job for 50+ ticks move to a missing job.
+- **Emergency preemption:** if nobody delivers while haulers do not cover the sources and energy is missing,
+  or the controller is at risk with no upgrader, a worker is pulled off its job at once.
+- Work estimates are cached in the heap for 20 ticks. On a new job the worker shows the job bubble.
+- Harvesting workers pick the source with the lowest load per free tile.
+
 - Movement goes through `go()` (`src/core/move.ts`): PathFinder paths cached per creep in the global
   heap (not in Memory), one cost matrix per room cached for 500 ticks or until the structure count
   changes, `moveByPath` to follow. Repaths when the target changes, the creep leaves its path, or it is

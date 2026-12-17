@@ -40,7 +40,24 @@ export function updateWorking(creep: Creep): boolean {
   return creep.memory.working ?? false;
 }
 
-/** Picks the source with the fewest assigned creeps. */
+/** Free walkable tiles around a source, cached in the heap (terrain never changes). */
+const slotCache: Record<string, number> = {};
+export function sourceSlots(source: Source): number {
+  if (slotCache[source.id] !== undefined) return slotCache[source.id];
+  const terrain = source.room.getTerrain();
+  let n = 0;
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -1; dy <= 1; dy++) {
+      if ((dx || dy) && terrain.get(source.pos.x + dx, source.pos.y + dy) !== TERRAIN_MASK_WALL) n++;
+    }
+  }
+  return (slotCache[source.id] = n);
+}
+
+/**
+ * Picks a source for a harvesting worker: the one with the lowest load per free tile, so a source
+ * with 1 free tile gets 1 harvester. Miners and haulers do not count (miners use their own tile).
+ */
 export function assignSource(creep: Creep): Source | null {
   if (creep.memory.sourceId) {
     const src = Game.getObjectById(creep.memory.sourceId);
@@ -50,9 +67,12 @@ export function assignSource(creep: Creep): Source | null {
   if (sources.length === 0) return null;
   const load = new Map<string, number>();
   for (const c of Object.values(Game.creeps)) {
-    if (c.memory.sourceId) load.set(c.memory.sourceId, (load.get(c.memory.sourceId) ?? 0) + 1);
+    if (c.memory.sourceId && c.memory.role !== "miner" && c.memory.role !== "hauler") {
+      load.set(c.memory.sourceId, (load.get(c.memory.sourceId) ?? 0) + 1);
+    }
   }
-  const best = sources.reduce((a, b) => ((load.get(a.id) ?? 0) <= (load.get(b.id) ?? 0) ? a : b));
+  const ratio = (s: Source) => (load.get(s.id) ?? 0) / sourceSlots(s);
+  const best = sources.reduce((a, b) => (ratio(a) <= ratio(b) ? a : b));
   creep.memory.sourceId = best.id;
   return best;
 }

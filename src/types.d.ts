@@ -5,6 +5,10 @@ interface CreepMemory {
   sourceId?: Id<Source>;
   /** Current task label, for speech bubbles on change. */
   task?: string;
+  /** Worker job (src/jobs.ts). */
+  job?: "deliver" | "build" | "repair" | "upgrade";
+  /** Tick the job was assigned. */
+  jobSince?: number;
   /** Marked outdated: walk to the spawn and get recycled. */
   recycle?: boolean;
 }

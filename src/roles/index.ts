@@ -5,13 +5,14 @@ import {
   collectEnergy,
   fillControllerContainer,
   go,
+  assignSource,
   harvest,
   repair,
   task,
   updateWorking,
   upgrade,
 } from "./common";
-import { claimFillTarget } from "./logistics";
+import { claimFillTarget, sourceContainer } from "./logistics";
 import { hauler, miner } from "./mining";
 
 type Role = (creep: Creep) => void;
@@ -25,17 +26,50 @@ export function deliver(creep: Creep): boolean {
   return true;
 }
 
-const harvester: Role = (creep) => {
-  if (!updateWorking(creep)) return harvest(creep);
-  if (!deliver(creep) && !build(creep) && !fillControllerContainer(creep)) upgrade(creep);
+/**
+ * Generic worker; the jobs process (src/jobs.ts) gives it a job. A worker returns itself to the pool
+ * (clears its job) when a trip is done (it ran empty after working) or when its job has nothing left to do.
+ */
+const worker: Role = (creep) => {
+  const job = creep.memory.job ?? "upgrade";
+  const wasWorking = creep.memory.working ?? false;
+  if (!updateWorking(creep)) {
+    if (wasWorking) delete creep.memory.job; // trip finished: back to the pool
+    if (job === "deliver") return harvestOrCollect(creep);
+    return collectEnergy(creep, job === "upgrade");
+  }
+  let done = false;
+  switch (job) {
+    case "deliver":
+      if (!deliver(creep)) {
+        done = true;
+        if (!build(creep) && !fillControllerContainer(creep)) upgrade(creep);
+      }
+      break;
+    case "build":
+      if (!build(creep)) {
+        done = true;
+        if (!repair(creep)) upgrade(creep);
+      }
+      break;
+    case "repair":
+      if (!repair(creep)) {
+        done = true;
+        if (!build(creep)) upgrade(creep);
+      }
+      break;
+    default:
+      upgrade(creep);
+  }
+  if (done) delete creep.memory.job; // nothing left for this job: back to the pool
 };
 
-const upgrader: Role = (creep) => (updateWorking(creep) ? upgrade(creep) : collectEnergy(creep, true));
-
-const builder: Role = (creep) => {
-  if (!updateWorking(creep)) return collectEnergy(creep);
-  if (!build(creep) && !repair(creep)) upgrade(creep);
-};
+/** Delivery workers harvest their source while it is not statically mined, else pick up from stores. */
+function harvestOrCollect(creep: Creep): void {
+  const src = assignSource(creep);
+  if (src && !sourceContainer(src)) return harvest(creep);
+  collectEnergy(creep);
+}
 
 /** Walks to the nearest own spawn and gets recycled for part of its energy back. */
 const recycle: Role = (creep) => {
@@ -50,9 +84,7 @@ const recycle: Role = (creep) => {
 };
 
 export const roles: Record<string, Role> = {
-  harvester,
-  upgrader,
-  builder,
+  worker,
   miner,
   hauler: (creep) => hauler(creep, deliver),
 };
