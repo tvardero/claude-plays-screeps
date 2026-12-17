@@ -1,5 +1,5 @@
 import { describeError, log } from "../core/log";
-import { build, collectEnergy, harvest, updateWorking, upgrade } from "./common";
+import { build, collectEnergy, fillControllerContainer, harvest, updateWorking, upgrade } from "./common";
 
 type Role = (creep: Creep) => void;
 
@@ -14,7 +14,7 @@ const harvester: Role = (creep) => {
   });
   if (target) {
     if (creep.transfer(target, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) creep.moveTo(target, { reusePath: 10 });
-  } else if (!build(creep)) {
+  } else if (!build(creep) && !fillControllerContainer(creep)) {
     upgrade(creep);
   }
 };

@@ -1,0 +1,189 @@
+import { isEnabled, rclChanged } from "../core/features";
+import { log } from "../core/log";
+import { around, key, pickNear, type Point, stampSlots } from "./layout";
+
+/** Ticks between planning runs; also runs on RCL change and after a global reset. */
+const INTERVAL = 100;
+/** Unbuilt sites a room may have at once, so builders focus and the 100-site cap is never hit. */
+const MAX_ROOM_SITES = 10;
+const MAX_ACCOUNT_SITES = 90;
+/** Slots reserved for RCL 8 extensions (60) and towers (6); roads never go through them. */
+const RESERVED_SLOTS = 66;
+
+interface RoomPlan {
+  anchor: Point;
+  slots: Point[];
+  sourceContainers: Point[];
+  controllerContainer: Point | null;
+  roads?: Point[];
+}
+
+/** Plans live in the global heap and rebuild lazily after a reset. */
+const plans: Record<string, RoomPlan> = {};
+
+const toPoint = (p: RoomPosition): Point => ({ x: p.x, y: p.y });
+
+function pathEnd(room: Room, from: RoomPosition, to: RoomPosition, dist: number): Point | null {
+  const res = PathFinder.search(from, { pos: to, range: dist }, { maxRooms: 1, plainCost: 2, swampCost: 10 });
+  const last = res.path[res.path.length - 1];
+  if (!res.incomplete && last && last.getRangeTo(to) === dist) return toPoint(last);
+  const terrain = room.getTerrain();
+  return pickNear(to, from, dist, (x, y) => terrain.get(x, y) === TERRAIN_MASK_WALL);
+}
+
+function makePlan(room: Room, spawn: StructureSpawn): RoomPlan {
+  const terrain = room.getTerrain();
+  const blocked = new Set<string>();
+  for (const s of room.find(FIND_STRUCTURES)) {
+    if (s.structureType === STRUCTURE_WALL || s.structureType === STRUCTURE_SPAWN) blocked.add(key(s.pos.x, s.pos.y));
+  }
+  const isWall = (x: number, y: number) => terrain.get(x, y) === TERRAIN_MASK_WALL || blocked.has(key(x, y));
+
+  const sourceContainers: Point[] = [];
+  const avoid = new Set<string>();
+  for (const src of room.find(FIND_SOURCES)) {
+    around(src.pos, 2).forEach((k) => avoid.add(k));
+    const spot = pathEnd(room, spawn.pos, src.pos, 1);
+    if (spot) sourceContainers.push(spot);
+  }
+  for (const m of room.find(FIND_MINERALS)) around(m.pos, 1).forEach((k) => avoid.add(k));
+  const ctrl = room.controller;
+  const controllerContainer = ctrl ? pathEnd(room, spawn.pos, ctrl.pos, 2) : null;
+  if (ctrl) around(ctrl.pos, 3).forEach((k) => avoid.add(k));
+  for (const c of [...sourceContainers, ...(controllerContainer ? [controllerContainer] : [])]) {
+    around(c, 1).forEach((k) => avoid.add(k));
+  }
+
+  const slots = stampSlots(toPoint(spawn.pos), isWall, avoid, 10);
+  return { anchor: toPoint(spawn.pos), slots, sourceContainers, controllerContainer };
+}
+
+function planRoads(room: Room, plan: RoomPlan): Point[] {
+  const reserved = new Set(plan.slots.slice(0, RESERVED_SLOTS).map((p) => key(p.x, p.y)));
+  const matrix = new PathFinder.CostMatrix();
+  for (const s of room.find(FIND_STRUCTURES)) {
+    if (s.structureType === STRUCTURE_ROAD) matrix.set(s.pos.x, s.pos.y, 1);
+    else if (s.structureType !== STRUCTURE_CONTAINER && s.structureType !== STRUCTURE_RAMPART) {
+      matrix.set(s.pos.x, s.pos.y, 255);
+    }
+  }
+  reserved.forEach((k) => {
+    const [x, y] = k.split(",").map(Number);
+    matrix.set(x, y, 255);
+  });
+
+  const origin = new RoomPosition(plan.anchor.x, plan.anchor.y, room.name);
+  const goals = [...plan.sourceContainers, ...(plan.controllerContainer ? [plan.controllerContainer] : [])];
+  const roads = new Map<string, Point>();
+  for (const g of goals) {
+    const res = PathFinder.search(
+      origin,
+      { pos: new RoomPosition(g.x, g.y, room.name), range: 1 },
+      { maxRooms: 1, plainCost: 2, swampCost: 10, roomCallback: () => matrix },
+    );
+    if (res.incomplete) continue;
+    for (const p of res.path) {
+      roads.set(key(p.x, p.y), toPoint(p));
+      matrix.set(p.x, p.y, 1); // later paths reuse roads already planned
+    }
+  }
+  return [...roads.values()];
+}
+
+interface Placer {
+  room: Room;
+  occupied: Set<string>;
+  budget: number;
+  counts: Partial<Record<BuildableStructureConstant, number>>;
+}
+
+function place(p: Placer, type: BuildableStructureConstant, at: Point): boolean {
+  if (p.budget <= 0 || p.occupied.has(key(at.x, at.y))) return false;
+  const res = p.room.createConstructionSite(at.x, at.y, type);
+  if (res === OK) {
+    p.budget--;
+    p.occupied.add(key(at.x, at.y));
+    p.counts[type] = (p.counts[type] ?? 0) + 1;
+    log.info("construction", `${p.room.name}: ${type} site at ${at.x},${at.y}`);
+    return true;
+  }
+  if (res !== ERR_RCL_NOT_ENOUGH) log.warn("construction", `${p.room.name}: ${type} at ${at.x},${at.y} -> ${res}`);
+  return false;
+}
+
+/** Places sites in `slots` until the RCL allows no more of `type`. */
+function fillSlots(p: Placer, type: BuildableStructureConstant, slots: Point[], rcl: number): void {
+  const allowed = CONTROLLER_STRUCTURES[type][rcl] ?? 0;
+  for (const slot of slots) {
+    if ((p.counts[type] ?? 0) >= allowed || p.budget <= 0) return;
+    place(p, type, slot);
+  }
+}
+
+function planRoom(room: Room): void {
+  const ctrl = room.controller;
+  const spawn = room.find(FIND_MY_SPAWNS)[0];
+  if (!ctrl?.my || !spawn) return;
+  const plan = (plans[room.name] ??= makePlan(room, spawn));
+
+  const occupied = new Set<string>();
+  const counts: Placer["counts"] = {};
+  for (const s of room.find(FIND_STRUCTURES)) {
+    if (s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_RAMPART) {
+      occupied.add(key(s.pos.x, s.pos.y));
+    }
+    const t = s.structureType as BuildableStructureConstant;
+    counts[t] = (counts[t] ?? 0) + 1;
+  }
+  const sites = room.find(FIND_MY_CONSTRUCTION_SITES);
+  for (const s of sites) {
+    occupied.add(key(s.pos.x, s.pos.y));
+    counts[s.structureType] = (counts[s.structureType] ?? 0) + 1;
+  }
+  const accountRoom = MAX_ACCOUNT_SITES - Object.keys(Game.constructionSites).length;
+  const p: Placer = { room, occupied, counts, budget: Math.min(MAX_ROOM_SITES - sites.length, accountRoom) };
+  const rcl = ctrl.level;
+
+  if (isEnabled(room, "towers")) fillSlots(p, STRUCTURE_TOWER, plan.slots, rcl);
+  if (isEnabled(room, "extensions")) fillSlots(p, STRUCTURE_EXTENSION, plan.slots, rcl);
+  // Containers wait until extensions are built: they are useless before static miners anyway.
+  const extensionsBuilt = room.find(FIND_MY_STRUCTURES, {
+    filter: (s) => s.structureType === STRUCTURE_EXTENSION,
+  }).length;
+  const extensionsDone = extensionsBuilt >= (CONTROLLER_STRUCTURES[STRUCTURE_EXTENSION][rcl] ?? 0);
+  if (extensionsDone || !isEnabled(room, "extensions")) {
+    if (isEnabled(room, "sourceContainers")) fillSlots(p, STRUCTURE_CONTAINER, plan.sourceContainers, rcl);
+    if (isEnabled(room, "controllerContainer") && plan.controllerContainer) {
+      fillSlots(p, STRUCTURE_CONTAINER, [plan.controllerContainer], rcl);
+    }
+  }
+  if (isEnabled(room, "roads") && sites.length === 0) {
+    plan.roads ??= planRoads(room, plan);
+    const roadKeys = new Set(
+      room
+        .find(FIND_STRUCTURES, { filter: (s) => s.structureType === STRUCTURE_ROAD })
+        .map((s) => key(s.pos.x, s.pos.y)),
+    );
+    for (const r of plan.roads) {
+      if (p.budget <= 0) break;
+      if (roadKeys.has(key(r.x, r.y)) || p.occupied.has(key(r.x, r.y))) continue;
+      if (r.x === plan.anchor.x && r.y === plan.anchor.y) continue;
+      place(p, STRUCTURE_ROAD, r);
+    }
+  }
+}
+
+/** Places construction sites for every owned room, gated by RCL features. */
+export function runConstruction(): void {
+  for (const room of Object.values(Game.rooms)) {
+    if (!room.controller?.my) continue;
+    const due = Game.time % INTERVAL === 0 || rclChanged.has(room.name) || !plans[room.name];
+    if (!due) continue;
+    planRoom(room);
+  }
+}
+
+/** Debug helper: the cached plan for a room. */
+export function getPlan(roomName: string): RoomPlan | undefined {
+  return plans[roomName];
+}

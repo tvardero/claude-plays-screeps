@@ -1,3 +1,5 @@
+import { buildPriority } from "../construction/layout";
+
 /** Toggles `working` when the creep runs empty or fills up. */
 export function updateWorking(creep: Creep): boolean {
   if (creep.memory.working && creep.store[RESOURCE_ENERGY] === 0) creep.memory.working = false;
@@ -50,13 +52,29 @@ export function collectEnergy(creep: Creep): void {
   harvest(creep);
 }
 
+/** Drops energy into the controller container if it has room, so upgraders can stay put. */
+export function fillControllerContainer(creep: Creep): boolean {
+  const ctrl = creep.room.controller;
+  if (!ctrl?.my) return false;
+  const box = ctrl.pos.findInRange(FIND_STRUCTURES, 3, {
+    filter: (s) => s.structureType === STRUCTURE_CONTAINER && s.store.getFreeCapacity(RESOURCE_ENERGY) > 0,
+  })[0];
+  if (!box) return false;
+  if (creep.transfer(box, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) creep.moveTo(box, { reusePath: 10 });
+  return true;
+}
+
 export function upgrade(creep: Creep): void {
   const ctrl = creep.room.controller;
   if (ctrl && creep.upgradeController(ctrl) === ERR_NOT_IN_RANGE) creep.moveTo(ctrl, { reusePath: 10, range: 3 });
 }
 
+/** Builds the highest-priority site (extensions before containers before roads), nearest first. */
 export function build(creep: Creep): boolean {
-  const site = creep.pos.findClosestByRange(FIND_MY_CONSTRUCTION_SITES);
+  const sites = creep.room.find(FIND_MY_CONSTRUCTION_SITES);
+  if (sites.length === 0) return false;
+  const top = Math.min(...sites.map((s) => buildPriority(s.structureType)));
+  const site = creep.pos.findClosestByRange(sites.filter((s) => buildPriority(s.structureType) === top));
   if (!site) return false;
   if (creep.build(site) === ERR_NOT_IN_RANGE) creep.moveTo(site, { reusePath: 10, range: 3 });
   return true;
