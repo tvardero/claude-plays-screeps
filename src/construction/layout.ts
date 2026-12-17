@@ -19,12 +19,13 @@ const inBuildArea = (x: number, y: number): boolean => x >= 2 && x <= 47 && y >=
 /**
  * Checkerboard slots around an anchor (the spawn) for extensions and towers, nearest first.
  * Slots share the anchor's diagonal parity, so every slot keeps orthogonal free neighbours
- * and creeps can always walk through the cluster. Range 1 stays free so the spawn is never boxed in.
+ * and creeps can always walk through the cluster. At range 1 that leaves only the 4 diagonal corners: the
+ * orthogonal tiles are the spawn's road diamond, so the spawn is never boxed in.
  * `avoid` are tiles to keep clear (around sources, the controller, containers).
  */
 export function stampSlots(anchor: Point, isWall: Blocked, avoid: ReadonlySet<string>, maxRange = 8): Point[] {
   const slots: Point[] = [];
-  for (let r = 2; r <= maxRange; r++) {
+  for (let r = 1; r <= maxRange; r++) {
     for (let dx = -r; dx <= r; dx++) {
       for (let dy = -r; dy <= r; dy++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;

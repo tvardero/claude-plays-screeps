@@ -139,15 +139,37 @@ function makePlan(room: Room, spawn: StructureSpawn): RoomPlan {
   return { anchor: toPoint(spawn.pos), slots, sourceContainers, controllerContainer };
 }
 
-/** The 8 tiles around the spawn that are not terrain walls (range 1 stays free of slots). */
-function spawnRing(room: Room, anchor: Point): Point[] {
+const ORTHOGONAL = [
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+];
+const DIAGONAL = [
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+];
+const offsets = (room: Room, anchor: Point, d: number[][]): Point[] => {
   const terrain = room.getTerrain();
-  return around(anchor, 1)
-    .map((k) => {
-      const [x, y] = k.split(",").map(Number);
-      return { x, y };
-    })
-    .filter((t) => (t.x !== anchor.x || t.y !== anchor.y) && terrain.get(t.x, t.y) !== TERRAIN_MASK_WALL);
+  return d.map(([dx, dy]) => ({ x: anchor.x + dx, y: anchor.y + dy })).filter((t) => terrain.get(t.x, t.y) !== TERRAIN_MASK_WALL);
+};
+
+/** The road diamond: the 4 orthogonal tiles next to the spawn. The diagonal corners are slots. */
+function spawnRing(room: Room, anchor: Point): Point[] {
+  return offsets(room, anchor, ORTHOGONAL);
+}
+
+/** Plans made before corner slots existed: put the spawn's diagonal corners first and keep roads off them. */
+function addCornerSlots(room: Room, plan: RoomPlan): void {
+  const have = new Set(plan.slots.map((s) => key(s.x, s.y)));
+  const corners = offsets(room, plan.anchor, DIAGONAL).filter((c) => !have.has(key(c.x, c.y)));
+  if (corners.length === 0) return;
+  const ck = new Set(corners.map((c) => key(c.x, c.y)));
+  plan.slots = [...corners, ...plan.slots];
+  if (plan.roads) plan.roads = plan.roads.filter((r) => !ck.has(key(r.x, r.y)));
+  dirty = true;
 }
 
 function planRoads(room: Room, plan: RoomPlan): Point[] {
@@ -250,6 +272,15 @@ function place(p: Placer, type: BuildableStructureConstant, at: Point): boolean 
     log.debug("construction", `${p.room.name}: skip ${type} at ${at.x},${at.y}, it would block access`);
     return false;
   }
+  // A road on a spawn corner slot (laid before corners were slots) is removed; the site follows on a later run.
+  if (!WALKABLE.includes(type) && p.room.find(FIND_MY_SPAWNS).some((s) => s.pos.isNearTo(at.x, at.y))) {
+    const road = p.room.lookForAt(LOOK_STRUCTURES, at.x, at.y).find((s) => s.structureType === STRUCTURE_ROAD);
+    if (road) {
+      road.destroy();
+      log.info("construction", `${p.room.name}: removing road at ${at.x},${at.y} for a ${type}`);
+      return false;
+    }
+  }
   const res = p.room.createConstructionSite(at.x, at.y, type);
   if (res === OK) {
     p.budget--;
@@ -307,6 +338,7 @@ function planRoom(room: Room): void {
     dirty = true;
   }
   const plan = plans[room.name];
+  addCornerSlots(room, plan);
 
   const occupied = new Set<string>();
   const counts: Placer["counts"] = {};
