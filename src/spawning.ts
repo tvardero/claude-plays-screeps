@@ -1,5 +1,6 @@
 import { bodyCost, carryNeeded, haulerBody, minerBody, workerBody } from "./body";
 import { openTiles } from "./construction/layout";
+import { isCriticalRoom, mayRun, noteShed, roomsByImportance } from "./core/budget";
 import { roomIndex, structures } from "./core/cache";
 import { isEnabled } from "./core/features";
 import { log } from "./core/log";
@@ -239,8 +240,12 @@ export function runSpawning(): void {
   const byRoom: Record<string, Creep[]> = {};
   for (const creep of Object.values(Game.creeps)) (byRoom[creep.memory.homeRoom] ??= []).push(creep);
 
-  for (const room of Object.values(Game.rooms)) {
+  for (const room of roomsByImportance()) {
     if (!room.controller?.my) continue;
+    if (!mayRun(isCriticalRoom(room.name))) {
+      noteShed("rooms");
+      continue;
+    }
     const spawn = room.find(FIND_MY_SPAWNS).find((s) => !s.spawning);
     if (!spawn) continue;
 

@@ -1,3 +1,4 @@
+import { isCriticalRoom, mayRun, noteShed, orderCreeps, roomRank } from "../core/budget";
 import { describeError, log } from "../core/log";
 import { bubble, go } from "./common";
 import { cleanTraffic } from "../core/move";
@@ -44,8 +45,13 @@ export const roles: Record<string, Role> = {
 /** Runs every creep, isolating failures per creep. */
 export function runCreeps(): void {
   cleanTraffic();
-  for (const creep of Object.values(Game.creeps)) {
+  for (const creep of orderCreeps(Object.values(Game.creeps), roomRank)) {
     if (creep.spawning) continue;
+    // Out of CPU: creeps of critical rooms run up to the hard budget, the rest stop at the soft one.
+    if (!mayRun(isCriticalRoom(creep.memory.homeRoom))) {
+      noteShed("creeps");
+      continue;
+    }
     const role = creep.memory.currentTask?.type === "recycle_self" ? runTask : roles[creep.memory.role];
     if (!role) continue;
     try {

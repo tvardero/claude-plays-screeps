@@ -1,3 +1,5 @@
+import { shed } from "./budget";
+
 /**
  * Per-tick stats, written as JSON to a raw memory segment so they can be read
  * through screeps-mcp (memory segment tools) without bloating Memory.
@@ -30,6 +32,8 @@ export interface TickStats {
   memoryBytes: number;
   rooms: Record<string, RoomStats>;
   processes: Record<string, { cpu: number; status: string }>;
+  /** Rooms and creeps skipped this tick for lack of CPU (core/budget.ts). */
+  shed: { rooms: number; creeps: number };
 }
 
 interface StatsHeap {
@@ -94,6 +98,7 @@ export function collectStats(): TickStats {
     memoryBytes: RawMemory.get().length,
     rooms,
     processes: heap.processes,
+    shed: shed.time === Game.time ? { rooms: shed.rooms, creeps: shed.creeps } : { rooms: 0, creeps: 0 },
   };
 }
 

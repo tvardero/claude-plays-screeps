@@ -61,6 +61,8 @@ defense and offense serve that income. The colony must always survive, and survi
 
 - `src/processes.ts` registers processes; the kernel (`src/core/kernel.ts`) runs each in its own
   try/catch, by priority. New systems are new processes, not code in `main.ts`.
+- CPU shedding (`src/core/budget.ts`): mark survival processes `critical: true`; per-room loops walk
+  `roomsByImportance()` and check `mayRun(isCriticalRoom(name))` so a CPU crunch skips minor rooms, not the tick.
 - Roles in `src/roles/`, each creep isolated in try/catch. Creep memory is only `{ role, homeRoom, currentTask?, nextTask? }`
   (recycling is the `recycle_self` task): behavior is driven by the flat task object `{ type, target, since, ...fields }` (`src/tasks.ts`),
   which ends by its own logic; `nextTask` is the lookahead (see the Creep-roles wiki); free creeps (no task) get one from their pool's ordered conditions (`src/pools.ts`). Do not add per-creep state outside the task.

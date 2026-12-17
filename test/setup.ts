@@ -27,7 +27,7 @@ export function mockGame(overrides: Record<string, unknown> = {}): void {
   let cpu = 0;
   g.Game = {
     time: 100,
-    cpu: { limit: 20, bucket: 10000, getUsed: () => (cpu += 0.5) },
+    cpu: { limit: 20, tickLimit: 500, bucket: 10000, getUsed: () => (cpu += 0.5) },
     gcl: { level: 1, progress: 0, progressTotal: 1000 },
     gpl: { level: 0 },
     market: { credits: 0 },

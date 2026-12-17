@@ -7,6 +7,7 @@
  * Miners are not pooled: their `infinite_mine` task never ends.
  */
 import { buildPriority } from "./construction/layout";
+import { isCriticalRoom, mayRun, noteShed, roomsByImportance } from "./core/budget";
 import { claimFillTarget, sourceContainer } from "./roles/logistics";
 import { towersUnderAttack } from "./defense";
 import {
@@ -331,8 +332,12 @@ function matchHaulers(room: Room, free: Creep[]): void {
 
 /** The pools process: every free worker and hauler gets a task if a condition passes. */
 export function runPools(): void {
-  for (const room of Object.values(Game.rooms)) {
+  for (const room of roomsByImportance()) {
     if (!room.controller?.my) continue;
+    if (!mayRun(isCriticalRoom(room.name))) {
+      noteShed("rooms");
+      continue;
+    }
     for (const w of pooled(room, "worker")) if (!w.memory.currentTask) assignFree(w);
     const freeHaulers = pooled(room, "hauler").filter((h) => !h.memory.currentTask);
     for (const h of freeHaulers) if (h.store[RESOURCE_ENERGY] > 0) assignFree(h);

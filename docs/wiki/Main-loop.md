@@ -5,10 +5,32 @@ Each tick the kernel:
 
 1. Sorts processes by priority (lower runs first).
 2. Skips a process if the CPU bucket is below its `minBucket` (only `construction` has one).
-3. Runs each process inside its own try/catch, so one failure never stops the tick.
+3. Skips a process when the [CPU budget](#cpu-budget-and-shedding) is spent (status `throttled`).
+4. Runs each process inside its own try/catch, so one failure never stops the tick.
    Errors are logged with a per-process failure counter (reset on global reset).
-4. Records CPU used and status (`ok`, `error`, `skipped`) per process.
-5. Writes stats to memory segment 90.
+5. Records CPU used and status (`ok`, `error`, `skipped`, `throttled`) per process.
+6. Writes stats to memory segment 90.
+
+## CPU budget and shedding
+
+`src/core/budget.ts`. Going past `Game.cpu.tickLimit` aborts the whole tick (no creep acts, Memory changes
+are lost), and with an empty bucket the tick limit drops to the 20 CPU limit. So the bot sheds work by
+priority instead:
+
+- **Hard budget**: `tickLimit - 2`. Nothing starts past it; the 2 CPU reserve covers stats, the log flush
+  and Memory serialization.
+- **Soft budget**, by bucket: 7000+ the hard budget; 3000+ 1.5 x limit; 1000+ the limit; below 1000
+  0.7 x limit, so the bucket refills.
+- **Critical** work runs up to the hard budget, everything else stops at the soft budget. Critical processes:
+  `memory`, `features`, `defense`, `nukes`, `spawning`, `links`, `pools`, `creeps`. `construction` and
+  `pixels` are not.
+- **Room importance**: owned rooms under attack first, then owned rooms with spawns, by RCL; unowned rooms
+  last. Critical rooms are the most important owned room and every owned room under attack.
+- `spawning` and `pools` walk rooms in that order and skip non-critical rooms past the soft budget.
+  `creeps` runs creeps by home-room importance, then miners, haulers, workers; creeps of non-critical rooms
+  stop at the soft budget, creeps of critical rooms at the hard one. Skipped creeps just idle for that tick.
+- Skipped rooms and creeps go to stats (`shed`), and a `cpu` WARN (at most every 100 ticks) lands in the
+  log ring.
 
 ## Processes
 

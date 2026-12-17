@@ -10,14 +10,14 @@ import { runCreeps } from "./roles";
 import { runSpawning } from "./spawning";
 
 export const processes: Process[] = [
-  { name: "memory", priority: 0, run: cleanMemory },
-  { name: "features", priority: 1, run: trackRcl },
-  { name: "defense", priority: 10, run: runDefense },
-  { name: "nukes", priority: 11, run: scanNukes },
-  { name: "spawning", priority: 20, run: runSpawning },
-  { name: "links", priority: 25, run: runLinks },
-  { name: "pools", priority: 28, run: runPools },
-  { name: "creeps", priority: 30, run: runCreeps },
+  { name: "memory", priority: 0, run: cleanMemory, critical: true },
+  { name: "features", priority: 1, run: trackRcl, critical: true },
+  { name: "defense", priority: 10, run: runDefense, critical: true },
+  { name: "nukes", priority: 11, run: scanNukes, critical: true },
+  { name: "spawning", priority: 20, run: runSpawning, critical: true },
+  { name: "links", priority: 25, run: runLinks, critical: true },
+  { name: "pools", priority: 28, run: runPools, critical: true },
+  { name: "creeps", priority: 30, run: runCreeps, critical: true },
   { name: "construction", priority: 40, run: runConstruction, minBucket: 1000 },
   { name: "pixels", priority: 90, run: runPixels },
 ];
