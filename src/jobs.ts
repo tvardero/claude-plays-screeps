@@ -251,7 +251,7 @@ export function runJobs(): void {
     if (d.controllerAtRisk && !has("upgrade")) urgent.push("upgrade");
     for (const job of urgent) {
       // A free worker will take it anyway; otherwise interrupt the fullest non-upgrader.
-      if (workers.some((w) => !w.memory.task)) continue;
+      if (workers.some((w) => !w.memory.job)) continue;
       const victim = workers
         .filter((w) => w.memory.job !== "upgrade" || job === "upgrade")
         .sort((a, b) => b.store[RESOURCE_ENERGY] - a.store[RESOURCE_ENERGY])[0];

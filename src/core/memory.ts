@@ -1,6 +1,6 @@
 import { log } from "./log";
 
-export const MEMORY_VERSION = 4;
+export const MEMORY_VERSION = 5;
 
 /** Drops memory of dead creeps and initialises versioned memory. */
 export function cleanMemory(): void {
@@ -22,6 +22,15 @@ export function cleanMemory(): void {
     for (const name in Memory.creeps) {
       const m = Memory.creeps[name] as CreepMemory & { task?: unknown };
       if (typeof m.task === "string") {
+        delete m.task;
+        delete m.job;
+      }
+    }
+    // v5: task shape { t, id, s } -> { type, state }. Old tasks are dropped; workers go back to the pool.
+    for (const name in Memory.creeps) {
+      const m = Memory.creeps[name];
+      const t = m.task as { t?: string } | undefined;
+      if (t && t.t !== undefined) {
         delete m.task;
         delete m.job;
       }

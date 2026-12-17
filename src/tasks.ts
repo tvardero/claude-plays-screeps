@@ -1,8 +1,9 @@
 /**
- * Task objects. A creep's current task lives in `creep.memory.task` as a compact object
- * (`{ t: type, id?: target id, s: since tick }`). Each type has a definition with `validate`
- * (target still exists and still makes sense), `isDone` (finished) and `run` (one tick of work).
- * Workers commit to a task until it is done or invalid, then pick the next one for their job.
+ * Task objects. A creep's current task lives in `creep.memory.task` as `{ type, state }`:
+ * `type` picks the handler in `TASKS`, `state` holds that task's arguments (target id, start tick and
+ * per-type parameters, see `TaskStates`). Each handler has `validate` (target still exists and still
+ * makes sense), `isDone` (finished) and `run` (one tick of work). Workers commit to a task until it is
+ * done or invalid, then return to the free pool.
  */
 import { buildPriority } from "./construction/layout";
 import { roomIndex, structures } from "./core/cache";
@@ -23,11 +24,32 @@ export type TaskType =
 
 type AnyTarget = _HasId & { pos: RoomPosition };
 
-interface TaskDef {
+/** State every task carries. */
+export interface BaseState {
+  /** Target object id. */
+  id: string;
+  /** Tick the task started. */
+  since: number;
+}
+
+/** Per-type task state (arguments and parameters). */
+export interface TaskStates {
+  harvest: BaseState;
+  wait: BaseState & { range: number };
+  pickup: BaseState;
+  take: BaseState;
+  deliver: BaseState & { amount: number };
+  build: BaseState;
+  repair: BaseState & { until: number };
+  stock: BaseState;
+  upgrade: BaseState;
+}
+
+interface TaskDef<S extends BaseState = BaseState> {
   /** Target still exists and the task still makes sense. */
-  validate(creep: Creep, target: AnyTarget | null): boolean;
-  isDone(creep: Creep, target: AnyTarget | null): boolean;
-  run(creep: Creep, target: AnyTarget | null): void;
+  validate(creep: Creep, target: AnyTarget | null, state: S): boolean;
+  isDone(creep: Creep, target: AnyTarget | null, state: S): boolean;
+  run(creep: Creep, target: AnyTarget | null, state: S): void;
 }
 
 const energy = (c: Creep) => c.store[RESOURCE_ENERGY];
@@ -38,7 +60,7 @@ const empty = (c: Creep) => energy(c) === 0;
 const REPAIR_TO = 0.9;
 const REPAIR_BELOW = 0.6;
 
-export const TASKS: Record<TaskType, TaskDef> = {
+export const TASKS: { [K in TaskType]: TaskDef<TaskStates[K]> } = {
   harvest: {
     validate: (_c, t) => !!t && (t as Source).energy > 0,
     isDone: full,
@@ -50,8 +72,8 @@ export const TASKS: Record<TaskType, TaskDef> = {
     validate: (_c, t) => !!t,
     // Done as soon as a tile next to the source frees up.
     isDone: (_c, t) => (t as Source).pos.findInRange(FIND_CREEPS, 1).length < sourceSlots(t as Source),
-    run: (c, t) => {
-      if (!c.pos.inRangeTo(t!, 2)) go(c, t!, { range: 2 });
+    run: (c, t, st) => {
+      if (!c.pos.inRangeTo(t!, st.range)) go(c, t!, { range: st.range });
     },
   },
   pickup: {
@@ -83,7 +105,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
     },
   },
   repair: {
-    validate: (_c, t) => !!t && (t as Structure).hits < (t as Structure).hitsMax * REPAIR_TO,
+    validate: (_c, t, st) => !!t && (t as Structure).hits < st.until,
     isDone: empty,
     run: (c, t) => {
       if (c.repair(t as Structure) === ERR_NOT_IN_RANGE) go(c, t!, { range: 3 });
@@ -105,10 +127,10 @@ export const TASKS: Record<TaskType, TaskDef> = {
   },
 };
 
-export interface TaskPick {
-  t: TaskType;
-  target: AnyTarget;
-}
+/** A picked task: type, target and any extra state parameters. */
+export type TaskPick = {
+  [K in TaskType]: { type: K; target: AnyTarget; params?: Omit<TaskStates[K], keyof BaseState> };
+}[TaskType];
 
 // ---- pickers: choose the next task for a creep ----
 
@@ -117,7 +139,7 @@ export function pickHarvest(creep: Creep): TaskPick | null {
   const src = assignSource(creep);
   if (!src) return null;
   const busy = !creep.pos.isNearTo(src) && src.pos.findInRange(FIND_CREEPS, 1).length >= sourceSlots(src);
-  return { t: busy ? "wait" : "harvest", target: src };
+  return busy ? { type: "wait", target: src, params: { range: 2 } } : { type: "harvest", target: src };
 }
 
 /** Energy for non-harvest jobs: controller link/container (upgraders), dropped, stores, else harvest. */
@@ -127,24 +149,24 @@ export function pickGather(creep: Creep, nearController: boolean): TaskPick | nu
     const local = [controllerLink(creep.room), controllerContainer(creep.room)].find(
       (s): s is StructureLink | StructureContainer => !!s && s.store[RESOURCE_ENERGY] >= Math.min(need, 50),
     );
-    if (local) return { t: "take", target: local };
+    if (local) return { type: "take", target: local };
   }
   const dropped = creep.pos.findClosestByRange(FIND_DROPPED_RESOURCES, {
     filter: (r) => r.resourceType === RESOURCE_ENERGY && r.amount >= Math.min(50, need),
   });
-  if (dropped) return { t: "pickup", target: dropped };
+  if (dropped) return { type: "pickup", target: dropped };
   const stores = [
     ...structures<StructureContainer>(creep.room, STRUCTURE_CONTAINER),
     ...structures<StructureStorage>(creep.room, STRUCTURE_STORAGE),
   ].filter((s) => s.store[RESOURCE_ENERGY] >= need);
   const store = creep.pos.findClosestByRange(stores);
-  if (store) return { t: "take", target: store };
+  if (store) return { type: "take", target: store };
   return pickHarvest(creep);
 }
 
 export function pickDeliver(creep: Creep): TaskPick | null {
   const target = claimFillTarget(creep);
-  return target ? { t: "deliver", target } : null;
+  return target ? { type: "deliver", target, params: { amount: creep.store[RESOURCE_ENERGY] } } : null;
 }
 
 export function pickBuild(creep: Creep): TaskPick | null {
@@ -152,7 +174,7 @@ export function pickBuild(creep: Creep): TaskPick | null {
   if (sites.length === 0) return null;
   const top = Math.min(...sites.map((s) => buildPriority(s.structureType)));
   const site = creep.pos.findClosestByRange(sites.filter((s) => buildPriority(s.structureType) === top));
-  return site ? { t: "build", target: site } : null;
+  return site ? { type: "build", target: site } : null;
 }
 
 export function pickRepair(creep: Creep): TaskPick | null {
@@ -161,25 +183,34 @@ export function pickRepair(creep: Creep): TaskPick | null {
   );
   if (damaged.length === 0) return null;
   const target = damaged.reduce((a, b) => (a.hits / a.hitsMax <= b.hits / b.hitsMax ? a : b));
-  return { t: "repair", target };
+  return { type: "repair", target, params: { until: Math.floor(target.hitsMax * REPAIR_TO) } };
 }
 
 export function pickStock(creep: Creep): TaskPick | null {
   const box = controllerContainer(creep.room);
-  return box && box.store.getFreeCapacity(RESOURCE_ENERGY) > 0 ? { t: "stock", target: box } : null;
+  return box && box.store.getFreeCapacity(RESOURCE_ENERGY) > 0 ? { type: "stock", target: box } : null;
 }
 
 export function pickUpgrade(creep: Creep): TaskPick | null {
   const ctrl = creep.room.controller;
-  return ctrl?.my ? { t: "upgrade", target: ctrl } : null;
+  return ctrl?.my ? { type: "upgrade", target: ctrl } : null;
 }
 
 // ---- running ----
 
-/** Stores a new task (compact) and shows its bubble. */
+function stateOf(pick: TaskPick): BaseState {
+  return { id: pick.target.id as string, since: Game.time, ...(pick.params ?? {}) };
+}
+
+/** Stores a new task `{ type, state }` and shows its bubble. */
 export function assign(creep: Creep, pick: TaskPick): void {
-  creep.memory.task = { t: pick.t, id: pick.target.id as string, s: Game.time };
-  creep.say(bubble(pick.t), Memory.publicSay ?? false);
+  creep.memory.task = { type: pick.type, state: stateOf(pick) as BaseState & Record<string, unknown> };
+  creep.say(bubble(pick.type), Memory.publicSay ?? false);
+}
+
+/** Handler for a task type, loosely typed for dispatch by name. */
+function handler(type: string): TaskDef | undefined {
+  return (TASKS as unknown as Record<string, TaskDef>)[type];
 }
 
 /**
@@ -188,14 +219,15 @@ export function assign(creep: Creep, pick: TaskPick): void {
  */
 export function runTask(creep: Creep): boolean {
   const task = creep.memory.task;
-  const def = task?.t ? TASKS[task.t as TaskType] : undefined;
-  if (!task || !def) return false;
-  const target = task.id ? (Game.getObjectById(task.id as Id<AnyTarget>) as AnyTarget | null) : null;
-  if (!def.validate(creep, target) || def.isDone(creep, target)) {
+  const def = task ? handler(task.type) : undefined;
+  if (!task || !def || !task.state) return false;
+  const st = task.state as BaseState;
+  const target = st.id ? (Game.getObjectById(st.id as Id<AnyTarget>) as AnyTarget | null) : null;
+  if (!def.validate(creep, target, st) || def.isDone(creep, target, st)) {
     delete creep.memory.task;
     return false;
   }
-  def.run(creep, target);
+  def.run(creep, target, st);
   return true;
 }
 
@@ -204,10 +236,11 @@ export function startTask(creep: Creep, pickers: ((c: Creep) => TaskPick | null)
   for (const pick of pickers) {
     const p = pick(creep);
     if (!p) continue;
-    const def = TASKS[p.t];
-    if (!def.validate(creep, p.target) || def.isDone(creep, p.target)) continue;
+    const def = handler(p.type)!;
+    const st = stateOf(p);
+    if (!def.validate(creep, p.target, st) || def.isDone(creep, p.target, st)) continue;
     assign(creep, p);
-    def.run(creep, p.target);
+    def.run(creep, p.target, st);
     return true;
   }
   return false;

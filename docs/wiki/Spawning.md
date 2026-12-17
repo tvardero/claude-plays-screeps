@@ -12,8 +12,8 @@
     or containers need repair, else 0.
 - **Normal:** waits until the room's energy covers the full body (capacity), then spawns.
 - **Recovery:** with no workers and no haulers it spawns from whatever energy is there.
-- Creep names are role initial plus game time in base 36. Memory holds `role`, `room`, `task`,
-  `job` and `jobSince` for workers, and `sourceId` for miners, haulers and harvesting workers.
+- Creep names are role initial plus game time in base 36. Memory holds `role`, `room`, `task` (object, see
+  [Creep roles](Creep-roles#task-objects)), `job` for busy workers, and `sourceId` for miners, haulers and harvesting workers.
 - **Recycling:** a creep is outdated when its body costs under half of what the room can now afford for its
   role. Outdated creeps do not count toward targets, so up-to-date replacements spawn first. Once the
   up-to-date creeps of that role meet the target on their own (miners: a fresh miner on the same source;
