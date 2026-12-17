@@ -10,6 +10,7 @@ export const TASK_ICONS: Record<string, string> = {
   repair: "🔧",
   upgrade_controller: "⚡",
   emergency_deliver: "🚨",
+  stockpile: "📦",
   pickup: "🫳",
   take: "🔋",
   idle: "💤",

@@ -17,7 +17,8 @@ import {
   findRemains,
   findRepair,
   findSite,
-  findStockpile,
+  findControllerContainer,
+  findStorage,
   findStore,
   holding,
   setTask,
@@ -57,7 +58,8 @@ const assignTo = (type: TaskType, find: (x: PoolCtx) => Target | null) =>
   };
 
 const fill = assignTo("deliver", (x) => claimFillTarget(x.creep));
-const stockpile = assignTo("deliver", (x) => findStockpile(x.creep));
+const toControllerContainer = assignTo("deliver", (x) => findControllerContainer(x.creep));
+const stockpile = assignTo("stockpile", (x) => findStorage(x.creep));
 const emergencyDeliver = assignTo("emergency_deliver", (x) => findEmergencyDeliver(x.creep));
 const upgrade = assignTo("upgrade_controller", (x) => (x.room.controller?.my ? x.room.controller : null));
 
@@ -88,14 +90,17 @@ export const WORKER_CONDITIONS: Condition[] = [
       return true;
     },
   },
-  { name: "upgrade", when: (x) => x.carrying, assign: upgrade },
+  // At max RCL the controller takes only 15 energy per tick: the rest is stockpiled.
+  { name: "upgrade", when: (x) => x.carrying && (x.room.controller?.level ?? 0) < 8, assign: upgrade },
+  { name: "stockpile", when: (x) => x.carrying, assign: stockpile },
 ];
 
 /** Conditions for a free hauler that carries energy. Empty haulers are matched to pickups by distance. */
 export const HAULER_CONDITIONS: Condition[] = [
   { name: "spawn or tower below minimum", when: (x) => x.carrying, assign: emergencyDeliver },
   { name: "spawn, tower or extension not full", when: (x) => x.carrying, assign: fill },
-  { name: "controller container or storage has room", when: (x) => x.carrying, assign: stockpile },
+  { name: "controller container has room", when: (x) => x.carrying, assign: toControllerContainer },
+  { name: "stockpile", when: (x) => x.carrying, assign: stockpile },
 ];
 
 function pooled(room: Room, role: string): Creep[] {

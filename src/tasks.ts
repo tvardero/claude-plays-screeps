@@ -16,6 +16,7 @@ export type TaskType =
   | "build"
   | "repair"
   | "emergency_deliver"
+  | "stockpile"
   | "upgrade_controller"
   | "infinite_mine"
   | "recycle_self";
@@ -65,13 +66,20 @@ export const TASKS: Record<TaskType, TaskDef> = {
   },
   /**
    * Put energy into the target: a spawn, extension or tower (ends when it needs nothing more after other
-   * carriers' claims), or a stockpile, the controller container or storage (ends when full). Also ends
+   * carriers' claims), or the controller container (ends when full). Also ends
    * when the creep is empty.
    */
   deliver: {
     ended: (c, t) => !t || empty(c) || (isFillable(t) ? needsEnergy(t, c) <= 0 : (t as StructureContainer).store.getFreeCapacity(RESOURCE_ENERGY) === 0),
     run: (c, t) => {
       if (c.transfer(t as StructureExtension, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
+    },
+  },
+  /** Put energy into storage (terminal later). Ends when the creep is empty or storage is full. */
+  stockpile: {
+    ended: (c, t) => !t || empty(c) || (t as StructureStorage).store.getFreeCapacity(RESOURCE_ENERGY) === 0,
+    run: (c, t) => {
+      if (c.transfer(t as StructureStorage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
     },
   },
   /** Top up a spawn or tower that is below its minimum (`EMERGENCY_MIN`). Ends at the minimum or when empty. */
@@ -192,12 +200,16 @@ export function findEmergencyDeliver(creep: Creep): StructureSpawn | StructureTo
   return creep.pos.findClosestByRange(low);
 }
 
-/** Closest stockpile with room: the controller container, else storage. */
-export function findStockpile(creep: Creep): StructureContainer | StructureStorage | null {
+/** The controller container, if it has room. */
+export function findControllerContainer(creep: Creep): StructureContainer | null {
   const box = controllerContainer(creep.room);
-  if (box && box.store.getFreeCapacity(RESOURCE_ENERGY) > 0) return box;
+  return box && box.store.getFreeCapacity(RESOURCE_ENERGY) > 0 ? box : null;
+}
+
+/** Own storage with room (terminal later). */
+export function findStorage(creep: Creep): StructureStorage | null {
   const st = creep.room.storage;
-  return st && st.store.getFreeCapacity(RESOURCE_ENERGY) > 0 ? st : null;
+  return st?.my && st.store.getFreeCapacity(RESOURCE_ENERGY) > 0 ? st : null;
 }
 
 // ---- source bookkeeping ----

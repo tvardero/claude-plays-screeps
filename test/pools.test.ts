@@ -3,9 +3,9 @@ import { HAULER_CONDITIONS, LOW_SHARE, type PoolCtx, WORKER_CONDITIONS } from ".
 import { emergencyMin, type TaskType } from "../src/tasks";
 
 /** Names of conditions whose `when` passes, in order (targets need game objects). */
-function passing(energy: number, cap: number, held: Partial<Record<TaskType, number>> = {}): string[] {
+function passing(energy: number, cap: number, held: Partial<Record<TaskType, number>> = {}, rcl = 2): string[] {
   const x = {
-    room: {} as Room,
+    room: { controller: { level: rcl } } as unknown as Room,
     creep: {} as Creep,
     carrying: energy > 0,
     low: energy < cap * LOW_SHARE,
@@ -34,7 +34,14 @@ describe("WORKER_CONDITIONS", () => {
       "damaged non-decaying structure",
       "worn road, container or rampart",
       "upgrade",
+      "stockpile",
     ]);
+  });
+
+  it("at RCL 8 the default is stockpile, not upgrade", () => {
+    const names = passing(100, 100, { upgrade_controller: 2 }, 8);
+    expect(names).not.toContain("upgrade");
+    expect(names[names.length - 1]).toBe("stockpile");
   });
 
   it("skips the upgrader rule with 2 upgraders", () => {
@@ -48,11 +55,12 @@ describe("WORKER_CONDITIONS", () => {
     expect(names).toContain("upgrade");
   });
 
-  it("haulers: emergency, fill, stockpile", () => {
+  it("haulers: emergency, fill, controller container, stockpile", () => {
     expect(HAULER_CONDITIONS.map((c) => c.name)).toEqual([
       "spawn or tower below minimum",
       "spawn, tower or extension not full",
-      "controller container or storage has room",
+      "controller container has room",
+      "stockpile",
     ]);
   });
 });

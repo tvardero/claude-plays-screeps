@@ -23,7 +23,8 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | `pickup` | pile gone or creep full |
 | `harvest` | creep full (never after a partial harvest), source exhausted or gone |
 | `take` (container, link, storage, tombstone, ruin) | store empty or creep full |
-| `deliver` (spawn, extension, tower, or a stockpile: controller container, storage) | creep empty, or target needs nothing more (after other carriers' claims; towers are filled to 80%) or stockpile full |
+| `deliver` (spawn, extension, tower, or the controller container) | creep empty, or target needs nothing more (after other carriers' claims; towers are filled to 80%) or container full |
+| `stockpile` (storage; terminal later) | creep empty or storage full |
 | `emergency_deliver` (spawn or tower below its minimum) | creep empty or target at its minimum: spawn 300, tower 500 |
 | `build` | creep empty or site finished |
 | `repair` | creep empty or target reached `until` (full for non-decaying structures) |
@@ -56,14 +57,15 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | 9 | Carrying, a construction site | build (most urgent type, then closest) |
 | 10 | Carrying, a damaged non-decaying structure (walls excluded) | repair (to full) |
 | 11 | Carrying, a road or container below 60% (to 90%), or a rampart below 10k (to 20k) | repair |
-| 12 | Carrying | upgrade_controller |
+| 12 | Carrying, below RCL 8 | upgrade_controller |
+| 13 | Carrying | stockpile (at RCL 8 the controller takes only 15 energy per tick, so the rest goes to storage) |
 
 There are no shares and no emergencies: workers take the first rule that applies.
 
 - **Hauler pool**: pickups (tombstones and ruins with 50+, spills near sources, source containers with 100+) are sorted by amount; each
   goes to the closest free empty hauler while energy is left after what busy haulers will take. Free
-  carrying haulers run `HAULER_CONDITIONS`: emergency_deliver, deliver to a spawn/tower/extension, then
-  deliver to a stockpile (controller container, else storage).
+  carrying haulers run `HAULER_CONDITIONS`: emergency_deliver, deliver to a spawn/tower/extension, deliver
+  to the controller container, then stockpile in storage.
 - To add behavior, add a condition (and a task type in `TASKS` if needed).
 - Delivery targets are sticky claims: a carrier keeps its extension until it is full, and its load counts
   against it for every other carrier.
@@ -80,6 +82,6 @@ There are no shares and no emergencies: workers take the first rule that applies
   stuck for 2 ticks (then around creeps). Set `Memory.visualizePaths = true` to draw paths
   (dashed white lines, costs CPU, off by default).
 - A creep shows an emoji speech bubble only when its task changes: harvest/infinite_mine ⛏️, deliver 🚚, haul 📥,
-  build 🔨, repair 🔧, upgrade_controller ⚡, emergency_deliver 🚨 ("🚨 urgent"), pickup 🫳, take 🔋, idle 💤, recycle_self ♻, shown as emoji plus word (for example "⛏ harvest"; long names are shortened: "⚡ upgrade", "⛏ mine", "♻ recycle"). Bubbles are private unless `Memory.publicSay = true`; `Memory.sayEveryTick = true` shows them every tick.
+  build 🔨, repair 🔧, upgrade_controller ⚡, emergency_deliver 🚨 ("🚨 urgent"), stockpile 📦, pickup 🫳, take 🔋, idle 💤, recycle_self ♻, shown as emoji plus word (for example "⛏ harvest"; long names are shortened: "⚡ upgrade", "⛏ mine", "♻ recycle"). Bubbles are private unless `Memory.publicSay = true`; `Memory.sayEveryTick = true` shows them every tick.
 - Each creep runs in its own try/catch, so one bad creep does not stop the others.
 - Creeps with an unknown role are ignored.
