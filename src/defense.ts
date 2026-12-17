@@ -1,3 +1,4 @@
+import { safeModeTried } from "./history";
 import { structures } from "./core/cache";
 import { log } from "./core/log";
 import { BARRIER_CRITICAL, BARRIER_TOPUP_BELOW, weakestBarrier } from "./barriers";
@@ -168,6 +169,7 @@ export function runDefense(): void {
     if (critical.length > 0 && !towersCanCope) {
       const result = ctrl.activateSafeMode();
       log.warn("defense", `${room.name}: safe mode activation -> ${result} (${threats.length} threats)`);
+      safeModeTried(room.name, result, `${threats.length} threats, ${critical.length} damaged spawn/tower`);
     }
   }
 }

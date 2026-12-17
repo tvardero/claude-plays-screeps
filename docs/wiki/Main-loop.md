@@ -9,7 +9,7 @@ Each tick the kernel:
 4. Runs each process inside its own try/catch, so one failure never stops the tick.
    Errors are logged with a per-process failure counter (reset on global reset).
 5. Records CPU used and status (`ok`, `error`, `skipped`, `throttled`) per process.
-6. Writes stats to memory segment 90, the WARN/ERROR ring to 92 and the history pages to 70-89 ([Logging and stats](Logging-and-stats#history-segments-70-89)).
+6. Writes stats to memory segment 90, the WARN/ERROR ring to 92 and the history pages to 60-67 and 70-89 ([Logging and stats](Logging-and-stats#history-segments-60-67-and-70-89)).
 
 ## CPU budget and shedding
 
@@ -48,7 +48,7 @@ Registered in `src/processes.ts`, in run order:
 | 30 | `creeps` | Runs each creep's task |
 | 40 | `construction` | Places construction sites ([Construction](Construction)), `minBucket` 1000 |
 | 90 | `pixels` | In peace time, turns a full CPU bucket (10000) into a pixel, only while average CPU used (about the last 50 ticks) is under half the limit. Peace: no hostiles or incoming nukes in owned rooms, controller above half its downgrade timer, and each room has a worker or hauler. Logged at INFO; owned pixels in stats (`pixels`). Off with `Memory.disablePixels = true` |
-| 95 | `history` | Every 10 ticks, resolves placed construction sites as built or removed in the build history ([Logging and stats](Logging-and-stats#history-segments-70-89)) |
+| 95 | `history` | Every 10 ticks, resolves placed construction sites as built or removed in the build history; every tick, logs level-ups and safe mode changes; every 100 ticks, samples controller progress and the CPU bucket ([Logging and stats](Logging-and-stats#history-segments-60-67-and-70-89)) |
 
 Defense runs before spawning and creeps so it always gets CPU first.
 To add a system, write a `run()` function and register it here with a priority.

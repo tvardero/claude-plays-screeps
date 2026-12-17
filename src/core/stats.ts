@@ -1,5 +1,5 @@
 import { shed } from "./budget";
-import { buildHistory, creepHistory } from "./history";
+import { buildHistory, colonyHistory, creepHistory } from "./history";
 
 /**
  * Per-tick stats, written as JSON to a raw memory segment so they can be read
@@ -36,7 +36,7 @@ export interface TickStats {
   /** Rooms and creeps skipped this tick for lack of CPU (core/budget.ts). */
   shed: { rooms: number; creeps: number };
   /** History log sizes (lines) and the current cap (src/core/history.ts). */
-  history: { creep: number; build: number; cap: number };
+  history: { creep: number; build: number; colony: number; cap: number };
 }
 
 interface StatsHeap {
@@ -102,7 +102,7 @@ export function collectStats(): TickStats {
     rooms,
     processes: heap.processes,
     shed: shed.time === Game.time ? { rooms: shed.rooms, creeps: shed.creeps } : { rooms: 0, creeps: 0 },
-    history: { creep: creepHistory.size(), build: buildHistory.size(), cap: creepHistory.index().cap },
+    history: { creep: creepHistory.size(), build: buildHistory.size(), colony: colonyHistory.size(), cap: creepHistory.index().cap },
   };
 }
 

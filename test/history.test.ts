@@ -69,3 +69,14 @@ describe("history lines", () => {
     );
   });
 });
+
+describe("colony lines", () => {
+  it("reports controller progress and rate since the last sample", async () => {
+    const { ctrlDetail, colonyLine } = await import("../src/history");
+    expect(ctrlDetail(3, 5000, 135000, 20000, { tick: 100, progress: 4000, level: 3 }, 200)).toBe(
+      "rcl=3 progress=5000/135000 pct=3.7 rate=10.0/t downgrade=20000",
+    );
+    expect(ctrlDetail(4, 10, 405000, 40000, { tick: 100, progress: 4000, level: 3 }, 200)).toContain("rate=?/t");
+    expect(colonyLine(5, "E6S27", "safemode", "off")).toBe("5|E6S27|safemode|off");
+  });
+});

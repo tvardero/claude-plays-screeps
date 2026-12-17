@@ -1,5 +1,6 @@
 import { mayRun, shed } from "./budget";
 import { flushHistory } from "./history";
+import { noteTickCpu } from "../history";
 import { describeError, flushLogRing, log } from "./log";
 import { recordProcess, writeStats } from "./stats";
 
@@ -66,6 +67,7 @@ export function runTick(processes: Process[]): void {
     console.log(`log ring: ${describeError(err)}`);
   }
   try {
+    noteTickCpu(Game.cpu.getUsed());
     flushHistory();
   } catch (err) {
     log.error("history", describeError(err));

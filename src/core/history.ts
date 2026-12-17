@@ -18,7 +18,7 @@ const PRESSURE_EVERY = 100;
 /** Cleared (dropped) pages written per tick at most: the engine saves at most 10 segments a tick. */
 const MAX_CLEARS = 2;
 
-export type HistoryName = "creep" | "build";
+export type HistoryName = "creep" | "build" | "colony";
 
 /** Lines per page: small caps get small pages, so dropping a whole page stays gradual. */
 export function pageLines(cap: number): number {
@@ -178,7 +178,11 @@ export const creepHistory = new SegmentLog("creep", [70, 71, 72, 73, 74, 75, 76,
 /** Construction history (plans, sites): segments 82-89. */
 export const buildHistory = new SegmentLog("build", [82, 83, 84, 85, 86, 87, 88, 89]);
 
+/** Colony history (controller progress, safe mode, CPU bucket): segments 60-67. */
+export const colonyHistory = new SegmentLog("colony", [60, 61, 62, 63, 64, 65, 66, 67]);
+
 export function flushHistory(): void {
   creepHistory.flush();
   buildHistory.flush();
+  colonyHistory.flush();
 }

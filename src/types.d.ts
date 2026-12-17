@@ -36,10 +36,11 @@ interface Memory {
   sayEveryTick?: boolean;
   /** Show task bubbles to other players too. */
   publicSay?: boolean;
-  /** History log index (src/core/history.ts); the lines live in raw segments 70-89. */
+  /** History log index (src/core/history.ts); the lines live in raw segments 60-67 and 70-89. */
   history?: {
     creep?: HistoryIndex;
     build?: HistoryIndex;
+    colony?: HistoryIndex;
     /** Construction sites placed and not yet resolved: "room:x,y:type" -> "placedTick|why". */
     sites?: Record<string, string>;
   };

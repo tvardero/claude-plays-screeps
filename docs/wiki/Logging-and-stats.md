@@ -26,9 +26,9 @@ written to raw memory segment 92 at the end of any tick that adds one:
 `{ entries: [{ t: tick, l: "WARN" | "ERROR", s: scope, m: message }] }`. It survives global resets (the old
 entries are merged back once the segment is readable). The emergency check reads it to see warnings between runs.
 
-## History (segments 70-89)
+## History (segments 60-67 and 70-89)
 
-`src/core/history.ts`, `src/history.ts`. Two append-only logs of plain text lines, meant for the evolution run:
+`src/core/history.ts`, `src/history.ts`. Three append-only logs of plain text lines, meant for the evolution run:
 
 - **Creep history** (segments 70-81): one line per finished creep task.
   `end|creep|role|task|target|why|how|from>to|dist|start|ticks|cpu`
@@ -40,10 +40,17 @@ entries are merged back once the segment is readable). The emergency check reads
   - `plan` lines: a planning step ran (`layout`, `defense`, `roads`, `links`); start and done are the same tick, `result` is `cpu N`.
   - `site` lines: a construction site placed at `start` (`why` is the step: `extensions rcl3`, `roads`, `outer line`, ...)
     resolved at `done` as `built` or `removed`. Open sites wait in `Memory.history.sites` (checked every 10 ticks).
+- **Colony history** (segments 60-67): `tick|room|kind|detail`
+  - `ctrl` (every 100 ticks per owned room): `rcl=3 progress=5000/135000 pct=3.7 rate=10.0/t downgrade=20000`; `rate` is
+    progress per tick since the last sample (`?` after a reset or level-up).
+  - `rcl`: level change, `2>3`.
+  - `safemode`: `activate result=0 why=...` (the bot tried), `on ticks=N`, `off`, `available 3>2`, `cooldown ticks=N`, `cooldown over`.
+  - `cpu` (room `-`, every 100 ticks): `bucket=9876/10000 delta=+120 avg=12.3 max=18.2 limit=20`; avg and max are CPU used per tick over the window.
+  - Changes are seen against the last look in the heap, so a change across a global reset is not logged.
 
 Storage: each log is a ring of pages, one page per segment, text `#creep <seq>` then one line per entry. Only the
 newest page lives in the heap; it is written every 5 ticks (up to 5 ticks of lines can be lost to a global reset).
-`Memory.history.creep` / `.build` hold the index: `{ cap, seq, pages: [[segment, seq, lines], ...] }`, oldest first.
+`Memory.history.creep` / `.build` / `.colony` hold the index: `{ cap, seq, pages: [[segment, seq, lines], ...] }`, oldest first.
 Read the pages in that order. Lines live in segments, not `Memory`, because Memory is parsed every tick: 1 MB of
 history there would cost several CPU per tick.
 

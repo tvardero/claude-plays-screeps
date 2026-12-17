@@ -1,10 +1,11 @@
-import { buildHistory, creepHistory, field } from "./core/history";
+import { buildHistory, colonyHistory, creepHistory, field } from "./core/history";
 
 /**
  * Creep task history and construction history (lines in src/core/history.ts logs).
  *
  * Creep line: `end|creep|role|task|target|why|how|from>to|dist|start|ticks|cpu`
  * Build line: `tick|room|kind|what|why|start|done|ticks|result`
+ * Colony line: `tick|room|kind|detail` (kind: ctrl, rcl, safemode, cpu; room `-` for account-wide lines)
  */
 
 /** Per-creep tracking of the current task, in the heap (rebuilt from the task after a global reset). */
@@ -150,4 +151,89 @@ export function checkSites(): void {
     buildHistory.push(buildLine(Game.time, room, "site", `${type}@${xy}`, why ?? "", placed, built ? "built" : "removed"));
     delete sites[k];
   }
+}
+
+// ---- colony: controller, safe mode, CPU bucket ----
+
+/** Ticks between controller and CPU samples. */
+const SAMPLE_EVERY = 100;
+
+/** Formats one colony history line. Pure; exported for tests. */
+export function colonyLine(tick: number, room: string, kind: string, detail: string): string {
+  return [tick, room, kind, detail].map(field).join("|");
+}
+
+/** Controller samples: progress per tick since the last sample. Pure; exported for tests. */
+export function ctrlDetail(
+  level: number,
+  progress: number,
+  total: number,
+  downgrade: number,
+  prev?: { tick: number; progress: number; level: number },
+  tick = 0,
+): string {
+  const pct = total > 0 ? ((progress / total) * 100).toFixed(1) : "max";
+  const rate = prev && prev.level === level && tick > prev.tick ? ((progress - prev.progress) / (tick - prev.tick)).toFixed(1) : "?";
+  return `rcl=${level} progress=${progress}/${total} pct=${pct} rate=${rate}/t downgrade=${downgrade}`;
+}
+
+interface RoomSeen {
+  level: number;
+  safe: boolean;
+  avail: number;
+  cooldown: boolean;
+  sample?: { tick: number; progress: number; level: number };
+}
+/** Last seen controller state per room (heap; the first look after a reset is the baseline, no event). */
+const seen: Record<string, RoomSeen> = {};
+const cpuWindow = { sum: 0, max: 0, ticks: 0, bucket: -1, last: -Infinity };
+
+/** End of tick (kernel): CPU used this tick, for the CPU sample. */
+export function noteTickCpu(used: number): void {
+  cpuWindow.sum += used;
+  cpuWindow.max = Math.max(cpuWindow.max, used);
+  cpuWindow.ticks++;
+}
+
+/** The bot tried to activate safe mode (src/defense.ts). */
+export function safeModeTried(room: string, result: number, why: string): void {
+  colonyHistory.push(colonyLine(Game.time, room, "safemode", `activate result=${result} why=${why}`));
+}
+
+/** Every tick: safe mode and level changes as events; every 100 ticks: controller and CPU samples. */
+export function sampleColony(): void {
+  // Due by elapsed time, not tick modulo: a tick the process is throttled only delays the sample.
+  const sample = Game.time - cpuWindow.last >= SAMPLE_EVERY && (Game.time % SAMPLE_EVERY === 0 || cpuWindow.last > 0);
+  for (const room of Object.values(Game.rooms)) {
+    const c = room.controller;
+    if (!c?.my) continue;
+    const safe = !!c.safeMode;
+    const cooldown = !!c.safeModeCooldown;
+    const s = seen[room.name];
+    if (s) {
+      if (c.level !== s.level) colonyHistory.push(colonyLine(Game.time, room.name, "rcl", `${s.level}>${c.level}`));
+      if (safe !== s.safe) colonyHistory.push(colonyLine(Game.time, room.name, "safemode", safe ? `on ticks=${c.safeMode}` : "off"));
+      if (c.safeModeAvailable !== s.avail) colonyHistory.push(colonyLine(Game.time, room.name, "safemode", `available ${s.avail}>${c.safeModeAvailable}`));
+      if (cooldown !== s.cooldown) colonyHistory.push(colonyLine(Game.time, room.name, "safemode", cooldown ? `cooldown ticks=${c.safeModeCooldown}` : "cooldown over"));
+    }
+    const next: RoomSeen = { level: c.level, safe, avail: c.safeModeAvailable, cooldown, sample: s?.sample };
+    if (sample) {
+      colonyHistory.push(colonyLine(Game.time, room.name, "ctrl", ctrlDetail(c.level, c.progress, c.progressTotal, c.ticksToDowngrade, s?.sample, Game.time)));
+      next.sample = { tick: Game.time, progress: c.progress, level: c.level };
+    }
+    seen[room.name] = next;
+  }
+  if (sample) {
+    const b = Game.cpu.bucket;
+    const avg = cpuWindow.ticks ? (cpuWindow.sum / cpuWindow.ticks).toFixed(1) : "?";
+    const delta = cpuWindow.bucket >= 0 ? `${b - cpuWindow.bucket >= 0 ? "+" : ""}${b - cpuWindow.bucket}` : "?";
+    colonyHistory.push(colonyLine(Game.time, "-", "cpu", `bucket=${b}/10000 delta=${delta} avg=${avg} max=${cpuWindow.max.toFixed(1)} limit=${Game.cpu.limit}`));
+    Object.assign(cpuWindow, { sum: 0, max: 0, ticks: 0, bucket: b, last: Game.time });
+  }
+}
+
+/** The history process: site checks every 10 ticks, colony events and samples. */
+export function runHistory(): void {
+  checkSites();
+  sampleColony();
 }
