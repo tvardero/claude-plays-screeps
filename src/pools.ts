@@ -187,6 +187,12 @@ export const HAULER_CONDITIONS: Condition[] = [
   { name: "spawn, tower or extension not full", when: (x) => x.carrying, find: fill },
   { name: "controller container has room, below RCL 8", when: (x) => x.carrying && (x.room.controller?.level ?? 0) < 8, find: toControllerContainer },
   { name: "stockpile", when: (x) => x.carrying, find: stockpile },
+  // Nowhere to deposit: drop it where builders, then upgraders, will pick it up.
+  {
+    name: "nowhere to deposit: drop near a site or the controller",
+    when: (x) => x.carrying,
+    find: to("drop_off", (x, c) => findSite(c, buildPriority) ?? (x.room.controller?.my ? x.room.controller : null)),
+  },
 ];
 
 function pooled(room: Room, role: string): Creep[] {

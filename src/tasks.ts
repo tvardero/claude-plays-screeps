@@ -19,6 +19,7 @@ export type TaskType =
   | "dismantle"
   | "emergency_deliver"
   | "stockpile"
+  | "drop_off"
   | "upgrade_controller"
   | "infinite_mine"
   | "recycle_self";
@@ -111,6 +112,19 @@ export const TASKS: Record<TaskType, TaskDef> = {
     ended: (c, t) => !t || empty(c) || (t as StructureStorage).store.getFreeCapacity(RESOURCE_ENERGY) === 0,
     run: (c, t) => {
       if (c.transfer(t as StructureStorage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
+    },
+  },
+  /**
+   * Nowhere to deposit: carry the energy to a construction site (range 1) or the controller (range 2) and
+   * drop it there for builders and upgraders to pick up. Ends when the creep is empty or the target is gone.
+   */
+  drop_off: {
+    then: "gather",
+    ended: (c, t) => !t || empty(c),
+    run: (c, t) => {
+      const range = (t as StructureController).structureType === STRUCTURE_CONTROLLER ? 2 : 1;
+      if (c.pos.getRangeTo(t!) > range) return go(c, t!, { range });
+      c.drop(RESOURCE_ENERGY);
     },
   },
   /**
