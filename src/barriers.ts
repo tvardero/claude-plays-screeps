@@ -4,7 +4,7 @@
  * ticks) costs 3 energy per 100 ticks each whatever its hits, so only the build-up is a real expense.
  */
 import { structures } from "./core/cache";
-import { plannedWalls } from "./construction";
+import { innerTiles, plannedWalls } from "./construction";
 
 /** Hits each barrier is kept at, by RCL. Pure table. */
 export const BARRIER_TARGET: Record<number, number> = {
@@ -36,6 +36,9 @@ export function roomBarrierTarget(room: Room): number {
   return barrierTarget(room.controller?.my ? room.controller.level : 0, room.storage?.store[RESOURCE_ENERGY] ?? 0);
 }
 
+/** Inner lines are kept at this share of the target: they back up the outer line, not replace it. */
+export const INNER_SHARE = 0.25;
+
 /** Own ramparts and planned walls in the room (per-tick room index). */
 export function barriers(room: Room): (StructureRampart | StructureWall)[] {
   const planned = plannedWalls(room.name);
@@ -45,16 +48,29 @@ export function barriers(room: Room): (StructureRampart | StructureWall)[] {
   return [...structures<StructureRampart>(room, STRUCTURE_RAMPART).filter((r) => r.my), ...walls];
 }
 
-/** The weakest barrier below `below` hits, among those `skip` does not exclude. */
+export interface BarrierPick {
+  target: StructureRampart | StructureWall;
+  /** Hits this barrier is kept at (inner lines: `INNER_SHARE` of the room target). */
+  goal: number;
+}
+
+/**
+ * The weakest barrier whose hits are below `limit(goal)`, among those `skip` does not exclude.
+ * Null when the room has no target yet (below RCL 3).
+ */
 export function weakestBarrier(
   room: Room,
-  below: number,
+  limit: (goal: number) => number,
   skip?: (s: Structure) => boolean,
-): StructureRampart | StructureWall | null {
-  let best: StructureRampart | StructureWall | null = null;
+): BarrierPick | null {
+  const target = roomBarrierTarget(room);
+  if (target <= 0) return null;
+  const inner = innerTiles(room.name);
+  let best: BarrierPick | null = null;
   for (const b of barriers(room)) {
-    if (b.hits >= below || (skip && skip(b))) continue;
-    if (!best || b.hits < best.hits) best = b;
+    const goal = inner.has(`${b.pos.x},${b.pos.y}`) ? Math.floor(target * INNER_SHARE) : target;
+    if (b.hits >= limit(goal) || (skip && skip(b))) continue;
+    if (!best || b.hits < best.target.hits) best = { target: b, goal };
   }
   return best;
 }

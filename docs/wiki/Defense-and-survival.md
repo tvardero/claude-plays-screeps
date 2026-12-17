@@ -39,8 +39,9 @@ Planned once per room (when the CPU bucket is at least 3000) and saved with the 
 2. **Exit roads:** a road from the spawn to each exit side. Where a road crosses a line the tile gets a rampart
    (own creeps pass); every other line tile gets a wall (walls do not decay).
 3. **Inner lines:** per entrance, the cut again from the line before it inward, with every line so far closed;
-   kept where it is at most 7 tiles, up to 2 lines deep. Placed only after the outer line and the core
-   ramparts are built, and each one only after the one before it.
+   kept where it is at most 7 tiles, up to 2 lines deep. To spare income, placed only after the outer line and
+   the core ramparts are built and storage holds 50k energy, each one only after the one before it, and kept at
+   a quarter of the hits target.
 4. **Tower spots:** among planned slots within range 4 of the spawn (refills stay short and the core gets full fire), greedily the spot that maximises the
    weakest combined tower fire over the outer line and the spawn. Extensions and storage skip these spots.
 5. **Core ramparts:** on spawn, towers, storage and terminal.

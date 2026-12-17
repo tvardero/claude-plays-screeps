@@ -1,6 +1,6 @@
 import { structures } from "./core/cache";
 import { log } from "./core/log";
-import { BARRIER_CRITICAL, BARRIER_TOPUP_BELOW, roomBarrierTarget, weakestBarrier } from "./barriers";
+import { BARRIER_CRITICAL, BARRIER_TOPUP_BELOW, weakestBarrier } from "./barriers";
 import { type Hostile, pickTarget } from "./threat";
 
 function isDangerous(c: Creep): boolean {
@@ -118,7 +118,6 @@ export function runDefense(): void {
       }
     }
 
-    const barrierGoal = roomBarrierTarget(room);
     const hurt = room.find(FIND_MY_CREEPS, { filter: (c) => c.hits < c.hitsMax });
     for (const tower of towers) {
       if (target) {
@@ -132,8 +131,8 @@ export function runDefense(): void {
       }
       if (threats.length > 0) {
         // Under siege with nothing worth shooting: hold the line where it is weakest.
-        const weak = tower.store[RESOURCE_ENERGY] > SIEGE_RESERVE ? weakestBarrier(room, barrierGoal) : null;
-        if (weak) tower.repair(weak);
+        const weak = tower.store[RESOURCE_ENERGY] > SIEGE_RESERVE ? weakestBarrier(room, (g) => g) : null;
+        if (weak) tower.repair(weak.target);
         continue;
       }
       if (share(tower) <= UPKEEP_SHARE) continue;
@@ -146,18 +145,18 @@ export function runDefense(): void {
         continue;
       }
       // Barriers about to be lost at any range; top-ups only close by, where tower repair is efficient.
-      const critical = weakestBarrier(room, Math.min(BARRIER_CRITICAL, barrierGoal));
+      const critical = weakestBarrier(room, (g) => Math.min(BARRIER_CRITICAL, g));
       if (critical) {
-        tower.repair(critical);
+        tower.repair(critical.target);
         continue;
       }
       if (share(tower) <= BARRIER_UPKEEP_SHARE) continue;
       const near = weakestBarrier(
         room,
-        barrierGoal * BARRIER_TOPUP_BELOW,
+        (g) => g * BARRIER_TOPUP_BELOW,
         (s) => s.pos.getRangeTo(tower) > BARRIER_REPAIR_RANGE,
       );
-      if (near) tower.repair(near);
+      if (near) tower.repair(near.target);
     }
 
     if (threats.length === 0 || ctrl.safeMode || !ctrl.safeModeAvailable || ctrl.safeModeCooldown) continue;

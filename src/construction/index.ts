@@ -1,6 +1,7 @@
 import { PLAN_SEGMENT, requestSegments } from "../core/segments";
 import { isEnabled, rclChanged } from "../core/features";
 import { log } from "../core/log";
+import { STORAGE_RESERVE } from "../barriers";
 import { type BarrierLayer, type DefensePlan, planDefense } from "./defense";
 import { around, floodFill, keepsAccess, key, pickNear, type Point, stampSlots } from "./layout";
 
@@ -441,7 +442,7 @@ function layerBuilt(room: Room, layer: BarrierLayer): boolean {
 
 /**
  * Outer barrier line (`barriers`) and ramparts over core structures (`coreRamparts`) first; each inner
- * line only once everything before it is built.
+ * line only once everything before it is built and storage holds `STORAGE_RESERVE` energy.
  */
 function placeDefense(p: Placer, plan: DefensePlan, room: Room): void {
   const core = room.find(FIND_MY_STRUCTURES, { filter: (s) => CORE.includes(s.structureType) });
@@ -450,7 +451,9 @@ function placeDefense(p: Placer, plan: DefensePlan, room: Room): void {
   placeLayer(p, plan, room);
   const coreDone = !isEnabled(room, "coreRamparts") ||
     core.every((s) => s.pos.lookFor(LOOK_STRUCTURES).some((r) => r.structureType === STRUCTURE_RAMPART));
-  if (!coreDone || !layerBuilt(room, plan)) return;
+  // Inner lines cost energy that income needs more: only with a storage reserve.
+  const reserve = (room.storage?.store[RESOURCE_ENERGY] ?? 0) >= STORAGE_RESERVE;
+  if (!coreDone || !reserve || !layerBuilt(room, plan)) return;
   for (const layer of plan.inner ?? []) {
     placeLayer(p, layer, room);
     if (!layerBuilt(room, layer)) return;
@@ -478,6 +481,18 @@ export function plannedWalls(roomName: string): Set<string> {
   if (hit && hit.plan === d) return hit.keys;
   const keys = new Set([d, ...(d.inner ?? [])].flatMap((l) => l.walls.map((w) => key(w.x, w.y))));
   wallKeys[roomName] = { plan: d, keys };
+  return keys;
+}
+
+/** "x,y" keys of every inner-line tile (walls and ramparts), kept at a lower hits target. */
+const innerKeys: Record<string, { plan: DefensePlan; keys: Set<string> }> = {};
+export function innerTiles(roomName: string): Set<string> {
+  const d = plans[roomName]?.defense;
+  if (!d) return new Set();
+  const hit = innerKeys[roomName];
+  if (hit && hit.plan === d) return hit.keys;
+  const keys = new Set((d.inner ?? []).flatMap((l) => [...l.walls, ...l.ramparts].map((w) => key(w.x, w.y))));
+  innerKeys[roomName] = { plan: d, keys };
   return keys;
 }
 

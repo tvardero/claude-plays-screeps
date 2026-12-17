@@ -3,7 +3,7 @@
  * `target` is the target's id, fixed at assignment (never re-searched), `since` the start tick, and any other field is type-specific (`until` for repair). No task means the creep is free and its pool (src/pools.ts) assigns one.
  * Each task's own logic decides when it ends (`ended`); pools may also erase a task (emergencies).
  */
-import { BARRIER_CRITICAL, BARRIER_TOPUP_BELOW, roomBarrierTarget, weakestBarrier } from "./barriers";
+import { BARRIER_CRITICAL, BARRIER_TOPUP_BELOW, weakestBarrier } from "./barriers";
 import { roomIndex, structures } from "./core/cache";
 import { go, withCreeps } from "./core/move";
 import { bubble } from "./roles/common";
@@ -661,11 +661,9 @@ export function findDecayRepair(creep: Creep): { target: Structure; until: numbe
  * those below `BARRIER_TOPUP_BELOW` of the RCL target. Repairs up to the target.
  */
 export function findBarrierRepair(room: Room, critical: boolean): { target: Structure; until: number } | null {
-  const target = roomBarrierTarget(room);
-  if (target <= 0) return null;
-  const below = critical ? Math.min(BARRIER_CRITICAL, target) : target * BARRIER_TOPUP_BELOW;
-  const b = weakestBarrier(room, below, (s) => targeting(s.id) > 0);
-  return b ? { target: b, until: target } : null;
+  const limit = critical ? (goal: number) => Math.min(BARRIER_CRITICAL, goal) : (goal: number) => goal * BARRIER_TOPUP_BELOW;
+  const b = weakestBarrier(room, limit, (s) => targeting(s.id) > 0);
+  return b ? { target: b.target, until: b.goal } : null;
 }
 
 /** Own (or ownerless) structures in the room. */
