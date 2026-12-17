@@ -27,7 +27,7 @@ interface RoomPlan {
 
 /** Plans live in the global heap and persist in a raw segment, so a global reset costs no replanning. */
 export { PLAN_SEGMENT };
-const PLAN_VERSION = 2;
+const PLAN_VERSION = 3;
 /** upgradeController works from this range. */
 const UPGRADE_RANGE = 3;
 let plans: Record<string, RoomPlan> = {};
