@@ -2,10 +2,10 @@
  * Worker pool: one generic "worker" role whose job is assigned by demand.
  * At least one worker upgrades (once there are 2+ workers, or the controller is at risk);
  * the rest are split by the ratio of outstanding work.
- * A worker keeps its job until the job is done (one trip, or nothing left to do), then returns to the
- * pool and is reassigned on the next tick. Every REASSIGN_INTERVAL ticks a fallback rebalance moves
- * workers that held a surplus job for MIN_HOLD ticks. In an emergency (no one delivering without
- * haulers, or the controller at risk with no upgrader) workers are preempted at once.
+ * A worker commits to its job for a whole trip and returns to the pool when it runs empty; pool workers
+ * are assigned on the next tick to the job with the largest deficit. Busy workers are never rebalanced.
+ * Only a true emergency preempts a busy worker: the spawn cannot afford a creep and nobody delivers
+ * (without haulers), or the controller is at risk with no upgrader.
  */
 import { structures, roomIndex } from "./core/cache";
 import { isEnabled } from "./core/features";
@@ -16,8 +16,6 @@ import { sourceContainer } from "./roles/logistics";
 export type Job = "deliver" | "build" | "repair" | "upgrade";
 export const JOBS: Job[] = ["deliver", "build", "repair", "upgrade"];
 
-export const REASSIGN_INTERVAL = 100;
-export const MIN_HOLD = 50;
 /** Work estimates are cached this many ticks. */
 const DEMAND_TTL = 20;
 
@@ -72,16 +70,17 @@ export interface WorkerState {
   name: string;
   job?: Job;
   since: number;
+  /** Energy carried; preemption prefers the fullest worker (it can act at once). */
+  energy?: number;
 }
 
 /**
- * Moves the fewest workers needed to reach `want`. Workers without a job are placed first;
- * a worker leaves a surplus job only after holding it MIN_HOLD ticks. Pure; returns name -> new job.
+ * Places pool workers (no job) into the largest deficits. Busy workers keep their job, except that an
+ * urgent job with nobody on it (after placing the pool) takes one busy worker. Pure; returns name -> new job.
  */
 export function reassign(
   workers: WorkerState[],
   want: Record<Job, number>,
-  now: number,
   urgent: Job[] = [],
 ): Record<string, Job> {
   const have: Record<Job, number> = { deliver: 0, build: 0, repair: 0, upgrade: 0 };
@@ -94,23 +93,13 @@ export function reassign(
     changes[w.name] = to;
   };
   for (const w of workers.filter((x) => !x.job)) move(w, deficit()[0] ?? "upgrade");
-  // Emergency preemption: fill an urgent job from the longest-held other job, ignoring MIN_HOLD.
+  // Emergency preemption: take the fullest worker off a non-upgrade job.
   for (const job of urgent) {
     if (have[job] > 0 || want[job] === 0) continue;
     const victim = workers
-      .filter((w) => w.job && w.job !== job && !(w.name in changes))
-      .sort((a, b) => a.since - b.since)[0];
+      .filter((w) => w.job && w.job !== job && w.job !== "upgrade" && !(w.name in changes))
+      .sort((a, b) => (b.energy ?? 0) - (a.energy ?? 0) || a.since - b.since)[0];
     if (victim) move(victim, job);
-  }
-  const movable = workers
-    .filter((w) => w.job && !(w.name in changes) && now - w.since >= MIN_HOLD)
-    .sort((a, b) => a.since - b.since);
-  for (const w of movable) {
-    const from = w.job!;
-    if (have[from] <= want[from]) continue;
-    const to = deficit()[0];
-    if (!to) break;
-    move(w, to);
   }
   return changes;
 }
@@ -152,15 +141,16 @@ function demand(room: Room): Demand {
 }
 
 /** Jobs that have no worker although the room cannot wait. */
-function emergencies(workers: Creep[], d: Demand): Job[] {
+function emergencies(room: Room, workers: Creep[], d: Demand): Job[] {
   const has = (job: Job) => workers.some((w) => w.memory.job === job);
   const out: Job[] = [];
-  if (!d.haulersCover && d.fillMissing > 0 && !has("deliver")) out.push("deliver");
+  const starving = room.energyAvailable < Math.min(SPAWN_ENERGY_CAPACITY, room.energyCapacityAvailable);
+  if (!d.haulersCover && starving && !has("deliver")) out.push("deliver");
   if (d.controllerAtRisk && !has("upgrade")) out.push("upgrade");
   return out;
 }
 
-/** Reassigns worker jobs per room every REASSIGN_INTERVAL ticks, and at once for new workers. */
+/** Assigns pool workers each tick they appear, and preempts only in an emergency. */
 export function runJobs(): void {
   const byRoom: Record<string, Creep[]> = {};
   for (const c of Object.values(Game.creeps)) {
@@ -170,12 +160,17 @@ export function runJobs(): void {
     const room = Game.rooms[roomName];
     if (!room) continue;
     const d = demand(room);
-    const urgent = emergencies(workers, d);
     const free = workers.some((w) => !w.memory.job);
-    if (!free && urgent.length === 0 && Game.time % REASSIGN_INTERVAL !== 0) continue;
+    const urgent = emergencies(room, workers, d);
+    if (!free && urgent.length === 0) continue;
     const want = allocate(workers.length, d);
-    const states = workers.map((w) => ({ name: w.name, job: w.memory.job, since: w.memory.jobSince ?? 0 }));
-    const changes = reassign(states, want, Game.time, urgent);
+    const states = workers.map((w) => ({
+      name: w.name,
+      job: w.memory.job,
+      since: w.memory.jobSince ?? 0,
+      energy: w.store[RESOURCE_ENERGY],
+    }));
+    const changes = reassign(states, want, urgent);
     for (const [name, job] of Object.entries(changes)) {
       const c = Game.creeps[name];
       c.memory.job = job;
@@ -185,7 +180,7 @@ export function runJobs(): void {
       if (job !== "deliver") delete c.memory.sourceId;
     }
     if (Object.keys(changes).length > 0) {
-      log.debug("jobs", `${roomName}: ${JSON.stringify(want)} changed ${JSON.stringify(changes)}`);
+      log.debug("jobs", `${roomName}: want ${JSON.stringify(want)}, set ${JSON.stringify(changes)}${urgent.length ? ` (urgent: ${urgent.join(",")})` : ""}`);
     }
   }
 }

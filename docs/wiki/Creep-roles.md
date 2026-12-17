@@ -19,12 +19,15 @@ specialists **miner** and **hauler**. `working` turns on when the creep is full 
   (once there are 2+ workers, or at once if the controller is below half its downgrade timer). The rest
   are split by the ratio of outstanding work: construction left, repair hits missing, refill need when
   haulers cover delivery, and upgrade as the sink.
-- **Returning to the pool:** a worker keeps its job until the job is done: it finished a trip (ran empty
-  after working) or its job has nothing left (no sites, nothing to repair, nothing to fill). It then clears
-  its job and is reassigned on the next tick to the job with the largest deficit.
-- **Fallback rebalance:** every 100 ticks, workers that held a surplus job for 50+ ticks move to a missing job.
-- **Emergency preemption:** if nobody delivers while haulers do not cover the sources and energy is missing,
-  or the controller is at risk with no upgrader, a worker is pulled off its job at once.
+- **Commitment:** a worker keeps its job for a whole trip. If the job runs out of targets mid-trip
+  (for example every extension is full), it moves to the next fallback of the same job (deliver: build,
+  stock the controller container, upgrade) and stays there for the rest of the trip, never flipping back.
+  Delivery targets are sticky claims: a carrier keeps its extension until it is full, and its load
+  counts against that extension for every other carrier.
+- **Returning to the pool:** when the trip ends (the worker ran empty) it clears its job and is assigned on
+  the next tick to the job with the largest deficit. Busy workers are never rebalanced.
+- **Emergency preemption:** only if the spawn cannot afford a creep and nobody delivers (without haulers),
+  or the controller is at risk with no upgrader, the fullest non-upgrading worker is pulled off its job.
 - Work estimates are cached in the heap for 20 ticks. On a new job the worker shows the job bubble.
 - Harvesting workers pick the source with the lowest load per (free tiles + 1). When every free tile is taken,
   the spare waits 2 tiles away (bubble ⏳ wait), off the access tiles, and steps in as soon as one opens.

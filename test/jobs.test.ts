@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocate, type Demand, MIN_HOLD, reassign } from "../src/jobs";
+import { allocate, type Demand, reassign } from "../src/jobs";
 
 const d = (over: Partial<Demand> = {}): Demand => ({
   harvestSlots: 4,
@@ -42,26 +42,31 @@ describe("reassign", () => {
   const want = { deliver: 1, build: 1, repair: 0, upgrade: 1 };
 
   it("places pool workers (no job) into the largest deficit", () => {
-    const ch = reassign([{ name: "a", since: 0 }, { name: "b", job: "upgrade", since: 0 }], want, 100);
+    const ch = reassign([{ name: "a", since: 0 }, { name: "b", job: "upgrade", since: 0 }], want);
     expect(["deliver", "build"]).toContain(ch.a);
     expect(ch.b).toBeUndefined();
   });
 
-  it("moves surplus workers only after MIN_HOLD", () => {
+  it("never moves busy workers outside an emergency", () => {
     const ws = [
-      { name: "a", job: "upgrade" as const, since: 90 },
-      { name: "b", job: "upgrade" as const, since: 90 },
+      { name: "a", job: "upgrade" as const, since: 0 },
+      { name: "b", job: "upgrade" as const, since: 0 },
       { name: "c", job: "deliver" as const, since: 0 },
     ];
-    expect(reassign(ws, want, 100)).toEqual({});
-    expect(reassign(ws, want, 90 + MIN_HOLD)).toEqual({ a: "build" });
+    expect(reassign(ws, want)).toEqual({});
   });
 
-  it("preempts in an emergency regardless of hold time", () => {
+  it("preempts the fullest non-upgrader in an emergency", () => {
     const ws = [
-      { name: "a", job: "build" as const, since: 99 },
-      { name: "b", job: "upgrade" as const, since: 99 },
+      { name: "a", job: "build" as const, since: 99, energy: 10 },
+      { name: "b", job: "repair" as const, since: 99, energy: 50 },
+      { name: "c", job: "upgrade" as const, since: 0, energy: 50 },
     ];
-    expect(reassign(ws, { deliver: 1, build: 0, repair: 0, upgrade: 1 }, 100, ["deliver"])).toEqual({ a: "deliver" });
+    expect(reassign(ws, { deliver: 1, build: 0, repair: 0, upgrade: 1 }, ["deliver"])).toEqual({ b: "deliver" });
+  });
+
+  it("does not preempt when a pool worker already covers the urgent job", () => {
+    const ws = [{ name: "p", since: 0 }, { name: "a", job: "build" as const, since: 0 }];
+    expect(reassign(ws, { deliver: 1, build: 1, repair: 0, upgrade: 0 }, ["deliver"])).toEqual({ p: "deliver" });
   });
 });

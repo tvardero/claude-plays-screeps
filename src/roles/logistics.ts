@@ -1,34 +1,49 @@
 import { byId, roomLandmarks, structures } from "../core/cache";
 
 /**
- * Request-based delivery: structures that need energy are claimed by one carrier at a time,
- * so several creeps do not race to the same extension. Claims live for one tick in the heap.
+ * Request-based delivery with sticky claims: a carrier keeps its fill target (heap, per creep) until the
+ * target is full or the carrier is empty, and its load counts against that target for everyone else.
+ * Claims are rebuilt once per tick from the sticky map, so decisions do not depend on creep order.
  */
 type Fillable = StructureSpawn | StructureExtension | StructureTower;
 
+/** creep name -> claimed target id. */
+const sticky: Record<string, Id<Fillable>> = {};
 const claims = { time: -1, amounts: new Map<string, number>() };
 
-function claimed(id: string): number {
-  if (claims.time !== Game.time) {
-    claims.time = Game.time;
-    claims.amounts.clear();
+function rebuildClaims(): void {
+  if (claims.time === Game.time) return;
+  claims.time = Game.time;
+  claims.amounts.clear();
+  for (const [name, id] of Object.entries(sticky)) {
+    const c = Game.creeps[name];
+    if (!c || c.store[RESOURCE_ENERGY] === 0) {
+      delete sticky[name];
+      continue;
+    }
+    claims.amounts.set(id, (claims.amounts.get(id) ?? 0) + c.store[RESOURCE_ENERGY]);
   }
-  return claims.amounts.get(id) ?? 0;
 }
 
 /** Towers are topped up only below this share, so they do not soak up every trip. */
 const TOWER_REFILL = 0.8;
 
-export function needsEnergy(s: Fillable): number {
-  const free = s.store.getFreeCapacity(RESOURCE_ENERGY);
+/** Energy a structure still needs after other carriers' claims (`self` excluded). */
+export function needsEnergy(s: Fillable, self?: Creep): number {
+  rebuildClaims();
   if (s.structureType === STRUCTURE_TOWER && s.store[RESOURCE_ENERGY] >= s.store.getCapacity(RESOURCE_ENERGY) * TOWER_REFILL) {
     return 0;
   }
-  return free - claimed(s.id);
+  const mine = self && sticky[self.name] === s.id ? self.store[RESOURCE_ENERGY] : 0;
+  return s.store.getFreeCapacity(RESOURCE_ENERGY) - ((claims.amounts.get(s.id) ?? 0) - mine);
 }
 
-/** Closest spawn or extension needing energy, else a tower; claims the creep's load on it. */
+/** The creep's claimed fill target, kept while it needs energy; else the closest spawn/extension, then tower. */
 export function claimFillTarget(creep: Creep): Fillable | null {
+  rebuildClaims();
+  const kept = sticky[creep.name] ? Game.getObjectById(sticky[creep.name]) : null;
+  if (kept && needsEnergy(kept, creep) > 0) return kept;
+  if (kept) release(creep, kept.id);
   const room = creep.room;
   const core = [
     ...structures<StructureSpawn>(room, STRUCTURE_SPAWN),
@@ -37,8 +52,16 @@ export function claimFillTarget(creep: Creep): Fillable | null {
   const towers = structures<StructureTower>(room, STRUCTURE_TOWER).filter((s) => s.my && needsEnergy(s) > 0);
   const pool: Fillable[] = core.length > 0 ? core : towers;
   const target = creep.pos.findClosestByRange(pool);
-  if (target) claims.amounts.set(target.id, claimed(target.id) + creep.store[RESOURCE_ENERGY]);
+  if (target) {
+    sticky[creep.name] = target.id;
+    claims.amounts.set(target.id, (claims.amounts.get(target.id) ?? 0) + creep.store[RESOURCE_ENERGY]);
+  }
   return target;
+}
+
+function release(creep: Creep, id: string): void {
+  delete sticky[creep.name];
+  claims.amounts.set(id, Math.max(0, (claims.amounts.get(id) ?? 0) - creep.store[RESOURCE_ENERGY]));
 }
 
 /** Container next to the source, if built (cached id). */
