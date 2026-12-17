@@ -139,6 +139,17 @@ function makePlan(room: Room, spawn: StructureSpawn): RoomPlan {
   return { anchor: toPoint(spawn.pos), slots, sourceContainers, controllerContainer };
 }
 
+/** The 8 tiles around the spawn that are not terrain walls (range 1 stays free of slots). */
+function spawnRing(room: Room, anchor: Point): Point[] {
+  const terrain = room.getTerrain();
+  return around(anchor, 1)
+    .map((k) => {
+      const [x, y] = k.split(",").map(Number);
+      return { x, y };
+    })
+    .filter((t) => (t.x !== anchor.x || t.y !== anchor.y) && terrain.get(t.x, t.y) !== TERRAIN_MASK_WALL);
+}
+
 function planRoads(room: Room, plan: RoomPlan): Point[] {
   const reserved = new Set(plan.slots.slice(0, RESERVED_SLOTS).map((p) => key(p.x, p.y)));
   const matrix = new PathFinder.CostMatrix();
@@ -366,7 +377,8 @@ function planRoom(room: Room): void {
         .find(FIND_STRUCTURES, { filter: (s) => s.structureType === STRUCTURE_ROAD })
         .map((s) => key(s.pos.x, s.pos.y)),
     );
-    for (const r of plan.roads) {
+    // The ring around the spawn first (busiest tiles; range 1 is never a slot), then the planned paths.
+    for (const r of [...spawnRing(room, plan.anchor), ...plan.roads]) {
       if (p.budget <= 0) break;
       if (roadKeys.has(key(r.x, r.y)) || p.occupied.has(key(r.x, r.y))) continue;
       if (r.x === plan.anchor.x && r.y === plan.anchor.y) continue;

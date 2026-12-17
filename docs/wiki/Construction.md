@@ -14,7 +14,7 @@ which features a level-up enabled. Turn a feature off from the console with
 | `sourceContainers` | 1 | 2 | A container next to each source |
 | `controllerContainer` | 1 | 2 | A container in the controller's upgrade area (range 3, can be behind a wall), filled by haulers |
 | `towers` | 1 | 3 | Tower sites next to the spawn |
-| `roads` | 1 | 2 | Roads from the spawn to the containers, after extensions and containers |
+| `roads` | 1 | 2 | A ring around the spawn and roads from the spawn to the containers, after extensions and containers |
 | `staticMining` | 2 | 2 | Miners and haulers once a source has a container (see [Economy](Economy)) |
 | `storage` | 2 | 4 | Storage in the nearest free slot by the spawn |
 | `links` | 2 | 5 | Links: controller first, then sources farthest first, then next to storage |
@@ -41,7 +41,8 @@ which features a level-up enabled. Turn a feature off from the console with
 - Order: extensions, then containers, then roads. Containers start once all extensions for the current RCL
   are built; roads once every planned container is built (no container site open, nothing left to place).
 - Roads follow paths from the spawn to each container and never cross
-  the first 66 slots (kept for RCL 8 extensions and towers).
+  the first 66 slots (kept for RCL 8 extensions and towers). A road ring fills the 8 tiles around the spawn (range 1 never
+  holds a slot) and is placed before the paths.
 - At most 10 open sites per room and 90 per account.
 - Access check: before placing a non-walkable structure (anything but roads, containers, ramparts), an 8-way
   flood fill from the spawn (creeps move diagonally and pass between diagonal structures) must still reach
