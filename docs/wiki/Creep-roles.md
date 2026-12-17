@@ -76,7 +76,10 @@ current task had ended at its target, full after gathering or empty after spendi
 - Drops, tombstones and ruins are never predicted (they decay); they are found only when the creep is free.
 - Delivery targets are only peeked at, not claimed, during prediction.
 - Haulers do not predict their next pickup; the hauler pool matches them when they are free.
-- When `currentTask` ends, `nextTask` is promoted if it still holds: target there, not already done for the
+- Predictions count other creeps' planned `nextTask`s along with current tasks, so caps such as "fewer than 2
+  upgraders" hold across plans.
+- When `currentTask` ends, `nextTask` is promoted if it still holds: the condition that planned it still
+  passes for the real creep (e.g. still fewer than 2 upgraders), target there, not already done for the
   real creep, a controller still ours, a source with energy, not statically mined and with room (then a tile
   is reserved). Otherwise it is dropped and the pool picks a task. Every promotion plans a new `nextTask`.
 
