@@ -29,7 +29,7 @@ const miner: Role = (creep) => {
   if (!creep.memory.task) {
     const room = Game.rooms[creep.memory.homeRoom] ?? creep.room;
     const src = room.find(FIND_SOURCES).find((s) => !isMined(s) && targeting(s.id) === 0) ?? room.find(FIND_SOURCES)[0];
-    if (src) setTask(creep, "infinite_mine", src);
+    if (src) setTask(creep, "infinite_mine", src, { reason: "no source" });
   }
   runTask(creep);
 };

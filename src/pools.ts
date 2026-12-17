@@ -126,7 +126,10 @@ export function contextFor(creep: Creep): PoolCtx {
 export function assignFrom(creep: Creep, conditions: Condition[]): string | null {
   const x = contextFor(creep);
   for (const c of conditions) {
-    if (c.when(x) && c.assign(x)) return c.name;
+    if (c.when(x) && c.assign(x)) {
+      creep.memory.task!.reason = c.name;
+      return c.name;
+    }
   }
   return null;
 }
@@ -163,7 +166,7 @@ function matchHaulers(room: Room, free: Creep[]): void {
     while (left >= 50 && empty.length > 0) {
       const h = p.target.pos.findClosestByRange(empty) ?? empty[0];
       empty.splice(empty.indexOf(h), 1);
-      setTask(h, p.type, p.target);
+      setTask(h, p.type, p.target, { reason: "hauler pickup" });
       left -= h.store.getFreeCapacity(RESOURCE_ENERGY);
     }
   }

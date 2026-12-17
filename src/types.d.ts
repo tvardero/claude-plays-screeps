@@ -10,6 +10,8 @@ interface CreepMemory {
     type: string;
     target?: string;
     since: number;
+    /** Why it was given: the pool condition name, or "spawn", "outdated", "hauler pickup", "no source". */
+    reason?: string;
     /** repair: stop at this many hits. */
     until?: number;
   };
