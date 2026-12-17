@@ -42,6 +42,8 @@ offense and trading, within CPU and memory limits. The colony must always surviv
 
 ## Docs
 
+- `docs/notes/game-mechanics.md`: game mechanics, constants, pitfalls and per-stage hints distilled from
+  docs.screeps.com. Read it before designing or changing a system; add to it when you learn something new.
 - `docs/wiki/` is the GitHub wiki source; `.github/workflows/wiki.yml` mirrors it on push to `main`.
   Update the pages for any system whose behavior changes, and the stage table in `Home.md`.
 - README holds setup and commands only.
