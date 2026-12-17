@@ -1,4 +1,4 @@
-/** Creep memory is only role, home room, current task and the recycle flag; the task drives behavior. */
+/** Creep memory is only role, home room and current task; the task drives behavior. */
 interface CreepMemory {
   role: string;
   homeRoom: string;
@@ -10,13 +10,12 @@ interface CreepMemory {
     type: string;
     target?: string;
     since: number;
-    /** wait: distance kept from the busy source. */
-    range?: number;
+    /** wait: the tile it stands on, once picked. */
+    x?: number;
+    y?: number;
     /** repair: stop at this many hits. */
     until?: number;
   };
-  /** Marked outdated: walk to the spawn and get recycled. */
-  recycle?: boolean;
 }
 
 interface Memory {

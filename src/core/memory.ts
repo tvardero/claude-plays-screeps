@@ -1,6 +1,6 @@
 import { log } from "./log";
 
-export const MEMORY_VERSION = 9;
+export const MEMORY_VERSION = 10;
 
 /** Creep memory fields from earlier layouts, for migration only. */
 interface LegacyCreepMemory {
@@ -17,28 +17,49 @@ interface LegacyCreepMemory {
 
 const LEGACY_ROLES: Record<string, string> = { harvester: "worker", upgrader: "worker", builder: "worker" };
 
+/** Old task names (v10 renames). */
+const RENAMED: Record<string, string> = { mine: "infinite_mine", upgrade: "upgrade_controller", recycle: "recycle_self" };
+
 /** Task types a migrated task may keep; anything else (idle, haul, ...) frees the creep. */
-const KEPT_TASKS = new Set(["harvest", "wait", "pickup", "take", "deliver", "build", "repair", "stock", "upgrade", "mine"]);
+const KEPT_TASKS = new Set([
+  "harvest",
+  "wait",
+  "pickup",
+  "take",
+  "deliver",
+  "build",
+  "repair",
+  "stock",
+  "upgrade_controller",
+  "infinite_mine",
+  "recycle_self",
+]);
 
 /**
- * Brings one creep's memory to the current layout: `{ role, homeRoom, task?, recycle? }` with a flat task
- * (v8: `task.state` fields move onto the task; v9: `id` becomes `target`). Miners get their never-ending `mine` task from the old
- * `sourceId`; idle or unknown tasks are dropped (free). Pure; exported for tests.
+ * Brings one creep's memory to the current layout: `{ role, homeRoom, task? }` with a flat task
+ * (v8: `task.state` fields move onto the task; v9: `id` becomes `target`; v10: `mine`, `upgrade` become
+ * `infinite_mine`, `upgrade_controller`, the `recycle` flag becomes a `recycle_self` task, wait drops
+ * `range`). Miners get `infinite_mine` from the old `sourceId`; idle or unknown tasks are dropped (free).
+ * Pure; exported for tests.
  */
 export function migrateCreep(m: LegacyCreepMemory, now: number): CreepMemory {
   const role = LEGACY_ROLES[m.role ?? ""] ?? m.role ?? "worker";
   const out: CreepMemory = { role, homeRoom: m.homeRoom ?? m.room ?? "" };
   const t = m.task as { type?: string; id?: string; target?: string; since?: number; state?: Record<string, unknown> } | undefined;
   const current = !!t && typeof t === "object" && typeof t.type === "string" && typeof t.since === "number";
-  if (current && KEPT_TASKS.has(t!.type!) && (role !== "miner") === (t!.type !== "mine")) {
+  const type = current ? (RENAMED[t!.type!] ?? t!.type!) : "";
+  if ((m as { recycle?: boolean }).recycle || type === "recycle_self") {
+    out.task = { type: "recycle_self", since: now };
+  } else if (current && KEPT_TASKS.has(type) && (role !== "miner") === (type !== "infinite_mine")) {
     const { state, id, ...rest } = t!;
-    out.task = { ...(state ?? {}), ...rest } as CreepMemory["task"];
-    if (id) out.task!.target = id;
-    delete (out.task as Record<string, unknown>).amount;
+    const task = { ...(state ?? {}), ...rest, type } as Record<string, unknown>;
+    if (id) task.target = id;
+    delete task.amount;
+    delete task.range;
+    out.task = task as CreepMemory["task"];
   } else if (role === "miner" && m.sourceId) {
-    out.task = { type: "mine", target: m.sourceId, since: now };
+    out.task = { type: "infinite_mine", target: m.sourceId, since: now };
   }
-  if ((m as { recycle?: boolean }).recycle) out.recycle = true;
   return out;
 }
 
@@ -46,7 +67,7 @@ export function migrateCreep(m: LegacyCreepMemory, now: number): CreepMemory {
 export function cleanMemory(): void {
   if (Memory.version !== MEMORY_VERSION) {
     log.info("memory", `migrating ${Memory.version ?? "none"} -> ${MEMORY_VERSION}`);
-    // v9: task.id renamed to task.target. v8: flat tasks (no task.state); idle is no task. v7 dropped room, working, sourceId, job, jobSince.
+    // v10: task renames, recycle flag -> recycle_self task. v9: task.id renamed to task.target. v8: flat tasks (no task.state); idle is no task. v7 dropped room, working, sourceId, job, jobSince.
     for (const name in Memory.creeps) {
       Memory.creeps[name] = migrateCreep(Memory.creeps[name] as LegacyCreepMemory, Game.time);
     }

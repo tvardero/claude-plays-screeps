@@ -177,7 +177,7 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
   const counts: Record<Role, number> = { worker: 0, miner: 0, hauler: 0 };
   const fresh: Record<Role, number> = { ...counts };
   const outdated: OutdatedCreep[] = [];
-  const active = creeps.filter((c) => !c.memory.recycle);
+  const active = creeps.filter((c) => c.memory.task?.type !== "recycle_self");
   const freshCreeps: Creep[] = [];
   for (const c of active) {
     const role = c.memory.role as Role;
@@ -238,10 +238,10 @@ export function runSpawning(): void {
 
     const creeps = byRoom[room.name] ?? [];
     const info = census(room, spawn, creeps);
-    if (!creeps.some((c) => c.memory.recycle)) {
+    if (!creeps.some((c) => c.memory.task?.type === "recycle_self")) {
       const victim = chooseRecycle(info);
       if (victim) {
-        Memory.creeps[victim].recycle = true;
+        Memory.creeps[victim].task = { type: "recycle_self", target: spawn.id, since: Game.time };
         log.info("spawn", `${room.name}: recycling outdated ${victim}`);
       }
     }
@@ -253,7 +253,7 @@ export function runSpawning(): void {
 
     const name = `${req.role[0]}${Game.time.toString(36)}`;
     const memory: CreepMemory = { role: req.role, homeRoom: room.name };
-    if (req.role === "miner" && req.sourceId) memory.task = { type: "mine", target: req.sourceId, since: Game.time };
+    if (req.role === "miner" && req.sourceId) memory.task = { type: "infinite_mine", target: req.sourceId, since: Game.time };
     const result = spawn.spawnCreep(req.body, name, { memory });
     if (result === OK) {
       log.info("spawn", `${room.name}: ${name} (${req.role}, ${req.body.length} parts, ${cost}${req.emergency ? ", emergency" : ""})`);

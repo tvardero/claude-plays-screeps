@@ -13,10 +13,10 @@
 - **Normal:** waits until the room's energy covers the full body (capacity), then spawns.
 - **Recovery:** with no workers and no haulers it spawns from whatever energy is there.
 - Creep names are role initial plus game time in base 36. Memory holds only `role`, `homeRoom`, `task` (object, see
-  [Creep roles](Creep-roles#tasks)) and `recycle`. Miners spawn with their `mine` task.
+  [Creep roles](Creep-roles#tasks)). Miners spawn with their `infinite_mine` task.
 - **Recycling:** a creep is outdated when its body costs under half of what the room can now afford for its
   role. Outdated creeps do not count toward targets, so up-to-date replacements spawn first. Once the
   up-to-date creeps of that role meet the target on their own (miners: a fresh miner on the same source;
-  haulers: enough fresh haulers for the source), the cheapest outdated creep is marked `recycle`, drops
+  haulers: enough fresh haulers for the source), the cheapest outdated creep gets a `recycle_self` task (target: the spawn), drops
   its energy into the spawn or an extension on the way, and walks to the spawn for `recycleCreep`.
   One creep at a time per room, never during recovery.

@@ -111,7 +111,7 @@ const assignTo = (type: TaskType, find: (x: PoolCtx) => (_HasId & { pos: RoomPos
   };
 
 const deliver = assignTo("deliver", (x) => claimFillTarget(x.creep));
-const upgrade = assignTo("upgrade", (x) => (x.room.controller?.my ? x.room.controller : null));
+const upgrade = assignTo("upgrade_controller", (x) => (x.room.controller?.my ? x.room.controller : null));
 const build = assignTo("build", (x) => findSite(x.creep, buildPriority));
 const stockController = assignTo("stock", (x) => {
   const box = controllerContainer(x.room);
@@ -127,7 +127,7 @@ const harvesters = (x: PoolCtx) => x.holding("harvest") + x.holding("wait");
 export const WORKER_CONDITIONS: Condition[] = [
   // Emergencies.
   { name: "spawn starving, nobody delivers", when: (x) => x.carrying && x.starving && x.holding("deliver") === 0, assign: deliver },
-  { name: "nobody upgrades", when: (x) => x.carrying && x.holding("upgrade") === 0, assign: upgrade },
+  { name: "nobody upgrades", when: (x) => x.carrying && x.holding("upgrade_controller") === 0, assign: upgrade },
   // Gather.
   { name: "dropped energy", when: (x) => x.low, assign: assignTo("pickup", (x) => findDropped(x.creep)) },
   { name: "free tile at a source", when: (x) => x.low, assign: assignTo("harvest", (x) => findHarvestSpot(x.creep)) },
@@ -135,7 +135,7 @@ export const WORKER_CONDITIONS: Condition[] = [
   {
     name: "spare at a busy source",
     when: (x) => x.low && harvesters(x) < x.want.harvest,
-    assign: assignTo("wait", (x) => findWaitSpot(x.creep), () => ({ range: 2 })),
+    assign: assignTo("wait", (x) => findWaitSpot(x.creep)),
   },
   // Spend.
   {
@@ -144,14 +144,14 @@ export const WORKER_CONDITIONS: Condition[] = [
     assign: assignTo("repair", (x) => findCriticalRepair(x.room)),
   },
   { name: "spawn, extensions or towers need energy", when: (x) => x.carrying && (!x.d.haulersCover || x.starving), assign: deliver },
-  { name: "fewer than 2 upgraders", when: (x) => x.carrying && x.holding("upgrade") < 2, assign: upgrade },
+  { name: "fewer than 2 upgraders", when: (x) => x.carrying && x.holding("upgrade_controller") < 2, assign: upgrade },
   { name: "builders below share", when: (x) => x.carrying && builders(x) < x.want.build, assign: build },
   {
     name: "repairers below share",
     when: (x) => x.carrying && x.holding("repair") < x.want.repair,
     assign: assignTo("repair", (x) => findRepair(x.room), (s: Structure) => ({ until: Math.floor(s.hitsMax * REPAIR_TO) })),
   },
-  { name: "controller container has room", when: (x) => x.carrying && x.holding("upgrade") >= x.want.upgrade, assign: stockController },
+  { name: "controller container has room", when: (x) => x.carrying && x.holding("upgrade_controller") >= x.want.upgrade, assign: stockController },
   { name: "any construction", when: (x) => x.carrying, assign: build },
   { name: "upgrade", when: (x) => x.carrying, assign: upgrade },
 ];
@@ -173,7 +173,7 @@ const demandCache: Record<string, { time: number; d: Demand }> = {};
 
 function pooled(room: Room, role: string): Creep[] {
   return Object.values(Game.creeps).filter(
-    (c) => c.memory.role === role && c.memory.homeRoom === room.name && !c.memory.recycle && !c.spawning,
+    (c) => c.memory.role === role && c.memory.homeRoom === room.name && c.memory.task?.type !== "recycle_self" && !c.spawning,
   );
 }
 
@@ -281,8 +281,8 @@ function matchHaulers(room: Room, free: Creep[]): void {
 function emergencies(room: Room, workers: Creep[]): void {
   const ctrl = room.controller!;
   const urgent: TaskType[] = [];
-  if (holding(room.name, "upgrade") === 0 && ctrl.ticksToDowngrade < CONTROLLER_DOWNGRADE[ctrl.level] * DOWNGRADE_ALARM) {
-    urgent.push("upgrade");
+  if (holding(room.name, "upgrade_controller") === 0 && ctrl.ticksToDowngrade < CONTROLLER_DOWNGRADE[ctrl.level] * DOWNGRADE_ALARM) {
+    urgent.push("upgrade_controller");
   }
   if (!demand(room).haulersCover && starving(room) && holding(room.name, "deliver") === 0 && holding(room.name, "harvest") === 0) {
     urgent.push("deliver");

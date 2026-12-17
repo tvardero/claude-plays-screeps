@@ -36,7 +36,7 @@ function passing(energy: number, cap: number, over: Partial<PoolCtx> = {}, held:
 
 describe("WORKER_CONDITIONS", () => {
   it("an empty creep only gathers", () => {
-    expect(passing(0, 100, {}, { upgrade: 2 })).toEqual([
+    expect(passing(0, 100, {}, { upgrade_controller: 2 })).toEqual([
       "dropped energy",
       "free tile at a source",
       "energy in storage or containers",
@@ -46,7 +46,7 @@ describe("WORKER_CONDITIONS", () => {
 
   it("guarantees an upgrader: any carrying creep upgrades when nobody does", () => {
     expect(passing(10, 100)[0]).toBe("nobody upgrades");
-    expect(passing(100, 100, {}, { upgrade: 1 })).not.toContain("nobody upgrades");
+    expect(passing(100, 100, {}, { upgrade_controller: 1 })).not.toContain("nobody upgrades");
   });
 
   it("a starving spawn comes first", () => {
@@ -54,7 +54,7 @@ describe("WORKER_CONDITIONS", () => {
   });
 
   it("a full creep spends: critical repair, deliver, second upgrader, build share", () => {
-    const names = passing(100, 100, {}, { upgrade: 1 });
+    const names = passing(100, 100, {}, { upgrade_controller: 1 });
     expect(names.slice(0, 4)).toEqual([
       "damaged tower or spawn",
       "spawn, extensions or towers need energy",
@@ -64,12 +64,12 @@ describe("WORKER_CONDITIONS", () => {
   });
 
   it("a low creep tops up before spending, and spends when nothing is left to gather", () => {
-    const names = passing(20, 100, {}, { upgrade: 2 });
+    const names = passing(20, 100, {}, { upgrade_controller: 2 });
     expect(names.indexOf("free tile at a source")).toBeLessThan(names.indexOf("spawn, extensions or towers need energy"));
     expect(names).toContain("upgrade");
   });
 
   it("with haulers covering, workers deliver only when the spawn starves", () => {
-    expect(passing(100, 100, { d: d({ haulersCover: true }) }, { upgrade: 2 })).not.toContain("spawn, extensions or towers need energy");
+    expect(passing(100, 100, { d: d({ haulersCover: true }) }, { upgrade_controller: 2 })).not.toContain("spawn, extensions or towers need energy");
   });
 });

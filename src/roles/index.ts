@@ -1,9 +1,8 @@
 import { describeError, log } from "../core/log";
-import { bubble, go, task } from "./common";
+import { bubble, go } from "./common";
 import { cleanTraffic } from "../core/move";
 import { assignFree } from "../pools";
 import { isMined, runTask, setTask, targeting } from "../tasks";
-import { claimFillTarget } from "./logistics";
 
 type Role = (creep: Creep) => void;
 
@@ -30,21 +29,9 @@ const miner: Role = (creep) => {
   if (!creep.memory.task) {
     const room = Game.rooms[creep.memory.homeRoom] ?? creep.room;
     const src = room.find(FIND_SOURCES).find((s) => !isMined(s) && targeting(s.id) === 0) ?? room.find(FIND_SOURCES)[0];
-    if (src) setTask(creep, "mine", src);
+    if (src) setTask(creep, "infinite_mine", src);
   }
   runTask(creep);
-};
-
-/** Walks to the nearest own spawn and gets recycled for part of its energy back. */
-const recycle: Role = (creep) => {
-  task(creep, "recycle");
-  if (creep.store[RESOURCE_ENERGY] > 0) {
-    const target = claimFillTarget(creep);
-    if (target && creep.pos.isNearTo(target)) creep.transfer(target, RESOURCE_ENERGY);
-  }
-  const spawn = creep.pos.findClosestByRange(FIND_MY_SPAWNS) ?? Game.rooms[creep.memory.homeRoom]?.find(FIND_MY_SPAWNS)[0];
-  if (!spawn) return;
-  if (spawn.recycleCreep(creep) === ERR_NOT_IN_RANGE) go(creep, spawn);
 };
 
 export const roles: Record<string, Role> = {
@@ -58,7 +45,7 @@ export function runCreeps(): void {
   cleanTraffic();
   for (const creep of Object.values(Game.creeps)) {
     if (creep.spawning) continue;
-    const role = creep.memory.recycle ? recycle : roles[creep.memory.role];
+    const role = creep.memory.task?.type === "recycle_self" ? runTask : roles[creep.memory.role];
     if (!role) continue;
     try {
       role(creep);

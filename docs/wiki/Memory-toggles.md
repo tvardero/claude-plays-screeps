@@ -7,7 +7,7 @@ All are optional; leaving one unset gives the default. Changes apply on the next
 | `Memory.disabledFeatures` | string[] | `[]` | Features listed here are off in every room, whatever the RCL |
 | `Memory.visualizePaths` | boolean | `false` | Draws creep paths with RoomVisual. Costs CPU |
 | `Memory.publicSay` | boolean | `false` | Task speech bubbles are visible to other players too |
-| `Memory.creeps[name].recycle` | boolean | unset | That creep walks to the nearest spawn and is recycled |
+| `Memory.creeps[name].task` = `{ type: "recycle_self", since: Game.time }` | task | unset | That creep walks to the nearest spawn and is recycled |
 
 ## Log level
 
@@ -55,14 +55,15 @@ delete Memory.publicSay
 
 ## Recycle one creep
 
-The spawn logic also sets this flag on its own to retire outdated creeps.
+The spawn logic also gives this task on its own to retire outdated creeps. Without a `target`, the closest
+own spawn is used.
 
 ```js
-Memory.creeps["h1abc"].recycle = true
+Memory.creeps["h1abc"].task = { type: "recycle_self", since: Game.time }
 ```
 
 ## Do not edit
 
 `Memory.version`, `Memory.rooms[room].rcl`, `Memory.rooms[room].nukes` and creep `role`, `homeRoom` and
-`task` are bot state, not toggles. Changing them by hand triggers migrations, wrong level-up logs or confused
+`task` (other than the recycle task above) are bot state, not toggles. Changing them by hand triggers migrations, wrong level-up logs or confused
 creeps. To send a creep back to its free pool, `delete Memory.creeps[name].task` is safe.

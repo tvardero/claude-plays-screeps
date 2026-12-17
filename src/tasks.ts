@@ -1,15 +1,26 @@
 /**
  * Tasks. A creep's current task is `creep.memory.task`, a flat object: `type` picks the logic in `TASKS`,
- * `target` is the target's id, fixed at assignment (never re-searched), `since` the start tick, and any other field is type-specific (`range` for wait,
+ * `target` is the target's id, fixed at assignment (never re-searched), `since` the start tick, and any other field is type-specific (`x`/`y` the standing tile for wait,
  * `until` for repair). No task means the creep is free and its pool (src/pools.ts) assigns one.
  * Each task's own logic decides when it ends (`ended`); pools may also erase a task (emergencies).
  */
 import { roomIndex, structures } from "./core/cache";
 import { go } from "./core/move";
 import { bubble } from "./roles/common";
-import { controllerContainer, controllerLink, needsEnergy, sourceContainer, sourceLink } from "./roles/logistics";
+import { claimFillTarget, controllerContainer, controllerLink, needsEnergy, sourceContainer, sourceLink } from "./roles/logistics";
 
-export type TaskType = "harvest" | "wait" | "pickup" | "take" | "deliver" | "build" | "repair" | "stock" | "upgrade" | "mine";
+export type TaskType =
+  | "harvest"
+  | "wait"
+  | "pickup"
+  | "take"
+  | "deliver"
+  | "build"
+  | "repair"
+  | "stock"
+  | "upgrade_controller"
+  | "infinite_mine"
+  | "recycle_self";
 
 export type Task = NonNullable<CreepMemory["task"]>;
 type Target = _HasId & { pos: RoomPosition };
@@ -40,13 +51,14 @@ export const TASKS: Record<TaskType, TaskDef> = {
       if (c.harvest(t as Source) === ERR_NOT_IN_RANGE) go(c, t!);
     },
   },
-  /** Spare harvester waiting `range` tiles from a busy source. Ends when a tile next to it frees up. */
+  /**
+   * Spare harvester near a busy source. Walks only while 5+ tiles away; closer, it stands still on a free
+   * tile (no structure, site, creep or other object, not next to the source), kept in `x`/`y`, and steps
+   * off when that tile gets taken. Ends when a tile next to the source frees up.
+   */
   wait: {
     ended: (_c, t) => !t || (t as Source).pos.findInRange(FIND_CREEPS, 1).length < sourceSlots(t as Source),
-    run: (c, t, task) => {
-      const range = task.range ?? 2;
-      if (!c.pos.inRangeTo(t!, range)) go(c, t!, { range });
-    },
+    run: (c, t, task) => runWait(c, t as Source, task),
   },
   /** Ends when the pile is gone or the creep is full. */
   pickup: {
@@ -94,7 +106,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
    * Upgrade the controller. An empty upgrader refills from the controller link or container and keeps
    * upgrading; ends when it is empty and those are empty too.
    */
-  upgrade: {
+  upgrade_controller: {
     ended: (c, t) => !t || !(t as StructureController).my || (empty(c) && controllerStores(c.room).length === 0),
     run: (c, t) => {
       if (empty(c)) {
@@ -115,7 +127,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
    * Static miner: parks on the source's container and harvests forever (never ends); energy drops into
    * the container. With a CARRY part and a link next to it, it fills the link; it repairs its container.
    */
-  mine: {
+  infinite_mine: {
     ended: () => false,
     run: (c, t) => {
       if (!t) return;
@@ -135,7 +147,75 @@ export const TASKS: Record<TaskType, TaskDef> = {
       c.harvest(source);
     },
   },
+
+  /**
+   * Walk to the spawn in `target`, drop energy into a spawn or extension passed on the way, and get
+   * recycled. Never ends: the creep dies. Set without a target (by hand), the closest own spawn is used.
+   */
+  recycle_self: {
+    ended: () => false,
+    run: (c, t, task) => {
+      let spawn = t as StructureSpawn | null;
+      if (!spawn) {
+        const home = Game.rooms[c.memory.homeRoom];
+        spawn = c.pos.findClosestByRange(FIND_MY_SPAWNS) ?? home?.find(FIND_MY_SPAWNS)[0] ?? null;
+        if (!spawn) return;
+        task.target = spawn.id;
+      }
+      if (energy(c) > 0) {
+        const fill = claimFillTarget(c);
+        if (fill && c.pos.isNearTo(fill)) c.transfer(fill, RESOURCE_ENERGY);
+      }
+      if (spawn.recycleCreep(c) === ERR_NOT_IN_RANGE) go(c, spawn);
+    },
+  },
 };
+
+// ---- wait spot ----
+
+/** Range from the source within which a waiting creep stands still. */
+const WAIT_RANGE = 4;
+
+/** Free tile to stand on: in range 2..4 of the source, not a wall, nothing on it but this creep. */
+function freeSpot(room: Room, x: number, y: number, source: Source, self: Creep): boolean {
+  if (x < 1 || y < 1 || x > 48 || y > 48) return false;
+  const r = Math.max(Math.abs(x - source.pos.x), Math.abs(y - source.pos.y));
+  if (r < 2 || r > WAIT_RANGE) return false;
+  if (room.getTerrain().get(x, y) === TERRAIN_MASK_WALL) return false;
+  return room.lookAt(x, y).every((o) => o.type === LOOK_TERRAIN || o.type === LOOK_FLAGS || (o.type === LOOK_CREEPS && o.creep!.name === self.name));
+}
+
+function runWait(c: Creep, source: Source | null, task: Task): void {
+  if (!source) return;
+  if (c.pos.getRangeTo(source) > WAIT_RANGE) {
+    delete task.x;
+    delete task.y;
+    if (c.pos.getRangeTo(source) >= 5) return go(c, source, { range: WAIT_RANGE });
+  }
+  if (task.x !== undefined && task.y !== undefined) {
+    if (c.pos.x === task.x && c.pos.y === task.y) return; // standing still
+    if (freeSpot(c.room, task.x, task.y, source, c)) return go(c, new RoomPosition(task.x, task.y, c.room.name), { range: 0 });
+  }
+  // Pick a spot: where it stands if that is free, else the closest free tile in range.
+  if (freeSpot(c.room, c.pos.x, c.pos.y, source, c)) {
+    task.x = c.pos.x;
+    task.y = c.pos.y;
+    return;
+  }
+  let best: { x: number; y: number; d: number } | null = null;
+  for (let dx = -WAIT_RANGE; dx <= WAIT_RANGE; dx++) {
+    for (let dy = -WAIT_RANGE; dy <= WAIT_RANGE; dy++) {
+      const x = source.pos.x + dx;
+      const y = source.pos.y + dy;
+      const d = Math.max(Math.abs(x - c.pos.x), Math.abs(y - c.pos.y));
+      if ((!best || d < best.d) && freeSpot(c.room, x, y, source, c)) best = { x, y, d };
+    }
+  }
+  if (!best) return;
+  task.x = best.x;
+  task.y = best.y;
+  go(c, new RoomPosition(best.x, best.y, c.room.name), { range: 0 });
+}
 
 // ---- source bookkeeping ----
 
@@ -173,7 +253,7 @@ function count(c: Creep, t: Task | undefined, k: number): void {
   const key = `${c.memory.homeRoom}:${t.type}`;
   census.byType.set(key, (census.byType.get(key) ?? 0) + k);
   if (t.target) census.byTarget.set(t.target, (census.byTarget.get(t.target) ?? 0) + k);
-  if (t.type === "mine" && t.target) census.mined.add(t.target);
+  if (t.type === "infinite_mine" && t.target) census.mined.add(t.target);
 }
 
 /** Creeps of this home room holding a task of this type now. */

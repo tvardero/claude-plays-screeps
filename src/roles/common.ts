@@ -3,29 +3,26 @@ export { cleanTraffic, go } from "../core/move";
 
 export const TASK_ICONS: Record<string, string> = {
   harvest: "⛏",
-  mine: "⛏",
+  infinite_mine: "⛏",
   deliver: "🚚",
   haul: "📥",
   build: "🔨",
   repair: "🔧",
-  upgrade: "⚡",
+  upgrade_controller: "⚡",
   stock: "📦",
   pickup: "🫳",
   take: "🔋",
   idle: "💤",
   wait: "⏳",
-  recycle: "♻",
+  recycle_self: "♻",
 };
+
+/** Short bubble words for long task names. */
+const LABELS: Record<string, string> = { upgrade_controller: "upgrade", infinite_mine: "mine", recycle_self: "recycle" };
 
 /** Bubble text: emoji plus task name, cut to say()'s 10-character limit. */
 export function bubble(name: string): string {
   const icon = TASK_ICONS[name];
-  return (icon ? `${icon} ${name}` : name).slice(0, 10);
-}
-
-/** Records a simple task (miners, haulers, recycling) and shows a speech bubble only when it changes. */
-export function task(creep: Creep, name: string): void {
-  if (creep.memory.task?.type === name) return;
-  creep.memory.task = { type: name, since: Game.time };
-  creep.say(bubble(name), Memory.publicSay ?? false);
+  const label = LABELS[name] ?? name;
+  return (icon ? `${icon} ${label}` : label).slice(0, 10);
 }
