@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { migrateCreep } from "../src/core/memory";
 
-describe("migrateCreep (v11)", () => {
+describe("migrateCreep (v12)", () => {
   it("renames room, drops job fields and keeps a current worker task", () => {
     const task = { type: "build", id: "s1", since: 5 };
     expect(migrateCreep({ role: "worker", room: "E6S27", job: "build", jobSince: 3, working: true, task }, 10)).toEqual({
@@ -51,5 +51,13 @@ describe("migrateCreep (v11)", () => {
   it("turns a v10 wait with its tile into harvest", () => {
     const wait = { type: "wait", target: "s", since: 1, x: 3, y: 4 };
     expect(migrateCreep({ role: "worker", homeRoom: "R", task: wait }, 10).task).toEqual({ type: "harvest", target: "s", since: 1 });
+  });
+
+  it("turns stock into deliver", () => {
+    expect(migrateCreep({ role: "hauler", homeRoom: "R", task: { type: "stock", target: "b", since: 1 } }, 10).task).toEqual({
+      type: "deliver",
+      target: "b",
+      since: 1,
+    });
   });
 });

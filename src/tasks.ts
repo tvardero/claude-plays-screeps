@@ -15,7 +15,7 @@ export type TaskType =
   | "deliver"
   | "build"
   | "repair"
-  | "stock"
+  | "emergency_deliver"
   | "upgrade_controller"
   | "infinite_mine"
   | "recycle_self";
@@ -63,11 +63,22 @@ export const TASKS: Record<TaskType, TaskDef> = {
       if (c.withdraw(t as StructureContainer, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
     },
   },
-  /** Fill a spawn, extension or tower. Ends when the creep is empty or the target needs nothing more. */
+  /**
+   * Put energy into the target: a spawn, extension or tower (ends when it needs nothing more after other
+   * carriers' claims), or a stockpile, the controller container or storage (ends when full). Also ends
+   * when the creep is empty.
+   */
   deliver: {
-    ended: (c, t) => !t || empty(c) || needsEnergy(t as StructureExtension, c) <= 0,
+    ended: (c, t) => !t || empty(c) || (isFillable(t) ? needsEnergy(t, c) <= 0 : (t as StructureContainer).store.getFreeCapacity(RESOURCE_ENERGY) === 0),
     run: (c, t) => {
       if (c.transfer(t as StructureExtension, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
+    },
+  },
+  /** Top up a spawn or tower that is below its minimum (`EMERGENCY_MIN`). Ends at the minimum or when empty. */
+  emergency_deliver: {
+    ended: (c, t) => !t || empty(c) || (t as StructureSpawn).store[RESOURCE_ENERGY] >= emergencyMin(t as StructureSpawn),
+    run: (c, t) => {
+      if (c.transfer(t as StructureSpawn, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
     },
   },
   /** Ends when the creep is empty or the site is finished. */
@@ -82,13 +93,6 @@ export const TASKS: Record<TaskType, TaskDef> = {
     ended: (c, t, task) => !t || empty(c) || (t as Structure).hits >= (task.until ?? (t as Structure).hitsMax),
     run: (c, t) => {
       if (c.repair(t as Structure) === ERR_NOT_IN_RANGE) go(c, t!, { range: 3 });
-    },
-  },
-  /** Put energy into a container or storage. Ends when the creep is empty or the target is full. */
-  stock: {
-    ended: (c, t) => !t || empty(c) || (t as StructureContainer).store.getFreeCapacity(RESOURCE_ENERGY) === 0,
-    run: (c, t) => {
-      if (c.transfer(t as StructureContainer, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
     },
   },
   /**
@@ -159,6 +163,42 @@ export const TASKS: Record<TaskType, TaskDef> = {
     },
   },
 };
+
+// ---- delivery targets ----
+
+type Fillable = StructureSpawn | StructureExtension | StructureTower;
+function isFillable(t: unknown): t is Fillable {
+  const type = (t as Structure).structureType;
+  return type === STRUCTURE_SPAWN || type === STRUCTURE_EXTENSION || type === STRUCTURE_TOWER;
+}
+
+/**
+ * Minimum energy a spawn or tower should hold: a spawn its full 300 (a basic creep, and it regenerates
+ * only below that), a tower 500 (enough to keep firing and healing through an attack). Pure.
+ */
+export const EMERGENCY_MIN = { spawn: 300, tower: 500 };
+export function emergencyMin(s: { structureType: string; store: { getCapacity(r: ResourceConstant): number | null } }): number {
+  const cap = s.store.getCapacity(RESOURCE_ENERGY) ?? 0;
+  return Math.min(cap, s.structureType === STRUCTURE_TOWER ? EMERGENCY_MIN.tower : EMERGENCY_MIN.spawn);
+}
+
+/** Closest own spawn or tower below its minimum that nobody is already topping up. */
+export function findEmergencyDeliver(creep: Creep): StructureSpawn | StructureTower | null {
+  const room = creep.room;
+  const low = [
+    ...structures<StructureSpawn>(room, STRUCTURE_SPAWN),
+    ...structures<StructureTower>(room, STRUCTURE_TOWER),
+  ].filter((s) => s.my && s.store[RESOURCE_ENERGY] < emergencyMin(s) && targeting(s.id) === 0);
+  return creep.pos.findClosestByRange(low);
+}
+
+/** Closest stockpile with room: the controller container, else storage. */
+export function findStockpile(creep: Creep): StructureContainer | StructureStorage | null {
+  const box = controllerContainer(creep.room);
+  if (box && box.store.getFreeCapacity(RESOURCE_ENERGY) > 0) return box;
+  const st = creep.room.storage;
+  return st && st.store.getFreeCapacity(RESOURCE_ENERGY) > 0 ? st : null;
+}
 
 // ---- source bookkeeping ----
 
@@ -297,7 +337,7 @@ export function findStore(creep: Creep): StructureStorage | StructureContainer |
   return creep.pos.findClosestByRange(stores);
 }
 
-/** Damaged own tower or spawn, most damaged first. */
+/** Damaged own tower or spawn, most damaged first, nobody repairing it yet. */
 export function findCriticalRepair(room: Room): StructureTower | StructureSpawn | null {
   const damaged = [
     ...structures<StructureTower>(room, STRUCTURE_TOWER),
@@ -306,12 +346,39 @@ export function findCriticalRepair(room: Room): StructureTower | StructureSpawn 
   return damaged.length ? damaged.reduce((a, b) => (a.hits / a.hitsMax <= b.hits / b.hitsMax ? a : b)) : null;
 }
 
-/** Roads and containers below `below` of their hits, most damaged first. */
-export function findRepair(room: Room, below = 0.6): Structure | null {
-  const damaged = [...structures(room, STRUCTURE_ROAD), ...structures(room, STRUCTURE_CONTAINER)].filter(
-    (s) => s.hits < s.hitsMax * below && targeting(s.id) === 0,
+/** Structures that lose hits on their own. Walls are left alone (kept as they are, never repaired). */
+const DECAYING = new Set<string>([STRUCTURE_ROAD, STRUCTURE_CONTAINER, STRUCTURE_RAMPART]);
+/** Decaying structures are picked below this share of hits (ramparts below `RAMPART_MIN` hits). */
+export const DECAY_REPAIR_BELOW = 0.6;
+export const DECAY_REPAIR_TO = 0.9;
+export const RAMPART_MIN = 10000;
+export const RAMPART_TO = 20000;
+
+/** Closest damaged non-decaying structure (extensions, storage, links, ...) nobody is repairing yet. */
+export function findRepair(creep: Creep): Structure | null {
+  const damaged = roomStructures(creep.room).filter(
+    (s) => !DECAYING.has(s.structureType) && s.structureType !== STRUCTURE_WALL && s.hits < s.hitsMax && targeting(s.id) === 0,
   );
-  return damaged.length ? damaged.reduce((a, b) => (a.hits / a.hitsMax <= b.hits / b.hitsMax ? a : b)) : null;
+  return creep.pos.findClosestByRange(damaged);
+}
+
+/** Closest road, container or rampart below its threshold, nobody repairing it yet; with the hits to reach. */
+export function findDecayRepair(creep: Creep): { target: Structure; until: number } | null {
+  const damaged = roomStructures(creep.room).filter(
+    (s) =>
+      DECAYING.has(s.structureType) &&
+      targeting(s.id) === 0 &&
+      (s.structureType === STRUCTURE_RAMPART ? s.hits < RAMPART_MIN : s.hits < s.hitsMax * DECAY_REPAIR_BELOW),
+  );
+  const target = creep.pos.findClosestByRange(damaged);
+  if (!target) return null;
+  const until = target.structureType === STRUCTURE_RAMPART ? RAMPART_TO : Math.floor(target.hitsMax * DECAY_REPAIR_TO);
+  return { target, until };
+}
+
+/** Own (or ownerless) structures in the room. */
+function roomStructures(room: Room): Structure[] {
+  return room.find(FIND_STRUCTURES, { filter: (s) => !("my" in s) || (s as OwnedStructure).my });
 }
 
 /** Closest construction site of the most urgent type. */

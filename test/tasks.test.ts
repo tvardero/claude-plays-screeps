@@ -30,7 +30,7 @@ describe("TASKS end inside their own logic", () => {
   });
 
   it("ends when the target is gone; infinite_mine never ends", () => {
-    for (const t of ["harvest", "pickup", "take", "build", "repair", "stock", "upgrade_controller"] as const) {
+    for (const t of ["harvest", "pickup", "take", "build", "repair", "emergency_deliver", "upgrade_controller"] as const) {
       expect(TASKS[t].ended(creep(10, 40), null, task())).toBe(true);
     }
     expect(TASKS.infinite_mine.ended(creep(0, 0), null, task())).toBe(false);

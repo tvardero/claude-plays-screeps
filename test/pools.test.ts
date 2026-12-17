@@ -1,76 +1,66 @@
 import { describe, expect, it } from "vitest";
-import { allocate, type Demand, type PoolCtx, WORKER_CONDITIONS } from "../src/pools";
-import type { TaskType } from "../src/tasks";
-
-const d = (over: Partial<Demand> = {}): Demand => ({ harvestSlots: 4, haulersCover: false, buildRemaining: 0, repairHits: 0, ...over });
-const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
-
-describe("allocate", () => {
-  it("harvest tiles first, one upgrader, the rest by work", () => {
-    const a = allocate(9, d({ harvestSlots: 5, buildRemaining: 13000 }));
-    expect(a).toEqual({ harvest: 5, build: 3, repair: 0, upgrade: 1 });
-    expect(sum(a)).toBe(9);
-  });
-
-  it("everyone else upgrades with no other work", () => {
-    expect(allocate(3, d({ haulersCover: true }))).toEqual({ harvest: 0, build: 0, repair: 0, upgrade: 3 });
-  });
-});
+import { HAULER_CONDITIONS, LOW_SHARE, type PoolCtx, WORKER_CONDITIONS } from "../src/pools";
+import { emergencyMin, type TaskType } from "../src/tasks";
 
 /** Names of conditions whose `when` passes, in order (targets need game objects). */
-function passing(energy: number, cap: number, over: Partial<PoolCtx> = {}, held: Partial<Record<TaskType, number>> = {}): string[] {
+function passing(energy: number, cap: number, held: Partial<Record<TaskType, number>> = {}): string[] {
   const x = {
     room: {} as Room,
     creep: {} as Creep,
-    empty: energy === 0,
     carrying: energy > 0,
-    low: energy < cap / 2,
-    starving: false,
-    d: d(),
+    low: energy < cap * LOW_SHARE,
     holding: (t: TaskType) => held[t] ?? 0,
-    want: { harvest: 4, build: 1, repair: 0, upgrade: 1 },
-    ...over,
   } as PoolCtx;
   return WORKER_CONDITIONS.filter((c) => c.when(x)).map((c) => c.name);
 }
 
 describe("WORKER_CONDITIONS", () => {
-  it("an empty creep only gathers", () => {
-    expect(passing(0, 100, {}, { upgrade_controller: 2 })).toEqual([
+  it("an empty creep only gathers: dropped, remains, harvest, then stores", () => {
+    expect(passing(0, 100)).toEqual([
       "dropped energy",
       "tombstone or ruin with energy",
-      "free tile at a source (+1)",
-      "energy in storage or containers",
+      "harvesters below free tiles + 1",
+      "closest storage or container with energy",
     ]);
   });
 
-  it("a carrying creep with nobody upgrading reaches the normal upgrade rule after spawn and towers", () => {
-    const names = passing(100, 100);
-    expect(names.indexOf("fewer than 2 upgraders")).toBe(names.indexOf("spawn or towers need energy") + 1);
-  });
-
-  it("a starving spawn comes first", () => {
-    expect(passing(10, 100, { starving: true })[0]).toBe("spawn starving, nobody delivers");
-  });
-
-  it("a full creep spends: critical repair, spawn and towers, second upgrader, extensions, build share", () => {
-    const names = passing(100, 100, {}, { upgrade_controller: 1 });
-    expect(names.slice(0, 5)).toEqual([
+  it("a full creep spends in the person's order", () => {
+    expect(passing(100, 100)).toEqual([
       "damaged tower or spawn",
-      "spawn or towers need energy",
+      "spawn or tower below minimum",
       "fewer than 2 upgraders",
-      "extensions need energy",
-      "builders below share",
+      "spawn, tower or extension not full",
+      "construction site",
+      "damaged non-decaying structure",
+      "worn road, container or rampart",
+      "upgrade",
     ]);
+  });
+
+  it("skips the upgrader rule with 2 upgraders", () => {
+    expect(passing(100, 100, { upgrade_controller: 2 })).not.toContain("fewer than 2 upgraders");
   });
 
   it("a low creep tops up before spending, and spends when nothing is left to gather", () => {
-    const names = passing(20, 100, {}, { upgrade_controller: 2 });
-    expect(names.indexOf("free tile at a source (+1)")).toBeLessThan(names.indexOf("spawn or towers need energy"));
+    expect(passing(30, 100)[0]).toBe("damaged tower or spawn");
+    const names = passing(20, 100);
+    expect(names.indexOf("harvesters below free tiles + 1")).toBeLessThan(names.indexOf("damaged tower or spawn"));
     expect(names).toContain("upgrade");
   });
 
-  it("with haulers covering, workers deliver only when the spawn starves", () => {
-    expect(passing(100, 100, { d: d({ haulersCover: true }) }, { upgrade_controller: 2 })).not.toContain("extensions need energy");
+  it("haulers: emergency, fill, stockpile", () => {
+    expect(HAULER_CONDITIONS.map((c) => c.name)).toEqual([
+      "spawn or tower below minimum",
+      "spawn, tower or extension not full",
+      "controller container or storage has room",
+    ]);
+  });
+});
+
+describe("emergencyMin", () => {
+  const s = (structureType: string, cap: number) => ({ structureType, store: { getCapacity: () => cap } });
+  it("spawn 300, tower 500", () => {
+    expect(emergencyMin(s("spawn", 300))).toBe(300);
+    expect(emergencyMin(s("tower", 1000))).toBe(500);
   });
 });

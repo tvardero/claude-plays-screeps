@@ -14,6 +14,8 @@ Object.assign(g, {
   STRUCTURE_CONTAINER: "container",
   STRUCTURE_RAMPART: "rampart",
   STRUCTURE_EXTENSION: "extension",
+  STRUCTURE_TOWER: "tower",
+  STRUCTURE_SPAWN: "spawn",
   MAX_CREEP_SIZE: 50,
   CARRY_CAPACITY: 50,
   SPAWN_ENERGY_CAPACITY: 300,

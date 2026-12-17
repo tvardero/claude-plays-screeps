@@ -12,7 +12,7 @@ which features a level-up enabled. Turn a feature off from the console with
 | --- | --- | --- | --- |
 | `extensions` | 1 | 2 | Extension sites around the spawn |
 | `sourceContainers` | 1 | 2 | A container next to each source |
-| `controllerContainer` | 1 | 2 | A container 2 tiles from the controller, stocked by delivery workers and haulers |
+| `controllerContainer` | 1 | 2 | A container 2 tiles from the controller, filled by haulers (deliver to stockpile) |
 | `towers` | 1 | 3 | Tower sites next to the spawn |
 | `roads` | 1 | 3 | Roads from the spawn to the containers |
 | `staticMining` | 2 | 2 | Miners and haulers once a source has a container (see [Economy](Economy)) |
