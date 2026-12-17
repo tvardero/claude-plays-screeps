@@ -6,7 +6,6 @@
  * Haulers: each pickup goes to the closest free empty hauler; carrying haulers run `HAULER_CONDITIONS`.
  * Miners are not pooled: their `infinite_mine` task never ends.
  */
-import { wallsToDismantle } from "./construction";
 import { buildPriority } from "./construction/layout";
 import { isCriticalRoom, mayRun, noteShed, roomsByImportance } from "./core/budget";
 import { claimFillTarget } from "./roles/logistics";
@@ -156,11 +155,6 @@ export const WORKER_CONDITIONS: Condition[] = [
   { name: "closest dropped energy, tombstone or ruin", when: (x) => x.low && !x.virtual, find: loose },
   { name: "harvesters below free tiles + 1", when: (x) => x.low, find: harvestPick },
   // Dismantling needs no energy and yields some: a gather task.
-  {
-    name: "unneeded leftover wall",
-    when: (x) => x.low,
-    find: to("dismantle", (_x, c) => c.pos.findClosestByRange(wallsToDismantle(c.room).filter((w) => targeting(w.id) === 0))),
-  },
   { name: "closest storage or container with energy", when: (x) => x.low, find: to("take", (_x, c) => findStore(c)) },
   // Spend.
   { name: "damaged tower or spawn", when: (x) => x.carrying, find: to("repair", (x) => findCriticalRepair(x.room)) },

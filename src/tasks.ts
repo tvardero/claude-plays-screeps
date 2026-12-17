@@ -17,7 +17,6 @@ export type TaskType =
   | "deliver"
   | "build"
   | "repair"
-  | "dismantle"
   | "emergency_deliver"
   | "stockpile"
   | "upgrade_controller"
@@ -134,14 +133,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
       if (c.build(t as ConstructionSite) === ERR_NOT_IN_RANGE) go(c, t!, { range: 3 });
     },
   },
-  /** Take down a structure (a leftover wall in no barrier line). Ends when it is gone or the creep is full. */
-  dismantle: {
-    then: "spend",
-    ended: (c, t) => !t || full(c),
-    run: (c, t) => {
-      if (c.dismantle(t as Structure) === ERR_NOT_IN_RANGE) go(c, t!);
-    },
-  },
+
   /** Ends when the creep is empty or the structure reaches `until` hits. */
   repair: {
     then: "gather",
@@ -695,7 +687,8 @@ export function findDecayRepair(creep: Creep): { target: Structure; until: numbe
  */
 export function findBarrierRepair(room: Room, critical: boolean): { target: Structure; until: number } | null {
   const limit = critical ? (goal: number) => Math.min(BARRIER_CRITICAL, goal) : (goal: number) => goal * BARRIER_TOPUP_BELOW;
-  const b = weakestBarrier(room, limit, (s) => targeting(s.id) > 0);
+  // Only ramparts decay, so only they are urgent; walls wait for the top-up rule.
+  const b = weakestBarrier(room, limit, (s) => targeting(s.id) > 0, critical);
   return b ? { target: b.target, until: b.goal } : null;
 }
 

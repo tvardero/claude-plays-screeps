@@ -64,7 +64,7 @@ describe("pickTowerSpots", () => {
 
 describe("barrierTarget", () => {
   it("scales with RCL and caps without a storage reserve", () => {
-    expect(barrierTarget(2, 0)).toBe(0);
+    expect(barrierTarget(1, 0)).toBe(0);
     expect(barrierTarget(3, 0)).toBe(20_000);
     expect(barrierTarget(7, 0)).toBe(LEAN_TARGET);
     expect(barrierTarget(7, 100_000)).toBe(1_500_000);

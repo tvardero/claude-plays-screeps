@@ -94,6 +94,9 @@ export const BUILD_PRIORITY: Record<string, number> = {
   container: 3,
   storage: 4,
   road: 9,
+  // Barriers after roads: cheap to build (1 energy) but the line matters less than income.
+  rampart: 10,
+  constructedWall: 10,
 };
 
 export function buildPriority(type: string): number {

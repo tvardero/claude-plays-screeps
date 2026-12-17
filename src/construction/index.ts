@@ -573,7 +573,7 @@ export function innerTiles(roomName: string): Set<string> {
   return keys;
 }
 
-/** Leftover walls still standing that the defense plan marked for dismantling (gated by `dismantleWalls`). */
+/** Leftover walls still standing that the defense plan marked for removal (gated by `dismantleWalls`). */
 export function wallsToDismantle(room: Room): StructureWall[] {
   const d = plans[room.name]?.defense;
   if (!d?.dismantle?.length || !isEnabled(room, "dismantleWalls")) return [];

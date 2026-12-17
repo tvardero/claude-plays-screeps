@@ -24,7 +24,6 @@ describe("WORKER_CONDITIONS", () => {
       "empty and near end of life",
       "closest dropped energy, tombstone or ruin",
       "harvesters below free tiles + 1",
-      "unneeded leftover wall",
       "closest storage or container with energy",
     ]);
   });

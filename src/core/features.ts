@@ -20,10 +20,10 @@ export const FEATURES = {
   staticMining: { stage: 2, minRcl: 2, description: "5-WORK miners on source containers, haulers sized by distance" },
   storage: { stage: 2, minRcl: 4, description: "storage site next to the spawn; haulers stock it" },
   links: { stage: 2, minRcl: 5, description: "controller and source links; source links send to the controller" },
-  barriers: { stage: 3, minRcl: 3, description: "walls on the min-cut line between exits and the core, ramparts where exit roads cross it" },
+  barriers: { stage: 3, minRcl: 2, description: "walls on the min-cut line between exits and the core, ramparts where exit roads cross it" },
   exitRoads: { stage: 3, minRcl: 3, description: "roads from the spawn to each exit side" },
-  dismantleWalls: { stage: 3, minRcl: 3, description: "workers dismantle cheap leftover walls that are in no barrier line" },
-  coreRamparts: { stage: 3, minRcl: 3, description: "ramparts over spawn, towers, storage and terminal" },
+  dismantleWalls: { stage: 3, minRcl: 2, description: "destroy() cheap leftover walls that are in no barrier line (no creep time, no energy back)" },
+  coreRamparts: { stage: 3, minRcl: 2, description: "ramparts over spawn, towers, storage and terminal" },
   towerTargeting: { stage: 3, minRcl: 3, description: "towers focus the top threat they can out-damage, repair barriers to the RCL target" },
 } satisfies Record<string, Feature>;
 

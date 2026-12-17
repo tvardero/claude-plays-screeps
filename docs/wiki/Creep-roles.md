@@ -50,12 +50,11 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | 0 | Empty, ticks to live under 75 (200 or 5% of 1500, whichever is lower) | recycle_self (even if another creep is already recycling) |
 | 1 | Low, the closest dropped energy, tombstone or ruin worth the trip | pickup (drop) or take (tombstone, ruin) |
 | 2 | Low, a non-exhausted, not statically mined source has fewer harvesters than free tiles + 1 | harvest |
-| 3 | Low, a leftover wall in no barrier line marked for dismantling | dismantle (needs no energy and yields some; ends when it is gone or the creep is full) |
 | 4 | Low, otherwise | take from the closest storage or container with energy |
 | 5 | Carrying, damaged tower or spawn | repair (to full) |
 | 6 | Carrying, spawns plus extensions under 300 (target: spawn), or a tower under 500 | emergency_deliver |
 | 7 | Carrying, a dangerous hostile in the room and a tower not full | deliver (towers only, filled to the brim) |
-| 8 | Carrying, an own rampart, planned or kept wall under 5k hits (or under the RCL target if lower) | repair (to the RCL target) |
+| 8 | Carrying, an own rampart under 5k hits (or under the RCL target if lower; ramparts decay, walls do not) | repair (to the RCL target) |
 | 9 | Carrying, fewer than 2 creeps with an upgrade_controller task (current or planned next) | upgrade_controller |
 | 10 | Carrying, a spawn or extension not full, or a tower below 80% | deliver (closest; towers filled to full) |
 | 11 | Carrying, a construction site | build (most urgent type, then closest) |

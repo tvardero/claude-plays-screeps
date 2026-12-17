@@ -10,7 +10,7 @@ import { innerTiles, plannedWalls } from "./construction";
 export const BARRIER_TARGET: Record<number, number> = {
   0: 0,
   1: 0,
-  2: 0,
+  2: 5_000,
   3: 20_000,
   4: 50_000,
   5: 150_000,
@@ -21,7 +21,7 @@ export const BARRIER_TARGET: Record<number, number> = {
 /** Above this target, keep growing only while storage holds `STORAGE_RESERVE` energy (income first). */
 export const LEAN_TARGET = 150_000;
 export const STORAGE_RESERVE = 50_000;
-/** A barrier below this is about to be lost (fresh ramparts start at 1 hit and decay 300 per 100 ticks). */
+/** A rampart below this is about to be lost (fresh ramparts start at 1 hit and decay 300 per 100 ticks). Walls never decay. */
 export const BARRIER_CRITICAL = 5_000;
 /** Barriers are topped up once below this share of the target. */
 export const BARRIER_TOPUP_BELOW = 0.75;
@@ -62,12 +62,14 @@ export function weakestBarrier(
   room: Room,
   limit: (goal: number) => number,
   skip?: (s: Structure) => boolean,
+  rampartsOnly = false,
 ): BarrierPick | null {
   const target = roomBarrierTarget(room);
   if (target <= 0) return null;
   const inner = innerTiles(room.name);
   let best: BarrierPick | null = null;
   for (const b of barriers(room)) {
+    if (rampartsOnly && b.structureType !== STRUCTURE_RAMPART) continue;
     const goal = inner.has(`${b.pos.x},${b.pos.y}`) ? Math.floor(target * INNER_SHARE) : target;
     if (b.hits >= limit(goal) || (skip && skip(b))) continue;
     if (!best || b.hits < best.target.hits) best = { target: b, goal };

@@ -1,6 +1,7 @@
 import { safeModeTried } from "./history";
 import { structures } from "./core/cache";
 import { log } from "./core/log";
+import { wallsToDismantle } from "./construction";
 import { BARRIER_CRITICAL, BARRIER_TOPUP_BELOW, weakestBarrier } from "./barriers";
 import { type Hostile, pickTarget } from "./threat";
 
@@ -95,6 +96,21 @@ function toHostile(c: Creep): Hostile {
   return { id: c.id, x: c.pos.x, y: c.pos.y, hits: c.hits, body: c.body };
 }
 
+/**
+ * Removes leftover walls in no barrier line with `destroy()` (allowed for any structure in an owned room;
+ * no creep time, no energy back; refused while hostiles are in the room). Every 100 ticks.
+ */
+export function clearStrayWalls(): void {
+  if (Game.time % 100 !== 50) return;
+  for (const room of Object.values(Game.rooms)) {
+    if (!room.controller?.my || room.find(FIND_HOSTILE_CREEPS).length > 0) continue;
+    for (const w of wallsToDismantle(room)) {
+      const res = w.destroy();
+      log.info("defense", `${room.name}: destroyed stray wall at ${w.pos.x},${w.pos.y} -> ${res}`);
+    }
+  }
+}
+
 /** Towers focus fire, heal and repair; safe mode as the last resort. */
 export function runDefense(): void {
   for (const room of Object.values(Game.rooms)) {
@@ -146,7 +162,7 @@ export function runDefense(): void {
         continue;
       }
       // Barriers about to be lost at any range; top-ups only close by, where tower repair is efficient.
-      const critical = weakestBarrier(room, (g) => Math.min(BARRIER_CRITICAL, g));
+      const critical = weakestBarrier(room, (g) => Math.min(BARRIER_CRITICAL, g), undefined, true);
       if (critical) {
         tower.repair(critical.target);
         continue;
