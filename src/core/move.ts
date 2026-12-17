@@ -1,0 +1,107 @@
+/**
+ * Movement with paths cached in the global heap instead of creep Memory (moveTo's `_move`),
+ * and one cached CostMatrix per room shared by every creep.
+ */
+const PATH_STYLE: PolyStyle = { stroke: "#ffffff", opacity: 0.25, lineStyle: "dashed" };
+/** Ticks without moving (and no fatigue) before a creep repaths around other creeps. */
+const STUCK_TICKS = 2;
+/** Matrix rebuilt after this many ticks, or when the room's structure count changes. */
+const MATRIX_TTL = 500;
+
+interface Traffic {
+  x: number;
+  y: number;
+  stuck: number;
+  dest?: string;
+  path?: RoomPosition[];
+}
+
+const traffic: Record<string, Traffic> = {};
+const matrices: Record<string, { time: number; count: number; matrix: CostMatrix }> = {};
+
+export function roomMatrix(roomName: string): CostMatrix | undefined {
+  const room = Game.rooms[roomName];
+  if (!room) return undefined;
+  const all = room.find(FIND_STRUCTURES);
+  const hit = matrices[roomName];
+  if (hit && hit.count === all.length && Game.time - hit.time < MATRIX_TTL) return hit.matrix;
+  const matrix = new PathFinder.CostMatrix();
+  for (const s of all) {
+    if (s.structureType === STRUCTURE_ROAD) {
+      if (matrix.get(s.pos.x, s.pos.y) === 0) matrix.set(s.pos.x, s.pos.y, 1);
+    } else if (
+      s.structureType !== STRUCTURE_CONTAINER &&
+      !(s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my)
+    ) {
+      matrix.set(s.pos.x, s.pos.y, 255);
+    }
+  }
+  matrices[roomName] = { time: Game.time, count: all.length, matrix };
+  return matrix;
+}
+
+function withCreeps(roomName: string): CostMatrix | boolean {
+  const base = roomMatrix(roomName);
+  if (!base) return false;
+  const m = base.clone();
+  for (const c of Game.rooms[roomName].find(FIND_CREEPS)) m.set(c.pos.x, c.pos.y, 255);
+  for (const c of Game.rooms[roomName].find(FIND_POWER_CREEPS)) m.set(c.pos.x, c.pos.y, 255);
+  return m;
+}
+
+function search(creep: Creep, goal: RoomPosition, range: number, avoidCreeps: boolean): RoomPosition[] {
+  const res = PathFinder.search(
+    creep.pos,
+    { pos: goal, range },
+    {
+      plainCost: 2,
+      swampCost: 10,
+      maxOps: 4000,
+      roomCallback: (name) => (avoidCreeps ? withCreeps(name) : (roomMatrix(name) ?? false)),
+    },
+  );
+  return res.path;
+}
+
+export interface GoOpts {
+  /** Stop this far from the target (default 1). */
+  range?: number;
+}
+
+/** Moves toward `target` along a heap-cached path; repaths when the target changes or the creep is stuck. */
+export function go(creep: Creep, target: RoomPosition | { pos: RoomPosition }, opts: GoOpts = {}): void {
+  const goal = target instanceof RoomPosition ? target : target.pos;
+  const range = opts.range ?? 1;
+  if (creep.pos.inRangeTo(goal, range) && creep.pos.roomName === goal.roomName) return;
+
+  const t = (traffic[creep.name] ??= { x: -1, y: -1, stuck: 0 });
+  if (t.x === creep.pos.x && t.y === creep.pos.y) {
+    if (creep.fatigue === 0) t.stuck++;
+  } else t.stuck = 0;
+  t.x = creep.pos.x;
+  t.y = creep.pos.y;
+
+  const dest = `${goal.roomName}:${goal.x},${goal.y}:${range}`;
+  const stuck = t.stuck >= STUCK_TICKS;
+  if (!t.path || t.dest !== dest || stuck) {
+    t.path = search(creep, goal, range, stuck);
+    t.dest = dest;
+    if (stuck) t.stuck = 0;
+  }
+  let res = creep.moveByPath(t.path);
+  if (res === ERR_NOT_FOUND) {
+    t.path = search(creep, goal, range, false);
+    res = creep.moveByPath(t.path);
+  }
+  if (Memory.visualizePaths && t.path.length > 0) {
+    creep.room.visual.poly(
+      t.path.filter((p) => p.roomName === creep.room.name),
+      PATH_STYLE,
+    );
+  }
+}
+
+/** Drops heap state of dead creeps. */
+export function cleanTraffic(): void {
+  for (const name in traffic) if (!(name in Game.creeps)) delete traffic[name];
+}

@@ -34,9 +34,14 @@ interface StatsHeap {
   processes: TickStats["processes"];
   history: TickStats[];
   lastTime: number;
+  /** CPU summed per process (and "total") over the current history window. */
+  window: Record<string, number>;
+  windowTicks: number;
 }
 
-const heap: StatsHeap = { processes: {}, history: [], lastTime: -1 };
+const heap: StatsHeap = { processes: {}, history: [], lastTime: -1, window: {}, windowTicks: 0 };
+
+const round = (n: number) => Math.round(n * 100) / 100;
 
 function resetIfNewTick(): void {
   if (heap.lastTime !== Game.time) {
@@ -47,7 +52,8 @@ function resetIfNewTick(): void {
 
 export function recordProcess(name: string, cpu: number, status: string): void {
   resetIfNewTick();
-  heap.processes[name] = { cpu: Math.round(cpu * 100) / 100, status };
+  heap.processes[name] = { cpu: round(cpu), status };
+  heap.window[name] = (heap.window[name] ?? 0) + cpu;
 }
 
 export function collectStats(): TickStats {
@@ -90,8 +96,15 @@ export function collectStats(): TickStats {
 
 export function writeStats(): void {
   const current = collectStats();
+  heap.window.total = (heap.window.total ?? 0) + current.cpu.used;
+  heap.windowTicks++;
   if (Game.time % HISTORY_INTERVAL === 0) {
-    heap.history.push({ ...current, processes: {} });
+    // History samples carry per-process CPU averaged over the window, not one tick's snapshot.
+    const avg: TickStats["processes"] = {};
+    for (const [name, sum] of Object.entries(heap.window)) avg[name] = { cpu: round(sum / heap.windowTicks), status: "avg" };
+    heap.window = {};
+    heap.windowTicks = 0;
+    heap.history.push({ ...current, processes: avg });
     if (heap.history.length > HISTORY_LENGTH) heap.history.shift();
   }
   RawMemory.segments[STATS_SEGMENT] = JSON.stringify({ current, history: heap.history });
