@@ -1,0 +1,58 @@
+# Notes for Claude
+
+Screeps bot in TypeScript. Goal: expand as far as possible with strong economy, defense,
+offense and trading, within CPU and memory limits. The colony must always survive.
+
+## Game
+
+- Official MMO, **shard3**, home room **E6S27**. 20 CPU, no subscription.
+- Live code is on branch `default` (active world).
+- ToS: one account only, no bug exploits, no API or server abuse (keep request rates low).
+
+## Workflow
+
+- No PRs. Commit and push straight to `main`; the person gave full control of the repo.
+- Run `npm run check` before pushing; CI runs the same on every push.
+- Deploy after a behavior change and check it in game (console, stats segment).
+- Reply to the person tersely about code, no breakdowns unless asked.
+
+## Commands
+
+| Command | Does |
+| --- | --- |
+| `npm run check` | Typecheck, lint, vitest, build |
+| `npm test` | Unit tests only (`test/`, Screeps globals mocked in `test/setup.ts`) |
+| `npm run build` | Bundle `src/` to `dist/main.js` |
+| `npm run deploy` | Build and upload via the Screeps API |
+
+## Deploy and game access
+
+- `SCREEPS_TOKEN`, `SCREEPS_SERVER`, `SCREEPS_BRANCH`, `SCREEPS_SHARD` come from the environment.
+  **Never commit the token** or write it to Linear, memory or logs. `.env` is gitignored.
+- screeps-mcp (github.com/tvardero/screeps-mcp) does the same with `upload_code`, plus console,
+  memory, segments and room tools. It has no market tools.
+- The cloud environment must allow `screeps.com`.
+
+## Roadmap
+
+- Linear project "Screeps AI" in team TL. TL-11 to TL-20 are stages 0 to 9.
+- Advance one stage at a time; finish a stage's exit criteria before starting the next.
+- Schedules: an hourly emergency check (colony alive, spawning, no hostiles winning, no error
+  spam), and an evolution run 4 times a day (review stats, improve the bot, deploy).
+
+## Docs
+
+- `docs/wiki/` is the GitHub wiki source; `.github/workflows/wiki.yml` mirrors it on push to `main`.
+  Update the pages for any system whose behavior changes, and the stage table in `Home.md`.
+- README holds setup and commands only.
+
+## Code conventions
+
+- `src/processes.ts` registers processes; the kernel (`src/core/kernel.ts`) runs each in its own
+  try/catch, by priority. New systems are new processes, not code in `main.ts`.
+- Roles in `src/roles/`, each creep isolated in try/catch.
+- Keep `Memory` small. Large or per-tick data goes in raw segments (stats: segment 90) or the
+  global heap. Bump `MEMORY_VERSION` in `src/core/memory.ts` with a migration when layout changes.
+- Log via `log` from `src/core/log.ts`, never bare `console.log`.
+- Pure logic (targets, body building) stays testable without game objects; add vitest tests for it.
+- Strict TypeScript, typed-screeps globals, ES2018 target.
