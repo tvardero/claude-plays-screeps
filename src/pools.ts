@@ -200,7 +200,7 @@ export const HAULER_CONDITIONS: Condition[] = [
   { name: "spawn below minimum", when: (x) => x.carrying, find: to("emergency_deliver", (_x, c) => findEmergencyDeliver(c, "spawn")) },
   { name: "tower below minimum", when: (x) => x.carrying, find: to("emergency_deliver", (_x, c) => findEmergencyDeliver(c, "tower")) },
   { name: "spawn, extension or tower not full (towers at least 80%)", when: (x) => x.carrying, find: fill },
-  { name: "controller container has room, below RCL 8", when: (x) => x.carrying && (x.room.controller?.level ?? 0) < 8, find: toControllerContainer },
+  { name: "controller container fits a full load, below RCL 8", when: (x) => x.carrying && (x.room.controller?.level ?? 0) < 8, find: toControllerContainer },
   { name: "stockpile", when: (x) => x.carrying, find: stockpile },
 
 ];

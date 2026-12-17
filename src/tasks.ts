@@ -329,10 +329,10 @@ export function findEmergencyDeliver(creep: Creep, only?: "spawn" | "tower"): St
   return creep.pos.findClosestByRange(low);
 }
 
-/** The controller container, if it has room. */
+/** The controller container, if a full load of the creep fits (energy below capacity minus the creep's capacity). */
 export function findControllerContainer(creep: Creep): StructureContainer | null {
   const box = controllerContainer(creep.room);
-  return box && box.store.getFreeCapacity(RESOURCE_ENERGY) > 0 ? box : null;
+  return box && box.store.getFreeCapacity(RESOURCE_ENERGY) >= creep.store.getCapacity(RESOURCE_ENERGY) ? box : null;
 }
 
 /** Own storage with room (terminal later). */
@@ -644,7 +644,7 @@ export function findHaulSource(creep: Creep): StructureContainer | StructureStor
   const demand =
     room.energyAvailable < room.energyCapacityAvailable ||
     structures<StructureTower>(room, STRUCTURE_TOWER).some((t) => t.store[RESOURCE_ENERGY] < t.store.getCapacity(RESOURCE_ENERGY) * 0.8) ||
-    ((room.controller?.level ?? 0) < 8 && !!ctrlBox && ctrlBox.store.getFreeCapacity(RESOURCE_ENERGY) > 0);
+    ((room.controller?.level ?? 0) < 8 && !!ctrlBox && ctrlBox.store.getFreeCapacity(RESOURCE_ENERGY) >= cap);
   const stores: (StructureContainer | StructureStorage)[] = structures<StructureContainer>(room, STRUCTURE_CONTAINER).filter(
     (s) => s.id !== ctrlBox?.id,
   );

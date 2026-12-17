@@ -99,7 +99,8 @@ Energy other creeps are already heading for is subtracted.
   its capacity, net of haulers already heading there. Storage counts only while something needs energy (spawns or
   extensions not full, a tower below 80%, or the controller container with room below RCL 8). Free carrying haulers
   run `HAULER_CONDITIONS`: spawn below minimum, tower below minimum (500), spawn/extension/tower not full (towers at
-  least 80%), the controller container (below RCL 8 only), then stockpile in storage. With nowhere to deposit, a
+  least 80%), the controller container (below RCL 8 only, and only while its
+  energy is below its capacity minus the hauler's capacity, so a full load fits), then stockpile in storage. With nowhere to deposit, a
   hauler keeps its load and parks.
 - To add behavior, add a condition (and a task type in `TASKS` if needed).
 - Delivery targets are sticky claims: a carrier keeps its extension until it is full, and its load counts

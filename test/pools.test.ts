@@ -71,7 +71,7 @@ describe("WORKER_CONDITIONS", () => {
       "spawn below minimum",
       "tower below minimum",
       "spawn, extension or tower not full (towers at least 80%)",
-      "controller container has room, below RCL 8",
+      "controller container fits a full load, below RCL 8",
       "stockpile",
     ]);
   });
