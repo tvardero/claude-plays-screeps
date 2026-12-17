@@ -68,14 +68,13 @@ describe("WORKER_CONDITIONS", () => {
     expect(names).toContain("upgrade");
   });
 
-  it("haulers: emergency, fill, controller container, stockpile, drop", () => {
+  it("haulers: emergency, fill, controller container, stockpile", () => {
     expect(HAULER_CONDITIONS.map((c) => c.name)).toEqual([
       "spawn or tower below minimum",
       "tower not full during an attack",
       "spawn, tower or extension not full",
       "controller container has room, below RCL 8",
       "stockpile",
-      "nowhere to deposit: drop near a site or the controller",
     ]);
   });
 });

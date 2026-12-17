@@ -32,7 +32,6 @@ const KEPT_TASKS = new Set([
   "repair",
   "emergency_deliver",
   "stockpile",
-  "drop_off",
   "upgrade_controller",
   "infinite_mine",
   "recycle_self",

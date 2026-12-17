@@ -190,12 +190,7 @@ export const HAULER_CONDITIONS: Condition[] = [
   { name: "spawn, tower or extension not full", when: (x) => x.carrying, find: fill },
   { name: "controller container has room, below RCL 8", when: (x) => x.carrying && (x.room.controller?.level ?? 0) < 8, find: toControllerContainer },
   { name: "stockpile", when: (x) => x.carrying, find: stockpile },
-  // Nowhere to deposit: drop it where builders, then upgraders, will pick it up.
-  {
-    name: "nowhere to deposit: drop near a site or the controller",
-    when: (x) => x.carrying,
-    find: to("drop_off", (x, c) => findSite(c, buildPriority) ?? (x.room.controller?.my ? x.room.controller : null)),
-  },
+
 ];
 
 function pooled(room: Room, role: string): Creep[] {
@@ -322,13 +317,13 @@ export function assignFree(creep: Creep): string | null {
 
 // ---- pools process ----
 
-/** Hauler pickups: closest loose energy per hauler first (not hauler drop-offs), then source containers, biggest first, net of haulers already going. */
+/** Hauler pickups: closest loose energy per hauler first, then source containers, biggest first, net of haulers already going. */
 function matchHaulers(room: Room, free: Creep[]): void {
   const empty = free.filter((h) => h.store[RESOURCE_ENERGY] === 0);
   if (empty.length === 0) return;
-  // Each free empty hauler first takes the closest loose energy worth the trip (anywhere, except hauler drop-offs).
+  // Each free empty hauler first takes the closest loose energy worth the trip (anywhere in the room).
   for (const h of [...empty]) {
-    const t = findLoose(h, true);
+    const t = findLoose(h);
     if (!t) continue;
     empty.splice(empty.indexOf(h), 1);
     setTask(h, "amount" in t ? "pickup" : "take", t, { reason: "closest loose energy" });

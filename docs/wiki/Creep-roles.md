@@ -26,7 +26,6 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | `take` (container, link, storage, tombstone, ruin) | store empty or creep full |
 | `deliver` (spawn, extension, tower, or the controller container) | creep empty, or target needs nothing more (after other carriers' claims; towers are filled to 80%, or full while a dangerous hostile is in the room) or container full |
 | `stockpile` (storage; terminal later) | creep empty or storage full |
-| `drop_off` (construction site or controller; haulers only) | creep empty (it drops the load once in range) or target gone |
 | `emergency_deliver` (spawn or tower below its minimum) | creep empty, target full, or the minimum is met: spawns plus extensions hold 300 (spawn), tower holds 500 |
 | `build` | creep empty or site finished |
 | `repair` | creep empty or target reached `until` (full for non-decaying structures) |
@@ -75,7 +74,7 @@ There are no shares and no emergencies: workers take the first rule that applies
 
 When a worker or hauler gets a task, its next one is planned at once and kept in `nextTask` (same shape).
 Each task type says what comes after it: `then: "spend"` (harvest, pickup, take) or `then: "gather"` (deliver,
-emergency_deliver, build, repair, upgrade_controller, stockpile, drop_off). The pool's conditions are run as if the
+emergency_deliver, build, repair, upgrade_controller, stockpile). The pool's conditions are run as if the
 current task had ended at its target, full after gathering or empty after spending.
 
 - A predicted harvest picks the closest source with room and ignores free tiles; the tile is checked and
@@ -98,13 +97,11 @@ ceil(amount / 1000) per tick; a tombstone or ruin keeps its energy until it expi
 Energy other creeps are already heading for is subtracted.
 
 - **Hauler pool**: each free empty hauler first takes the closest dropped energy, tombstone or ruin worth the trip,
-  anywhere in the room except hauler drop-offs (range 1 of a construction site, range 2 of the controller: those piles
-  are left for workers). Then source containers with 100+ are sorted by amount; each goes to the closest free empty
+  anywhere in the room. Then source containers with 100+ are sorted by amount; each goes to the closest free empty
   hauler while energy is left after what busy haulers will take. Free
   carrying haulers run `HAULER_CONDITIONS`: emergency_deliver, towers to the brim while a dangerous hostile is in the room, deliver to a spawn/tower/extension, deliver
-  to the controller container (below RCL 8 only), then stockpile in storage. With nowhere to deposit, a
-  hauler takes a `drop_off` task: it carries the load to the most urgent construction site (range 1), else the
-  controller (range 2), and drops it there for workers to pick up.
+  to the controller container (below RCL 8 only), then stockpile in storage. With
+  nowhere to deposit, a hauler keeps its load and parks.
 - To add behavior, add a condition (and a task type in `TASKS` if needed).
 - Delivery targets are sticky claims: a carrier keeps its extension until it is full, and its load counts
   against it for every other carrier.
@@ -121,6 +118,6 @@ Energy other creeps are already heading for is subtracted.
   stuck for 2 ticks (then around creeps). Set `Memory.visualizePaths = true` to draw paths
   (dashed white lines, costs CPU, off by default).
 - A creep shows an emoji speech bubble only when its task changes: harvest/infinite_mine ⛏️, deliver 🚚, haul 📥,
-  build 🔨, repair 🔧, upgrade_controller ⚡, emergency_deliver 🚨 ("🚨 urgent"), stockpile 📦, drop_off ⬇ ("⬇ drop"), pickup 🫳, take 🔋, idle 💤, recycle_self ♻, shown as emoji plus word (for example "⛏ harvest"; long names are shortened: "⚡ upgrade", "⛏ mine", "♻ recycle"). Bubbles are private unless `Memory.publicSay = true`; `Memory.sayEveryTick = true` shows them every tick.
+  build 🔨, repair 🔧, upgrade_controller ⚡, emergency_deliver 🚨 ("🚨 urgent"), stockpile 📦, pickup 🫳, take 🔋, idle 💤, recycle_self ♻, shown as emoji plus word (for example "⛏ harvest"; long names are shortened: "⚡ upgrade", "⛏ mine", "♻ recycle"). Bubbles are private unless `Memory.publicSay = true`; `Memory.sayEveryTick = true` shows them every tick.
 - Each creep runs in its own try/catch, so one bad creep does not stop the others.
 - Creeps with an unknown role are ignored.

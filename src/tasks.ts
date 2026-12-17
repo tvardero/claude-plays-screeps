@@ -20,7 +20,6 @@ export type TaskType =
   | "dismantle"
   | "emergency_deliver"
   | "stockpile"
-  | "drop_off"
   | "upgrade_controller"
   | "infinite_mine"
   | "recycle_self";
@@ -115,19 +114,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
       if (c.transfer(t as StructureStorage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
     },
   },
-  /**
-   * Nowhere to deposit: carry the energy to a construction site (range 1) or the controller (range 2) and
-   * drop it there for builders and upgraders to pick up. Ends when the creep is empty or the target is gone.
-   */
-  drop_off: {
-    then: "gather",
-    ended: (c, t) => !t || empty(c),
-    run: (c, t) => {
-      const range = (t as StructureController).structureType === STRUCTURE_CONTROLLER ? 2 : 1;
-      if (c.pos.getRangeTo(t!) > range) return go(c, t!, { range });
-      c.drop(RESOURCE_ENERGY);
-    },
-  },
+
   /**
    * Top up a spawn (room energy in spawns and extensions below 300) or a tower (below 500). Ends when that
    * is no longer true, the target is full, or the creep is empty.
@@ -586,17 +573,11 @@ export function runTask(creep: Creep): boolean {
 // ---- finders used by pool conditions ----
 
 /** Closest dropped energy pile worth picking up that no other creep is already after. */
-/**
- * Closest dropped energy, tombstone or ruin still worth the trip when the creep gets there. `skipDropOffs`
- * leaves alone piles that haulers dropped for workers (range 1 of a construction site, range 2 of the controller).
- */
-export function findLoose(creep: Creep, skipDropOffs = false): Resource | Tombstone | Ruin | null {
+/** Closest dropped energy, tombstone or ruin still worth the trip when the creep gets there. */
+export function findLoose(creep: Creep): Resource | Tombstone | Ruin | null {
   const room = creep.room;
-  const sites = skipDropOffs ? roomIndex(room).sites : [];
-  const ctrl = skipDropOffs ? room.controller : undefined;
-  const dropOff = (r: Resource) => (!!ctrl && r.pos.inRangeTo(ctrl, 2)) || sites.some((s) => r.pos.isNearTo(s));
   const drops = room.find(FIND_DROPPED_RESOURCES, {
-    filter: (r) => r.resourceType === RESOURCE_ENERGY && !(skipDropOffs && dropOff(r)) && worthGoing(creep, r),
+    filter: (r) => r.resourceType === RESOURCE_ENERGY && worthGoing(creep, r),
   });
   const ok = (r: Tombstone | Ruin) => worthGoing(creep, r);
   const all: (Resource | Tombstone | Ruin)[] = [...drops, ...room.find(FIND_TOMBSTONES, { filter: ok }), ...room.find(FIND_RUINS, { filter: ok })];
