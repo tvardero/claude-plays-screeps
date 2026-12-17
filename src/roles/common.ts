@@ -32,8 +32,8 @@ export function cleanTraffic(): void {
 }
 
 export const TASK_ICONS: Record<string, string> = {
-  harvest: "⛏️",
-  mine: "⛏️",
+  harvest: "⛏",
+  mine: "⛏",
   deliver: "🚚",
   haul: "📥",
   build: "🔨",
@@ -41,15 +41,21 @@ export const TASK_ICONS: Record<string, string> = {
   upgrade: "⚡",
   stock: "📦",
   pickup: "🫳",
-  withdraw: "🔋",
+  take: "🔋",
   idle: "💤",
 };
+
+/** Bubble text: emoji plus task name, cut to say()'s 10-character limit. */
+export function bubble(name: string): string {
+  const icon = TASK_ICONS[name];
+  return (icon ? `${icon} ${name}` : name).slice(0, 10);
+}
 
 /** Records the creep's current task and shows a speech bubble only when it changes. */
 export function task(creep: Creep, name: string): void {
   if (creep.memory.task === name) return;
   creep.memory.task = name;
-  creep.say(TASK_ICONS[name] ?? name, Memory.publicSay ?? false);
+  creep.say(bubble(name), Memory.publicSay ?? false);
 }
 
 /** Toggles `working` when the creep runs empty or fills up. */
@@ -95,7 +101,7 @@ export function collectEnergy(creep: Creep, nearController = false): void {
         (s as StructureLink | StructureContainer).store[RESOURCE_ENERGY] >= Math.min(need, 50),
     })[0] as StructureLink | StructureContainer | undefined;
     if (local) {
-      task(creep, "withdraw");
+      task(creep, "take");
       if (creep.withdraw(local, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(creep, local);
       return;
     }
@@ -114,7 +120,7 @@ export function collectEnergy(creep: Creep, nearController = false): void {
       s.store[RESOURCE_ENERGY] >= need,
   }) as StructureContainer | StructureStorage | null;
   if (store) {
-    task(creep, "withdraw");
+    task(creep, "take");
     if (creep.withdraw(store, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(creep, store);
     return;
   }

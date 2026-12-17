@@ -13,6 +13,6 @@
 - Movement goes through `go()`: paths reused for 20+ ticks, repath around creeps when stuck. Set `Memory.visualizePaths = true` to draw paths
   (dashed white lines, costs CPU, off by default).
 - A creep shows an emoji speech bubble only when its task changes: harvest/mine ⛏️, deliver 🚚, haul 📥,
-  build 🔨, repair 🔧, upgrade ⚡, stock 📦, pickup 🫳, withdraw 🔋, idle 💤. Bubbles are private unless `Memory.publicSay = true`.
+  build 🔨, repair 🔧, upgrade ⚡, stock 📦, pickup 🫳, take 🔋, idle 💤, shown as emoji plus word (for example "⛏ harvest"). Bubbles are private unless `Memory.publicSay = true`.
 - Each creep runs in its own try/catch, so one bad creep does not stop the others.
 - Creeps with an unknown role are ignored.
