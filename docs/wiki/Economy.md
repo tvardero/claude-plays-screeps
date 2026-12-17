@@ -33,5 +33,5 @@ controller link is full. The hub link tops up the controller link.
 
 ## Traffic
 
-`go()` in `src/roles/common.ts` reuses paths for 20+ ticks and ignores creeps when pathing. A creep that
-has not moved for 2 ticks without fatigue repaths at once around creeps.
+`go()` in `src/core/move.ts` follows heap-cached paths that ignore creeps. A creep that has not moved for
+2 ticks without fatigue repaths at once around creeps.

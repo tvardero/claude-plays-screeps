@@ -88,10 +88,9 @@ export function go(creep: Creep, target: RoomPosition | { pos: RoomPosition }, o
     t.dest = dest;
     if (stuck) t.stuck = 0;
   }
-  let res = creep.moveByPath(t.path);
-  if (res === ERR_NOT_FOUND) {
+  if (creep.moveByPath(t.path) === ERR_NOT_FOUND) {
     t.path = search(creep, goal, range, false);
-    res = creep.moveByPath(t.path);
+    creep.moveByPath(t.path);
   }
   if (Memory.visualizePaths && t.path.length > 0) {
     creep.room.visual.poly(

@@ -1,5 +1,5 @@
 import { go, task } from "./common";
-import { controllerContainer, linkNear, sourceContainer } from "./logistics";
+import { controllerContainer, sourceContainer, sourceLink } from "./logistics";
 
 /**
  * Static miner: parks on its source's container and harvests forever; energy drops into the container.
@@ -13,13 +13,13 @@ export function miner(creep: Creep): void {
   const range = box ? 0 : 1;
   if (creep.pos.getRangeTo(spot) > range) {
     task(creep, "mine");
-    go(creep, spot, { range, reusePath: 50 });
+    go(creep, spot, { range });
     return;
   }
   task(creep, "mine");
   if (creep.store.getCapacity() > 0) {
-    const link = linkNear(creep.pos, 1);
-    if (link && creep.store.getFreeCapacity() === 0) creep.transfer(link, RESOURCE_ENERGY);
+    const link = sourceLink(source);
+    if (link && creep.pos.isNearTo(link) && creep.store.getFreeCapacity() === 0) creep.transfer(link, RESOURCE_ENERGY);
     else if (box && box.hits < box.hitsMax * 0.8 && creep.store[RESOURCE_ENERGY] > 0 && creep.getActiveBodyparts(WORK) > 0) {
       creep.repair(box);
       return;
@@ -45,12 +45,12 @@ export function hauler(creep: Creep, deliver: (c: Creep) => boolean): void {
     })[0];
     if (spill) {
       task(creep, "pickup");
-      if (creep.pickup(spill) === ERR_NOT_IN_RANGE) go(creep, spill, { reusePath: 50 });
+      if (creep.pickup(spill) === ERR_NOT_IN_RANGE) go(creep, spill);
       return;
     }
     if (box && box.store[RESOURCE_ENERGY] >= Math.min(creep.store.getFreeCapacity(), 200)) {
       task(creep, "haul");
-      if (creep.withdraw(box, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(creep, box, { reusePath: 50 });
+      if (creep.withdraw(box, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(creep, box);
       return;
     }
     // Go home half full rather than idle when the container is slow.
@@ -58,7 +58,7 @@ export function hauler(creep: Creep, deliver: (c: Creep) => boolean): void {
       creep.memory.working = true;
     } else {
       task(creep, "haul");
-      if (creep.pos.getRangeTo(source) > 2) go(creep, source, { range: 2, reusePath: 50 });
+      if (creep.pos.getRangeTo(source) > 2) go(creep, source, { range: 2 });
       return;
     }
   }
@@ -77,5 +77,5 @@ export function hauler(creep: Creep, deliver: (c: Creep) => boolean): void {
     return;
   }
   task(creep, "stock");
-  if (creep.transfer(dest, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(creep, dest, { reusePath: 50 });
+  if (creep.transfer(dest, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(creep, dest);
 }

@@ -1,5 +1,6 @@
 import { bodyCost, carryNeeded, haulerBody, minerBody, workerBody } from "./body";
 import { openTiles } from "./construction/layout";
+import { roomIndex, structures } from "./core/cache";
 import { isEnabled } from "./core/features";
 import { log } from "./core/log";
 import { sourceContainer } from "./roles/logistics";
@@ -195,14 +196,11 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
       haulers: mine.filter((c) => c.memory.role === "hauler").length,
     };
   });
-  const buildRemaining = room
-    .find(FIND_MY_CONSTRUCTION_SITES)
-    .reduce((sum, s) => sum + s.progressTotal - s.progress, 0);
-  const repairNeeded =
-    room.find(FIND_STRUCTURES, {
-      filter: (s) =>
-        (s.structureType === STRUCTURE_ROAD || s.structureType === STRUCTURE_CONTAINER) && s.hits < s.hitsMax * 0.5,
-    }).length > 0;
+  const buildRemaining = roomIndex(room)
+    .sites.reduce((sum, s) => sum + s.progressTotal - s.progress, 0);
+  const repairNeeded = [...structures(room, STRUCTURE_ROAD), ...structures(room, STRUCTURE_CONTAINER)].some(
+    (s) => s.hits < s.hitsMax * 0.5,
+  );
   return {
     rcl: room.controller?.level ?? 0,
     capacity: room.energyCapacityAvailable,

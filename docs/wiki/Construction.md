@@ -22,7 +22,7 @@ which features a level-up enabled. Turn a feature off from the console with
 ## Planner
 
 - Runs every 100 ticks, right after an RCL change, and after a global reset. Skipped when the CPU bucket is below 1000.
-- The plan is cached in the global heap: checkerboard slots around the first spawn (range 2 to 10, same
+- The plan is cached in the global heap and saved to raw segment 91, so a global reset does not replan: checkerboard slots around the first spawn (range 2 to 10, same
   diagonal parity as the spawn, so every slot has free tiles to walk through). Tiles within 2 of sources,
   3 of the controller and 1 of containers stay clear.
 - Container spots are the last step of a path from the spawn to the source (range 1) or controller (range 2).

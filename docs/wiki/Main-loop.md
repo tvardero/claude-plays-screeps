@@ -32,4 +32,6 @@ To add a system, write a `run()` function and register it here with a priority.
 
 `src/core/memory.ts`. `Memory.version` (now 1) marks the memory layout; when it changes,
 a migration runs once. Dead creeps' memory is cleaned every tick.
-Large or frequently written data goes in raw memory segments, not `Memory`.
+Large or frequently written data goes in raw memory segments, not `Memory`. Version 2 moved creep paths
+out of Memory into the heap. Caching policy: trade memory for CPU (heap for hot data, segments for large
+static data such as room plans in segment 91).

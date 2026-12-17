@@ -19,8 +19,34 @@ interface RoomPlan {
   links?: Point[];
 }
 
-/** Plans live in the global heap and rebuild lazily after a reset. */
-const plans: Record<string, RoomPlan> = {};
+/** Plans live in the global heap and persist in a raw segment, so a global reset costs no replanning. */
+export const PLAN_SEGMENT = 91;
+const PLAN_VERSION = 1;
+let plans: Record<string, RoomPlan> = {};
+let loaded = false;
+let dirty = false;
+
+/** Loads plans from the segment once per global reset. False while the segment is not readable yet. */
+function loadPlans(): boolean {
+  if (loaded) return true;
+  RawMemory.setActiveSegments([PLAN_SEGMENT]);
+  const raw = RawMemory.segments[PLAN_SEGMENT];
+  if (raw === undefined) return false;
+  try {
+    const data = raw ? (JSON.parse(raw) as { v: number; plans: Record<string, RoomPlan> }) : null;
+    if (data?.v === PLAN_VERSION) plans = data.plans;
+  } catch {
+    plans = {};
+  }
+  loaded = true;
+  return true;
+}
+
+function savePlans(): void {
+  if (!dirty) return;
+  RawMemory.segments[PLAN_SEGMENT] = JSON.stringify({ v: PLAN_VERSION, plans });
+  dirty = false;
+}
 
 const toPoint = (p: RoomPosition): Point => ({ x: p.x, y: p.y });
 
@@ -159,7 +185,11 @@ function planRoom(room: Room): void {
   const ctrl = room.controller;
   const spawn = room.find(FIND_MY_SPAWNS)[0];
   if (!ctrl?.my || !spawn) return;
-  const plan = (plans[room.name] ??= makePlan(room, spawn));
+  if (!plans[room.name] || plans[room.name].anchor.x !== spawn.pos.x || plans[room.name].anchor.y !== spawn.pos.y) {
+    plans[room.name] = makePlan(room, spawn);
+    dirty = true;
+  }
+  const plan = plans[room.name];
 
   const occupied = new Set<string>();
   const counts: Placer["counts"] = {};
@@ -194,15 +224,22 @@ function planRoom(room: Room): void {
     }
   }
   if (isEnabled(room, "links")) {
-    plan.roads ??= planRoads(room, plan);
+    if (!plan.roads) {
+      plan.roads = planRoads(room, plan);
+      dirty = true;
+    }
     // Recompute once storage exists, so the hub link gets a spot.
     if (!plan.links || (room.storage && plan.links.length <= plan.sourceContainers.length + 1)) {
       plan.links = planLinks(room, plan);
+      dirty = true;
     }
     fillSlots(p, STRUCTURE_LINK, plan.links, rcl);
   }
   if (isEnabled(room, "roads") && sites.length === 0) {
-    plan.roads ??= planRoads(room, plan);
+    if (!plan.roads) {
+      plan.roads = planRoads(room, plan);
+      dirty = true;
+    }
     const roadKeys = new Set(
       room
         .find(FIND_STRUCTURES, { filter: (s) => s.structureType === STRUCTURE_ROAD })
@@ -219,12 +256,14 @@ function planRoom(room: Room): void {
 
 /** Places construction sites for every owned room, gated by RCL features. */
 export function runConstruction(): void {
+  if (!loadPlans()) return;
   for (const room of Object.values(Game.rooms)) {
     if (!room.controller?.my) continue;
     const due = Game.time % INTERVAL === 0 || rclChanged.has(room.name) || !plans[room.name];
     if (!due) continue;
     planRoom(room);
   }
+  savePlans();
 }
 
 /** Debug helper: the cached plan for a room. */

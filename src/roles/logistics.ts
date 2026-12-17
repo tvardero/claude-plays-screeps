@@ -1,3 +1,5 @@
+import { byId, roomLandmarks, structures } from "../core/cache";
+
 /**
  * Request-based delivery: structures that need energy are claimed by one carrier at a time,
  * so several creeps do not race to the same extension. Claims live for one tick in the heap.
@@ -27,36 +29,33 @@ export function needsEnergy(s: Fillable): number {
 
 /** Closest spawn or extension needing energy, else a tower; claims the creep's load on it. */
 export function claimFillTarget(creep: Creep): Fillable | null {
-  const all = creep.room.find(FIND_MY_STRUCTURES, {
-    filter: (s): s is Fillable =>
-      s.structureType === STRUCTURE_SPAWN || s.structureType === STRUCTURE_EXTENSION || s.structureType === STRUCTURE_TOWER,
-  });
-  const needy = all.filter((s) => needsEnergy(s) > 0);
-  const core = needy.filter((s) => s.structureType !== STRUCTURE_TOWER);
-  const target = creep.pos.findClosestByRange(core.length > 0 ? core : needy);
+  const room = creep.room;
+  const core = [
+    ...structures<StructureSpawn>(room, STRUCTURE_SPAWN),
+    ...structures<StructureExtension>(room, STRUCTURE_EXTENSION),
+  ].filter((s) => s.my && needsEnergy(s) > 0);
+  const towers = structures<StructureTower>(room, STRUCTURE_TOWER).filter((s) => s.my && needsEnergy(s) > 0);
+  const pool: Fillable[] = core.length > 0 ? core : towers;
+  const target = creep.pos.findClosestByRange(pool);
   if (target) claims.amounts.set(target.id, claimed(target.id) + creep.store[RESOURCE_ENERGY]);
   return target;
 }
 
-/** Container within range 1 of the source, if built. */
-export function sourceContainer(source: Source): StructureContainer | undefined {
-  return source.pos.findInRange(FIND_STRUCTURES, 1, {
-    filter: (s): s is StructureContainer => s.structureType === STRUCTURE_CONTAINER,
-  })[0] as StructureContainer | undefined;
+/** Container next to the source, if built (cached id). */
+export function sourceContainer(source: Source): StructureContainer | null {
+  return byId(roomLandmarks(source.room).sourceContainers[source.id]);
 }
 
-/** Container near the controller, if built. */
-export function controllerContainer(room: Room): StructureContainer | undefined {
-  const ctrl = room.controller;
-  if (!ctrl) return undefined;
-  return ctrl.pos.findInRange(FIND_STRUCTURES, 3, {
-    filter: (s): s is StructureContainer => s.structureType === STRUCTURE_CONTAINER,
-  })[0] as StructureContainer | undefined;
+/** Container near the controller, if built (cached id). */
+export function controllerContainer(room: Room): StructureContainer | null {
+  return byId(roomLandmarks(room).controllerContainer);
 }
 
-/** Link next to a position (for miners and upgraders). */
-export function linkNear(pos: RoomPosition, range: number): StructureLink | undefined {
-  return pos.findInRange(FIND_MY_STRUCTURES, range, {
-    filter: (s): s is StructureLink => s.structureType === STRUCTURE_LINK,
-  })[0] as StructureLink | undefined;
+/** Link next to the source, if built (cached id). */
+export function sourceLink(source: Source): StructureLink | null {
+  return byId(roomLandmarks(source.room).sourceLinks[source.id]);
+}
+
+export function controllerLink(room: Room): StructureLink | null {
+  return byId(roomLandmarks(room).controllerLink);
 }

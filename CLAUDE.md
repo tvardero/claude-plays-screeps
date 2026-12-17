@@ -53,8 +53,13 @@ offense and trading, within CPU and memory limits. The colony must always surviv
 - `src/processes.ts` registers processes; the kernel (`src/core/kernel.ts`) runs each in its own
   try/catch, by priority. New systems are new processes, not code in `main.ts`.
 - Roles in `src/roles/`, each creep isolated in try/catch.
-- Keep `Memory` small. Large or per-tick data goes in raw segments (stats: segment 90) or the
-  global heap. Bump `MEMORY_VERSION` in `src/core/memory.ts` with a migration when layout changes.
+- Trade memory for CPU (person's standing preference): cache aggressively. Hot data in the global heap
+  (`src/core/cache.ts`: per-tick room index, cached structure ids; `src/core/move.ts`: paths and cost
+  matrices), large static data in raw segments (stats: 90, room plans: 91), and `Memory` only for small
+  persistent state, since Memory is parsed every tick at a cost that grows with its size. Everything in the
+  heap must rebuild lazily after a global reset. Measure CPU per process (stats history) before and after
+  a caching change; drop caches that do not pay off.
+- Bump `MEMORY_VERSION` in `src/core/memory.ts` with a migration when the Memory layout changes.
 - Log via `log` from `src/core/log.ts`, never bare `console.log`.
 - Pure logic (targets, body building) stays testable without game objects; add vitest tests for it.
 - Strict TypeScript, typed-screeps globals, ES2018 target.

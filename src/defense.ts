@@ -1,3 +1,4 @@
+import { structures } from "./core/cache";
 import { log } from "./core/log";
 
 function isDangerous(c: Creep): boolean {
@@ -35,9 +36,7 @@ export function runDefense(): void {
     if (!ctrl?.my) continue;
 
     const hostiles = room.find(FIND_HOSTILE_CREEPS);
-    const towers = room.find(FIND_MY_STRUCTURES, {
-      filter: (s): s is StructureTower => s.structureType === STRUCTURE_TOWER,
-    });
+    const towers = structures<StructureTower>(room, STRUCTURE_TOWER).filter((t) => t.my);
 
     for (const tower of towers) {
       const target = tower.pos.findClosestByRange(hostiles);

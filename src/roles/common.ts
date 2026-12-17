@@ -1,35 +1,9 @@
+import { roomIndex, structures } from "../core/cache";
+import { go } from "../core/move";
+import { controllerContainer, controllerLink } from "./logistics";
 import { buildPriority } from "../construction/layout";
 
-const PATH_STYLE: PolyStyle = { stroke: "#ffffff", opacity: 0.25, lineStyle: "dashed" };
-
-/** Ticks without moving before a creep repaths around other creeps. */
-const STUCK_TICKS = 2;
-const lastPos: Record<string, { x: number; y: number; stuck: number }> = {};
-
-/**
- * moveTo with long path reuse that ignores creeps, and repaths around them once stuck.
- * Draws the path when `Memory.visualizePaths` is on (off by default, costs CPU).
- */
-export function go(creep: Creep, target: RoomPosition | { pos: RoomPosition }, opts: MoveToOpts = {}): void {
-  const last = (lastPos[creep.name] ??= { x: -1, y: -1, stuck: 0 });
-  if (creep.fatigue === 0 && last.x === creep.pos.x && last.y === creep.pos.y) last.stuck++;
-  else if (last.x !== creep.pos.x || last.y !== creep.pos.y) last.stuck = 0;
-  last.x = creep.pos.x;
-  last.y = creep.pos.y;
-  const stuck = last.stuck >= STUCK_TICKS;
-  const final: MoveToOpts = { reusePath: 20, ignoreCreeps: !stuck, ...opts };
-  if (stuck) {
-    final.reusePath = 0;
-    final.ignoreCreeps = false;
-  }
-  if (Memory.visualizePaths) final.visualizePathStyle = PATH_STYLE;
-  creep.moveTo(target, final);
-}
-
-/** Drops traffic state of dead creeps. */
-export function cleanTraffic(): void {
-  for (const name in lastPos) if (!(name in Game.creeps)) delete lastPos[name];
-}
+export { cleanTraffic, go } from "../core/move";
 
 export const TASK_ICONS: Record<string, string> = {
   harvest: "⛏",
@@ -96,11 +70,9 @@ export function collectEnergy(creep: Creep, nearController = false): void {
   const ctrl = creep.room.controller;
   if (nearController && ctrl) {
     // Upgraders drink from the controller link or container first, so they barely walk.
-    const local = ctrl.pos.findInRange(FIND_STRUCTURES, 4, {
-      filter: (s) =>
-        (s.structureType === STRUCTURE_LINK || s.structureType === STRUCTURE_CONTAINER) &&
-        (s as StructureLink | StructureContainer).store[RESOURCE_ENERGY] >= Math.min(need, 50),
-    })[0] as StructureLink | StructureContainer | undefined;
+    const local = [controllerLink(creep.room), controllerContainer(creep.room)].find(
+      (s): s is StructureLink | StructureContainer => !!s && s.store[RESOURCE_ENERGY] >= Math.min(need, 50),
+    );
     if (local) {
       task(creep, "take");
       if (creep.withdraw(local, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(creep, local);
@@ -115,11 +87,11 @@ export function collectEnergy(creep: Creep, nearController = false): void {
     if (creep.pickup(dropped) === ERR_NOT_IN_RANGE) go(creep, dropped);
     return;
   }
-  const store = creep.pos.findClosestByRange(FIND_STRUCTURES, {
-    filter: (s) =>
-      (s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_STORAGE) &&
-      s.store[RESOURCE_ENERGY] >= need,
-  }) as StructureContainer | StructureStorage | null;
+  const stores = [
+    ...structures<StructureContainer>(creep.room, STRUCTURE_CONTAINER),
+    ...structures<StructureStorage>(creep.room, STRUCTURE_STORAGE),
+  ].filter((s) => s.store[RESOURCE_ENERGY] >= need);
+  const store = creep.pos.findClosestByRange(stores);
   if (store) {
     task(creep, "take");
     if (creep.withdraw(store, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(creep, store);
@@ -132,10 +104,8 @@ export function collectEnergy(creep: Creep, nearController = false): void {
 export function fillControllerContainer(creep: Creep): boolean {
   const ctrl = creep.room.controller;
   if (!ctrl?.my) return false;
-  const box = ctrl.pos.findInRange(FIND_STRUCTURES, 3, {
-    filter: (s) => s.structureType === STRUCTURE_CONTAINER && s.store.getFreeCapacity(RESOURCE_ENERGY) > 0,
-  })[0];
-  if (!box) return false;
+  const box = controllerContainer(creep.room);
+  if (!box || box.store.getFreeCapacity(RESOURCE_ENERGY) === 0) return false;
   task(creep, "stock");
   if (creep.transfer(box, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(creep, box);
   return true;
@@ -149,7 +119,7 @@ export function upgrade(creep: Creep): void {
 
 /** Builds the highest-priority site (extensions before containers before roads), nearest first. */
 export function build(creep: Creep): boolean {
-  const sites = creep.room.find(FIND_MY_CONSTRUCTION_SITES);
+  const sites = roomIndex(creep.room).sites;
   if (sites.length === 0) return false;
   const top = Math.min(...sites.map((s) => buildPriority(s.structureType)));
   const site = creep.pos.findClosestByRange(sites.filter((s) => buildPriority(s.structureType) === top));
@@ -164,11 +134,10 @@ const REPAIR_BELOW = 0.6;
 
 /** Repairs the most damaged road or container. Returns false when nothing needs it. */
 export function repair(creep: Creep): boolean {
-  const damaged = creep.room.find(FIND_STRUCTURES, {
-    filter: (s) =>
-      (s.structureType === STRUCTURE_ROAD || s.structureType === STRUCTURE_CONTAINER) &&
-      s.hits < s.hitsMax * REPAIR_BELOW,
-  });
+  const damaged = [
+    ...structures(creep.room, STRUCTURE_ROAD),
+    ...structures(creep.room, STRUCTURE_CONTAINER),
+  ].filter((s) => s.hits < s.hitsMax * REPAIR_BELOW);
   if (damaged.length === 0) return false;
   const target = damaged.reduce((a, b) => (a.hits / a.hitsMax <= b.hits / b.hitsMax ? a : b));
   task(creep, "repair");
