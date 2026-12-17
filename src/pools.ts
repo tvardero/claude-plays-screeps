@@ -22,6 +22,7 @@ import {
   findStore,
   holding,
   setTask,
+  worthGoing,
   type TaskType,
 } from "./tasks";
 
@@ -173,6 +174,8 @@ function matchHaulers(room: Room, free: Creep[]): void {
   if (empty.length === 0) return;
   const pickups: { type: TaskType; target: Resource | StructureContainer | Tombstone | Ruin; amount: number }[] = [];
   const remains = (r: Tombstone | Ruin) => r.store[RESOURCE_ENERGY] >= 50;
+  type Decaying = Resource | Tombstone | Ruin;
+  const decays = (t: unknown): t is Decaying => "amount" in (t as object) || "ticksToDecay" in (t as object);
   for (const r of [...room.find(FIND_TOMBSTONES, { filter: remains }), ...room.find(FIND_RUINS, { filter: remains })]) {
     pickups.push({ type: "take", target: r, amount: r.store[RESOURCE_ENERGY] });
   }
@@ -189,6 +192,8 @@ function matchHaulers(room: Room, free: Creep[]): void {
     let left = p.amount - busy.filter((h) => h.memory.task!.target === p.target.id).reduce((s, h) => s + h.store.getFreeCapacity(), 0);
     while (left >= 50 && empty.length > 0) {
       const h = p.target.pos.findClosestByRange(empty) ?? empty[0];
+      // Drops, tombstones and ruins decay: skip if too little is left when the closest hauler arrives.
+      if (decays(p.target) && !worthGoing(h, p.target)) break;
       empty.splice(empty.indexOf(h), 1);
       setTask(h, p.type, p.target, { reason: "hauler pickup" });
       left -= h.store.getFreeCapacity(RESOURCE_ENERGY);

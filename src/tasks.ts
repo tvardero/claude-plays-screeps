@@ -401,17 +401,46 @@ export function runTask(creep: Creep): boolean {
 // ---- finders used by pool conditions ----
 
 /** Closest dropped energy pile worth picking up that no other creep is already after. */
-export function findDropped(creep: Creep, min = 50): Resource | null {
+export function findDropped(creep: Creep): Resource | null {
   return creep.pos.findClosestByRange(FIND_DROPPED_RESOURCES, {
-    filter: (r) => r.resourceType === RESOURCE_ENERGY && r.amount >= min && targeting(r.id) * 50 < r.amount,
+    filter: (r) => r.resourceType === RESOURCE_ENERGY && worthGoing(creep, r),
   });
 }
 
-/** Closest tombstone or ruin holding energy that no other creep is already emptying. */
-export function findRemains(creep: Creep, min = 20): Tombstone | Ruin | null {
-  const has = (r: Tombstone | Ruin) => r.store[RESOURCE_ENERGY] >= min && targeting(r.id) * 50 < r.store[RESOURCE_ENERGY];
-  const all: (Tombstone | Ruin)[] = [...creep.room.find(FIND_TOMBSTONES, { filter: has }), ...creep.room.find(FIND_RUINS, { filter: has })];
+/** Closest tombstone or ruin whose energy is still worth the trip when the creep gets there. */
+export function findRemains(creep: Creep): Tombstone | Ruin | null {
+  const ok = (r: Tombstone | Ruin) => worthGoing(creep, r);
+  const all: (Tombstone | Ruin)[] = [...creep.room.find(FIND_TOMBSTONES, { filter: ok }), ...creep.room.find(FIND_RUINS, { filter: ok })];
   return creep.pos.findClosestByRange(all);
+}
+
+// ---- decaying energy ----
+
+/**
+ * Energy left after `ticks`: a drop loses ceil(amount / 1000) per tick; a tombstone or ruin keeps its
+ * contents until `ticksToDecay`, then they drop and decay. Pure.
+ */
+export function projectedEnergy(amount: number, ticks: number, ticksToDecay?: number): number {
+  let left = amount;
+  const start = ticksToDecay === undefined ? 0 : Math.min(ticks, ticksToDecay);
+  for (let t = start; t < ticks && left > 0; t++) left -= Math.ceil(left / 1000);
+  return Math.max(0, left);
+}
+
+/** Least energy a pickup must still hold on arrival: 25% of free capacity, at least 50 (or all the room left). */
+export function minPickup(free: number): number {
+  return Math.min(free, Math.max(50, Math.ceil(free * 0.25)));
+}
+
+/** Rough ticks to reach a target: range, plus 50% for terrain and detours. */
+const eta = (creep: Creep, pos: RoomPosition) => Math.ceil(creep.pos.getRangeTo(pos) * 1.5);
+
+/** A drop, tombstone or ruin still holds a meaningful amount for this creep on arrival (after others' claims). */
+export function worthGoing(creep: Creep, r: Resource | Tombstone | Ruin): boolean {
+  const amount = "amount" in r ? r.amount : r.store[RESOURCE_ENERGY];
+  const decay = "amount" in r ? undefined : r.ticksToDecay;
+  const left = projectedEnergy(amount, eta(creep, r.pos), decay) - targeting(r.id) * 50;
+  return left >= minPickup(creep.store.getFreeCapacity(RESOURCE_ENERGY));
 }
 
 /** Non-exhausted, not statically mined source with fewer harvesters than free tiles + 1, least loaded first. */

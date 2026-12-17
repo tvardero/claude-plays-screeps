@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TASKS, type Task } from "../src/tasks";
+import { minPickup, projectedEnergy, TASKS, type Task } from "../src/tasks";
 
 const creep = (energy: number, free: number) =>
   ({ store: { energy, getFreeCapacity: () => free }, room: {} }) as unknown as Creep;
@@ -39,5 +39,24 @@ describe("TASKS end inside their own logic", () => {
   it("build ends when empty", () => {
     expect(TASKS.build.ended(creep(0, 50), {} as T, task())).toBe(true);
     expect(TASKS.build.ended(creep(10, 40), {} as T, task())).toBe(false);
+  });
+});
+
+describe("decaying energy", () => {
+  it("drops lose ceil(amount / 1000) per tick", () => {
+    expect(projectedEnergy(100, 10)).toBe(90);
+    expect(projectedEnergy(2000, 1)).toBe(1998);
+    expect(projectedEnergy(5, 20)).toBe(0);
+  });
+
+  it("tombstones keep their contents until they expire, then decay as a drop", () => {
+    expect(projectedEnergy(100, 10, 50)).toBe(100);
+    expect(projectedEnergy(100, 10, 4)).toBe(94);
+  });
+
+  it("needs 25% of free capacity, at least 50", () => {
+    expect(minPickup(100)).toBe(50);
+    expect(minPickup(400)).toBe(100);
+    expect(minPickup(30)).toBe(30);
   });
 });

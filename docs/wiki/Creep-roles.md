@@ -48,8 +48,8 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | # | Condition | Task |
 | --- | --- | --- |
 | 0 | Empty, ticks to live under 2 × range to the spawn + 60 | recycle_self (even if another creep is already recycling) |
-| 1 | Low, dropped energy | pickup |
-| 2 | Low, tombstone or ruin with energy | take |
+| 1 | Low, dropped energy worth the trip | pickup |
+| 2 | Low, tombstone or ruin worth the trip | take |
 | 3 | Low, a non-exhausted, not statically mined source has fewer harvesters than free tiles + 1 | harvest |
 | 4 | Low, otherwise | take from the closest storage or container with energy |
 | 5 | Carrying, damaged tower or spawn | repair (to full) |
@@ -63,6 +63,11 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | 13 | Carrying | stockpile (at RCL 8 the controller takes only 15 energy per tick, so the rest goes to storage) |
 
 There are no shares and no emergencies: workers take the first rule that applies.
+
+**Worth the trip** (drops, tombstones, ruins; both pools): the energy left on arrival must be at least 25% of
+the creep's free capacity, and at least 50. Arrival is estimated as range × 1.5 ticks. A drop loses
+ceil(amount / 1000) per tick; a tombstone or ruin keeps its energy until it expires, then decays as a drop.
+Energy other creeps are already heading for is subtracted.
 
 - **Hauler pool**: pickups (tombstones and ruins with 50+, spills near sources, source containers with 100+) are sorted by amount; each
   goes to the closest free empty hauler while energy is left after what busy haulers will take. Free
