@@ -1,4 +1,11 @@
-What is done and what is left per stage. Stage details and checklists are in Linear (TL-11 to TL-20).
+What is done and what is left per stage. Stage details and checklists are in Linear (TL-11 to TL-21).
+
+The ultimate goal is farming access keys and CPU unlocks with credits. Priority order: survival, credit
+income, growth. Stages still advance one at a time, except **TL-21** (below), which runs alongside them.
+
+- **TL-21 (part of Stage 7): next.** Generate pixels with `Game.cpu.generatePixel()` when the bucket is full and the
+  colony is safe, sell them by dealing against buy orders, and buy `cpuUnlock` and `accessKey` with the credits.
+  Needs no terminal. The room uses about 3 of 20 CPU today, so the bucket sits at its cap.
 
 - **Stage 0 (TL-11): done.** TypeScript build, lint, tests, CI, `npm run deploy`, kernel with per-process
   isolation, logging, stats in segment 90. A local private server config is in `server/` but has not been used yet.
@@ -19,9 +26,10 @@ What is done and what is left per stage. Stage details and checklists are in Lin
   better safe mode rules. Today towers shoot the closest hostile and walls are not maintained.
 - **Stage 5 (TL-16):** scouting and room intel, remote mining, claiming new rooms. Today the bot only acts in
   rooms it owns. Avoid expanding toward the nuker owner south-east of E6S27.
-- **Stage 6 (TL-17):** minerals, labs and boosts, terminal transfers, factory, power.
-- **Stage 7 (TL-18):** market trading with a credit reserve. Today the bot never trades.
-- **Stage 8 (TL-19):** attacking weak rooms and invader cores with squads.
+- **Stage 6 (TL-17):** minerals, labs and boosts, terminal transfers, factory, power. Pick commodities by sale value.
+- **Stage 7 (TL-18): the bot's main purpose.** Pixels first (TL-21), then terminal trading at RCL 6: sell surplus
+  minerals, commodities and energy with a credit reserve, and turn surplus credits into keys and unlocks. Today the bot never trades.
+- **Stage 8 (TL-19), low priority:** attacking weak rooms and invader cores with squads, only where it protects or grows income.
 - **Stage 9 (TL-20): ongoing.** Done: per-process CPU in stats, heap caching (room index, structure ids, paths,
   cost matrices), plans in segment 91, construction skipped below bucket 1000, hourly, 4-times-daily and daily
   scheduled runs. Left: deeper profiling, throttling more processes on low bucket, a multi-room pass.

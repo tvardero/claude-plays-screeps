@@ -7,6 +7,10 @@ These pages are generated from `docs/wiki/` in the repo: edit them there,
 and the wiki updates on push to `main`. When a stage lands, update the pages for the
 systems it changes and move its items out of [Roadmap](Roadmap).
 
+**Ultimate goal:** farm **access keys** and **CPU unlocks**. Both are bought on the market with credits,
+so the bot's long-term job is credit income: pixels from spare CPU bucket first, then selling commodities,
+minerals and energy. Growth, defense and offense serve that income, and survival always comes first.
+
 **Where it plays:** official MMO, shard3, home room E6S27. CPU limit 20.
 
 ## Current state (2026-12-17)
@@ -26,8 +30,8 @@ systems it changes and move its items out of [Roadmap](Roadmap).
 | 4 | TL-15 | Defense | Planned (basic towers and safe mode run today) |
 | 5 | TL-16 | Expansion and remote mining | Planned |
 | 6 | TL-17 | Late-game economy (RCL 6-8) | Planned |
-| 7 | TL-18 | Market and trading | Planned |
-| 8 | TL-19 | Offense | Planned |
+| 7 | TL-18 | Market and trading (main purpose) | Planned; first part TL-21 (pixels) next, ahead of stage order |
+| 8 | TL-19 | Offense | Planned, low priority (only where it pays) |
 | 9 | TL-20 | CPU and memory optimization, monitoring | Ongoing: caching and scheduled checks done |
 
 What is left per stage is on the [Roadmap](Roadmap) page.
