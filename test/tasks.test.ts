@@ -3,13 +3,13 @@ import { TASKS } from "../src/tasks";
 
 const creep = (energy: number, free: number) =>
   ({ store: { energy, getFreeCapacity: () => free } }) as unknown as Creep;
-const st = { id: "x", since: 1 };
+const st = {};
 
 describe("TASKS", () => {
   it("repair stays valid until the hits target stored in state", () => {
     const target = { hits: 500 } as unknown as Structure & { id: Id<Structure>; pos: RoomPosition };
-    expect(TASKS.repair.validate(creep(50, 0), target, { ...st, until: 900 })).toBe(true);
-    expect(TASKS.repair.validate(creep(50, 0), target, { ...st, until: 400 })).toBe(false);
+    expect(TASKS.repair.validate(creep(50, 0), target, { until: 900 })).toBe(true);
+    expect(TASKS.repair.validate(creep(50, 0), target, { until: 400 })).toBe(false);
   });
 
   it("harvest is done when full, spending tasks when empty", () => {

@@ -9,9 +9,9 @@ and the Stage 2 specialists **miner** and **hauler**.
 
 ## Task objects
 
-A creep's task is an object in memory: `{ type, state }`. `type` picks the handler in `TASKS`
-(`src/tasks.ts`); `state` holds that task's arguments: always `id` (target) and `since` (start tick), plus
-per-type parameters (`TaskStates`): `wait.range`, `deliver.amount`, `repair.until` (hits to reach).
+A creep's task is an object in memory: `{ type, id, since, state? }`. `type` picks the handler in `TASKS`
+(`src/tasks.ts`), `id` is the target, `since` the start tick. `state` holds only type-specific parameters
+(`TaskStates`) and is omitted when empty: `wait.range`, `deliver.amount`, `repair.until` (hits to reach).
 Each handler defines `validate(creep, target, state)` (target exists and still makes sense), `isDone` and `run`.
 
 | Task | Done when | Invalid when |

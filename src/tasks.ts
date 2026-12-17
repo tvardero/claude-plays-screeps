@@ -1,9 +1,9 @@
 /**
- * Task objects. A creep's current task lives in `creep.memory.task` as `{ type, state }`:
- * `type` picks the handler in `TASKS`, `state` holds that task's arguments (target id, start tick and
- * per-type parameters, see `TaskStates`). Each handler has `validate` (target still exists and still
- * makes sense), `isDone` (finished) and `run` (one tick of work). Workers commit to a task until it is
- * done or invalid, then return to the free pool.
+ * Task objects. A creep's current task lives in `creep.memory.task` as `{ type, id, since, state? }`:
+ * `type` picks the handler in `TASKS`, `id` is the target, `since` the start tick, and `state` holds only
+ * type-specific parameters (see `TaskStates`; omitted when empty). Each handler has `validate` (target
+ * still exists and still makes sense), `isDone` (finished) and `run` (one tick of work). Workers commit to
+ * a task until it is done or invalid, then return to the free pool.
  */
 import { buildPriority } from "./construction/layout";
 import { roomIndex, structures } from "./core/cache";
@@ -24,28 +24,22 @@ export type TaskType =
 
 type AnyTarget = _HasId & { pos: RoomPosition };
 
-/** State every task carries. */
-export interface BaseState {
-  /** Target object id. */
-  id: string;
-  /** Tick the task started. */
-  since: number;
-}
+type None = Record<string, never>;
 
-/** Per-type task state (arguments and parameters). */
+/** Type-specific task parameters (`task.state`). */
 export interface TaskStates {
-  harvest: BaseState;
-  wait: BaseState & { range: number };
-  pickup: BaseState;
-  take: BaseState;
-  deliver: BaseState & { amount: number };
-  build: BaseState;
-  repair: BaseState & { until: number };
-  stock: BaseState;
-  upgrade: BaseState;
+  harvest: None;
+  wait: { range: number };
+  pickup: None;
+  take: None;
+  deliver: { amount: number };
+  build: None;
+  repair: { until: number };
+  stock: None;
+  upgrade: None;
 }
 
-interface TaskDef<S extends BaseState = BaseState> {
+interface TaskDef<S = Record<string, unknown>> {
   /** Target still exists and the task still makes sense. */
   validate(creep: Creep, target: AnyTarget | null, state: S): boolean;
   isDone(creep: Creep, target: AnyTarget | null, state: S): boolean;
@@ -127,9 +121,9 @@ export const TASKS: { [K in TaskType]: TaskDef<TaskStates[K]> } = {
   },
 };
 
-/** A picked task: type, target and any extra state parameters. */
+/** A picked task: type, target and its type-specific state. */
 export type TaskPick = {
-  [K in TaskType]: { type: K; target: AnyTarget; params?: Omit<TaskStates[K], keyof BaseState> };
+  [K in TaskType]: { type: K; target: AnyTarget } & (TaskStates[K] extends None ? { state?: undefined } : { state: TaskStates[K] });
 }[TaskType];
 
 // ---- pickers: choose the next task for a creep ----
@@ -139,7 +133,7 @@ export function pickHarvest(creep: Creep): TaskPick | null {
   const src = assignSource(creep);
   if (!src) return null;
   const busy = !creep.pos.isNearTo(src) && src.pos.findInRange(FIND_CREEPS, 1).length >= sourceSlots(src);
-  return busy ? { type: "wait", target: src, params: { range: 2 } } : { type: "harvest", target: src };
+  return busy ? { type: "wait", target: src, state: { range: 2 } } : { type: "harvest", target: src };
 }
 
 /** Energy for non-harvest jobs: controller link/container (upgraders), dropped, stores, else harvest. */
@@ -166,7 +160,7 @@ export function pickGather(creep: Creep, nearController: boolean): TaskPick | nu
 
 export function pickDeliver(creep: Creep): TaskPick | null {
   const target = claimFillTarget(creep);
-  return target ? { type: "deliver", target, params: { amount: creep.store[RESOURCE_ENERGY] } } : null;
+  return target ? { type: "deliver", target, state: { amount: creep.store[RESOURCE_ENERGY] } } : null;
 }
 
 export function pickBuild(creep: Creep): TaskPick | null {
@@ -183,7 +177,7 @@ export function pickRepair(creep: Creep): TaskPick | null {
   );
   if (damaged.length === 0) return null;
   const target = damaged.reduce((a, b) => (a.hits / a.hitsMax <= b.hits / b.hitsMax ? a : b));
-  return { type: "repair", target, params: { until: Math.floor(target.hitsMax * REPAIR_TO) } };
+  return { type: "repair", target, state: { until: Math.floor(target.hitsMax * REPAIR_TO) } };
 }
 
 export function pickStock(creep: Creep): TaskPick | null {
@@ -198,13 +192,11 @@ export function pickUpgrade(creep: Creep): TaskPick | null {
 
 // ---- running ----
 
-function stateOf(pick: TaskPick): BaseState {
-  return { id: pick.target.id as string, since: Game.time, ...(pick.params ?? {}) };
-}
-
-/** Stores a new task `{ type, state }` and shows its bubble. */
+/** Stores a new task `{ type, id, since, state? }` and shows its bubble. */
 export function assign(creep: Creep, pick: TaskPick): void {
-  creep.memory.task = { type: pick.type, state: stateOf(pick) as BaseState & Record<string, unknown> };
+  const task: NonNullable<CreepMemory["task"]> = { type: pick.type, id: pick.target.id as string, since: Game.time };
+  if (pick.state) task.state = { ...pick.state };
+  creep.memory.task = task;
   creep.say(bubble(pick.type), Memory.publicSay ?? false);
 }
 
@@ -220,9 +212,9 @@ function handler(type: string): TaskDef | undefined {
 export function runTask(creep: Creep): boolean {
   const task = creep.memory.task;
   const def = task ? handler(task.type) : undefined;
-  if (!task || !def || !task.state) return false;
-  const st = task.state as BaseState;
-  const target = st.id ? (Game.getObjectById(st.id as Id<AnyTarget>) as AnyTarget | null) : null;
+  if (!task || !def) return false;
+  const st = task.state ?? {};
+  const target = task.id ? (Game.getObjectById(task.id as Id<AnyTarget>) as AnyTarget | null) : null;
   if (!def.validate(creep, target, st) || def.isDone(creep, target, st)) {
     delete creep.memory.task;
     return false;
@@ -237,7 +229,7 @@ export function startTask(creep: Creep, pickers: ((c: Creep) => TaskPick | null)
     const p = pick(creep);
     if (!p) continue;
     const def = handler(p.type)!;
-    const st = stateOf(p);
+    const st = (p.state ?? {}) as Record<string, unknown>;
     if (!def.validate(creep, p.target, st) || def.isDone(creep, p.target, st)) continue;
     assign(creep, p);
     def.run(creep, p.target, st);

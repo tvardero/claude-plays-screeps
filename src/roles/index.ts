@@ -26,7 +26,7 @@ const worker: Role = (creep) => {
   release(creep);
   if (dispatch(creep)) return;
   // No rule passed: idle out of the way, 4 tiles from the spawn.
-  creep.memory.task = { type: "idle", state: { since: Game.time } };
+  creep.memory.task = { type: "idle", since: Game.time };
   if (!wasIdle) creep.say(bubble("idle"), Memory.publicSay ?? false);
   const spawn = Game.rooms[creep.memory.room]?.find(FIND_MY_SPAWNS)[0];
   if (spawn && !creep.pos.inRangeTo(spawn, 4)) go(creep, spawn, { range: 4 });

@@ -1,6 +1,6 @@
 import { log } from "./log";
 
-export const MEMORY_VERSION = 5;
+export const MEMORY_VERSION = 6;
 
 /** Drops memory of dead creeps and initialises versioned memory. */
 export function cleanMemory(): void {
@@ -34,6 +34,16 @@ export function cleanMemory(): void {
         delete m.task;
         delete m.job;
       }
+    }
+    // v6: shared task fields move up: { type, state: { id, since, ...rest } } -> { type, id, since, state? }.
+    for (const name in Memory.creeps) {
+      const m = Memory.creeps[name];
+      const old = m.task as { type?: string; state?: Record<string, unknown> } | undefined;
+      if (!old?.type || old.state === undefined || !("since" in old.state)) continue;
+      const { id, since, ...rest } = old.state as { id?: string; since: number };
+      m.task = { type: old.type, since };
+      if (id) m.task.id = id;
+      if (Object.keys(rest).length > 0) m.task.state = rest;
     }
     Memory.version = MEMORY_VERSION;
   }

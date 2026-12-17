@@ -26,7 +26,7 @@ export function bubble(name: string): string {
 /** Records a simple task (miners, haulers, recycling) and shows a speech bubble only when it changes. */
 export function task(creep: Creep, name: string): void {
   if (creep.memory.task?.type === name) return;
-  creep.memory.task = { type: name, state: { since: Game.time } };
+  creep.memory.task = { type: name, since: Game.time };
   creep.say(bubble(name), Memory.publicSay ?? false);
 }
 

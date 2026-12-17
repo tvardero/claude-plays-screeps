@@ -4,10 +4,10 @@ interface CreepMemory {
   working?: boolean;
   sourceId?: Id<Source>;
   /**
-   * Current task (src/tasks.ts): `type` picks the handler, `state` holds its arguments (target id,
-   * start tick, per-type parameters). Workers commit to it until done or interrupted.
+   * Current task (src/tasks.ts): `type` picks the handler, `id` is the target, `since` the start tick,
+   * `state` only type-specific parameters (omitted when empty). Workers commit to it until done or interrupted.
    */
-  task?: { type: string; state?: { id?: string; since: number; [param: string]: unknown } };
+  task?: { type: string; id?: string; since: number; state?: Record<string, unknown> };
   /** Worker job (src/jobs.ts). */
   job?: "deliver" | "build" | "repair" | "upgrade";
   /** Tick the job was assigned. */
