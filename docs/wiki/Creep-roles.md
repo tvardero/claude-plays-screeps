@@ -22,7 +22,7 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | Task | Ends when |
 | --- | --- |
 | `pickup` | pile gone or creep full |
-| `harvest` | creep full (never after a partial harvest), source exhausted or gone. Works from a reserved tile `x`/`y` next to the source: the deepest free one (longest path from the spawn) first, so crevices fill before the open side and more creeps fit around it. The +1 overflow creep has no tile, paths next to the source and takes a tile once one frees up |
+| `harvest` | creep full (never after a partial harvest) or source exhausted, and the creep has stepped out of range 1 of the source (it gives up its tile and moves away first); or source gone. Works from a reserved tile `x`/`y` next to the source: the deepest free one (longest path from the spawn) first, so crevices fill before the open side and more creeps fit around it. The +1 overflow creep has no tile, paths next to the source and takes a tile once one frees up |
 | `take` (container, link, storage, tombstone, ruin) | store empty or creep full |
 | `deliver` (spawn, extension, tower, or the controller container) | creep empty, or target needs nothing more (after other carriers' claims; towers are filled to 80%) or container full |
 | `stockpile` (storage; terminal later) | creep empty or storage full |

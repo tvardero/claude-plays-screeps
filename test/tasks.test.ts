@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { minPickup, projectedEnergy, TASKS, type Task } from "../src/tasks";
 
-const creep = (energy: number, free: number) =>
-  ({ store: { energy, getFreeCapacity: () => free }, room: {} }) as unknown as Creep;
+const creep = (energy: number, free: number, near = false) =>
+  ({ store: { energy, getFreeCapacity: () => free }, room: {}, pos: { isNearTo: () => near } }) as unknown as Creep;
 const task = (over: Partial<Task> = {}): Task => ({ type: "x", since: 0, ...over });
 type T = _HasId & { pos: RoomPosition };
 
@@ -15,10 +15,13 @@ describe("TASKS end inside their own logic", () => {
   });
 
   it("gather tasks end only when full, not after a partial load", () => {
-    const src = { energy: 1000 } as unknown as T;
+    const src = { energy: 1000, pos: {} } as unknown as T;
     const box = { store: { energy: 500 } } as unknown as T;
     expect(TASKS.harvest.ended(creep(2, 48), src, task())).toBe(false);
     expect(TASKS.harvest.ended(creep(50, 0), src, task())).toBe(true);
+    // Full but still next to the source: steps away first.
+    expect(TASKS.harvest.ended(creep(50, 0, true), src, task())).toBe(false);
+    expect(TASKS.harvest.ended(creep(2, 48, true), src, task())).toBe(false);
     expect(TASKS.pickup.ended(creep(2, 48), {} as T, task())).toBe(false);
     expect(TASKS.take.ended(creep(2, 48), box, task())).toBe(false);
     expect(TASKS.take.ended(creep(50, 0), box, task())).toBe(true);

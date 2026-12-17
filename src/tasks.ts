@@ -46,12 +46,18 @@ export const TASKS: Record<TaskType, TaskDef> = {
   /** Ends when full, or the source is exhausted or gone. */
   /**
    * Harvest from a reserved tile (`x`/`y`, deepest free tile first). The +1 overflow creep has no tile: it
-   * keeps pathing next to the source and reserves a tile as soon as one frees up.
+   * keeps pathing next to the source and reserves a tile as soon as one frees up. Once full (or the source is
+   * exhausted) it gives up its tile and steps out of range 1 of the source; only then the task ends.
    */
   harvest: {
-    ended: (c, t) => !t || (t as Source).energy === 0 || full(c),
+    ended: (c, t) => !t || (harvestDone(c, t as Source) && !c.pos.isNearTo(t)),
     run: (c, t, task) => {
       const source = t as Source;
+      if (harvestDone(c, source)) {
+        delete task.x;
+        delete task.y;
+        return stepAway(c, source.pos);
+      }
       if (task.x === undefined || task.y === undefined) {
         const spot = freeHarvestSpot(source, c.name);
         if (spot) {
@@ -313,6 +319,17 @@ export function findStorage(creep: Creep): StructureStorage | null {
 }
 
 // ---- harvest spots ----
+
+function harvestDone(c: Creep, source: Source): boolean {
+  return source.energy === 0 || full(c);
+}
+
+/** Steps out of range 1 of `pos` (flee path), freeing the harvest tiles. */
+function stepAway(c: Creep, pos: RoomPosition): void {
+  const res = PathFinder.search(c.pos, [{ pos, range: 2 }], { flee: true, maxRooms: 1, plainCost: 2, swampCost: 10 });
+  const next = res.path[0];
+  if (next) c.move(c.pos.getDirectionTo(next));
+}
 
 /** Free tiles next to each source, deepest first (longest walk from the spawn), cached 1000 ticks (heap). */
 const spotCache: Record<string, { time: number; spots: { x: number; y: number }[] }> = {};
