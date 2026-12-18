@@ -2,7 +2,8 @@
  * Market (TL-21): sells pixels by dealing against buy orders, which needs no terminal and no credits.
  * Runs every `INTERVAL` ticks. A bid is taken only at or above `average + stdDev / 2` of an outlier-trimmed,
  * volume-weighted price history (Hivemind's model, docs/research/market-trading.md), cached in the heap.
- * Off with `Memory.disablePixelSales = true`.
+ * Pixels no bid takes go on one standing sell order (`planPixelOrder`), priced just under the best ask but
+ * never under that floor; the 5% fee is paid in credits. Off with `Memory.disablePixelSales = true`.
  */
 import { log } from "./core/log";
 
@@ -77,6 +78,85 @@ function modelFor(resource: MarketResourceConstant): PriceModel | null {
   return model;
 }
 
+/** Market fee on creating an order or raising its price: 5% of price times amount. */
+export const ORDER_FEE = 0.05;
+/** Reprice only when the target moved by more than this share, so fees and calls stay rare. */
+const REPRICE_SHARE = 0.02;
+
+export interface OwnOrder {
+  id: string;
+  price: number;
+  remainingAmount: number;
+}
+
+export type OrderAction =
+  | { kind: "create"; price: number; amount: number }
+  | { kind: "reprice"; id: string; price: number }
+  | { kind: "extend"; id: string; amount: number };
+
+/**
+ * Price for a standing pixel sell order: 1% under the lowest other ask, capped at `average + 2 * stdDev`
+ * (so a silly ask does not set it), never under the deal floor. Pure.
+ */
+export function sellOrderPrice(model: PriceModel, bestAsk: number | null): number {
+  const floor = minSellPrice(model);
+  const cap = model.average + 2 * model.stdDev;
+  const target = bestAsk === null ? cap : Math.min(cap, bestAsk * 0.99);
+  return Math.round(Math.max(floor, target));
+}
+
+/**
+ * One step for the standing pixel sell order: create it for all owned pixels, reprice it when the target moved,
+ * or extend it to cover new pixels. Fees must fit in `credits`. One action per call. Pure.
+ */
+export function planPixelOrder(
+  own: OwnOrder | null,
+  owned: number,
+  model: PriceModel,
+  bestAsk: number | null,
+  credits: number,
+): OrderAction | null {
+  const price = sellOrderPrice(model, bestAsk);
+  if (!own) {
+    if (owned <= 0 || price * owned * ORDER_FEE > credits) return null;
+    return { kind: "create", price, amount: owned };
+  }
+  if (Math.abs(price - own.price) > own.price * REPRICE_SHARE) {
+    const fee = price > own.price ? (price - own.price) * own.remainingAmount * ORDER_FEE : 0;
+    if (fee <= credits) return { kind: "reprice", id: own.id, price };
+  }
+  const add = owned - own.remainingAmount;
+  if (add > 0 && own.price * add * ORDER_FEE <= credits) return { kind: "extend", id: own.id, amount: add };
+  return null;
+}
+
+function ownPixelOrder(): OwnOrder | null {
+  for (const o of Object.values(Game.market.orders ?? {})) {
+    if (o.type !== ORDER_SELL || o.resourceType !== PIXEL) continue;
+    if (o.remainingAmount <= 0) {
+      Game.market.cancelOrder(o.id);
+      continue;
+    }
+    return o;
+  }
+  return null;
+}
+
+function runPixelOrder(model: PriceModel, owned: number): void {
+  const own = ownPixelOrder();
+  const asks = Game.market.getAllOrders({ type: ORDER_SELL, resourceType: PIXEL });
+  const best = asks.reduce<number | null>((m, o) => (o.id === own?.id || o.remainingAmount <= 0 ? m : m === null ? o.price : Math.min(m, o.price)), null);
+  const act = planPixelOrder(own, owned, model, best, Game.market.credits);
+  if (!act) return;
+  let res: ScreepsReturnCode;
+  if (act.kind === "create") res = Game.market.createOrder({ type: ORDER_SELL, resourceType: PIXEL, price: act.price, totalAmount: act.amount });
+  else if (act.kind === "reprice") res = Game.market.changeOrderPrice(act.id, act.price);
+  else res = Game.market.extendOrder(act.id, act.amount);
+  const what = `pixel order ${act.kind} ${"price" in act ? `at ${act.price}` : ""}${"amount" in act ? ` x${act.amount}` : ""}`;
+  if (res === OK) log.info("market", `${what} (best ask ${best ?? "none"}, avg ${model.average.toFixed(0)})`);
+  else log.warn("market", `${what} failed: ${res}`);
+}
+
 function sellPixels(): void {
   const owned = Game.resources?.[PIXEL] ?? 0;
   if (owned <= 0) return;
@@ -90,6 +170,7 @@ function sellPixels(): void {
   if (!sale) {
     const top = orders.reduce((m, o) => Math.max(m, o.price), 0);
     log.debug("market", `pixels: best bid ${top} under floor ${minSellPrice(model).toFixed(0)}`);
+    runPixelOrder(model, owned);
     return;
   }
   const res = Game.market.deal(sale.id, sale.amount);

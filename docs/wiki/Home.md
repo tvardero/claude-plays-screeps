@@ -15,7 +15,7 @@ minerals and energy. Growth, defense and offense serve that income, and survival
 
 ## Current state (2026-12-18)
 
-- E6S27 is RCL 3 (2026-12-18, half way to RCL 4), 800 energy capacity: 10 extensions, 1 tower, static mining,
+- E6S27 reached RCL 4 (2026-12-18); was 800 energy capacity at RCL 3: 10 extensions, 1 tower, static mining,
   2 dedicated upgraders (only 2 stand tiles at the controller container). 10 creeps. CPU about 3.5 of 20; spare bucket goes to pixels.
 - Stage 0 is done. Stage 1 and 2 code is live and switches on per room by RCL ([Construction](Construction#rcl-gates)).
   Static mining waits for the source containers, which are placed once all RCL 2 extensions are built.
@@ -30,7 +30,7 @@ minerals and energy. Growth, defense and offense serve that income, and survival
 | 4 | TL-15 | Defense | Partly done early: tower focus fire, hold fire, barrier upkeep, sighting logs, defenders (spawned when towers cannot cope); safe mode rules and nuke response left |
 | 5 | TL-16 | Expansion and remote mining | Planned |
 | 6 | TL-17 | Late-game economy (RCL 6-8) | Planned |
-| 7 | TL-18 | Market and trading (main purpose) | First part TL-21 in progress: pixels generated and sold to buy orders; buying keys and unlocks left |
+| 7 | TL-18 | Market and trading (main purpose) | First part TL-21 in progress: pixels generated and sold to buy orders or via a standing sell order; buying keys and unlocks left |
 | 8 | TL-19 | Offense | Planned, low priority (only where it pays) |
 | 9 | TL-20 | CPU and memory optimization, monitoring | Ongoing: caching and scheduled checks done |
 

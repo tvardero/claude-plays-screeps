@@ -5,8 +5,9 @@ income, growth. Stages still advance one at a time, except **TL-21** (below), wh
 
 - **TL-21 (part of Stage 7): in progress.** Done: pixels from a full bucket in peace time (`pixels` process), and
   selling them by dealing against buy orders at or above the history average plus half a stddev (`market`
-  process). Left: buy `cpuUnlock` and `accessKey` with the credits (instant buy under the average, credit reserve),
-  own sell orders once credits cover the 5% fee.
+  process), plus one standing sell order for pixels no bid takes. Left: buy `cpuUnlock` and `accessKey` with the
+  credits (instant buy under the average, credit reserve). Unlocks trade around 140-200M credits on shard3, so
+  this waits until credits get near that.
 
 - **Stage 0 (TL-11): done.** TypeScript build, lint, tests, CI, `npm run deploy`, kernel with per-process
   isolation, logging, stats in segment 90. A local private server config is in `server/` but has not been used yet.
