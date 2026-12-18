@@ -4,7 +4,7 @@
  * ticks) costs 3 energy per 100 ticks each whatever its hits, so only the build-up is a real expense.
  */
 import { structures } from "./core/cache";
-import { innerTiles, plannedWalls } from "./construction";
+import { plannedWalls } from "./construction";
 
 /** Hits each barrier is kept at, by RCL. Pure table. */
 export const BARRIER_TARGET: Record<number, number> = {
@@ -36,8 +36,6 @@ export function roomBarrierTarget(room: Room): number {
   return barrierTarget(room.controller?.my ? room.controller.level : 0, room.storage?.store[RESOURCE_ENERGY] ?? 0);
 }
 
-/** Inner lines are kept at this share of the target: they back up the outer line, not replace it. */
-export const INNER_SHARE = 0.25;
 
 /** Own ramparts and planned walls in the room (per-tick room index). */
 export function barriers(room: Room): (StructureRampart | StructureWall)[] {
@@ -48,16 +46,15 @@ export function barriers(room: Room): (StructureRampart | StructureWall)[] {
   return [...structures<StructureRampart>(room, STRUCTURE_RAMPART).filter((r) => r.my), ...walls];
 }
 
-/** Hits a barrier of this room is kept at: the room target, or `INNER_SHARE` of it on inner lines. */
+/** Hits a barrier of this room is kept at: the room target, the same for every line. */
 export function barrierGoal(room: Room): (b: Structure) => number {
   const target = roomBarrierTarget(room);
-  const inner = innerTiles(room.name);
-  return (b) => (inner.has(`${b.pos.x},${b.pos.y}`) ? Math.floor(target * INNER_SHARE) : target);
+  return () => target;
 }
 
 export interface BarrierPick {
   target: StructureRampart | StructureWall;
-  /** Hits this barrier is kept at (inner lines: `INNER_SHARE` of the room target). */
+  /** Hits this barrier is kept at (the room target). */
   goal: number;
 }
 

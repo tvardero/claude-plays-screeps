@@ -12,7 +12,7 @@ as a power creep. Other enemies (scouts, haulers, a lone healer) are harmless.
   last two come from the room event log. An ally who attacks the controller or damages such a structure is removed
   from `Memory.allies` (WARN).
 - **DEFENSE ends** when no enemy is in the room, at least 100 ticks have passed, and towers, spawns and barriers
-  are all at 80% of their goal (barrier goal: the RCL target, inner lines a share of it).
+  are all at 80% of their goal (barrier goal: the RCL target, the same for every line).
 - The start tick is `Memory.rooms[room].defense`. A room in DEFENSE is a critical room for the CPU budget, and
   haulers fill its towers to the brim.
 
@@ -69,7 +69,7 @@ Planned once per room (when the CPU bucket is at least 3000) and saved with the 
    wall its narrowest point" until no path is left ends in the same place; the min-cut gets there in one pass.
    Among equally narrow spots it takes the one nearest the exit. Barriers stand only 2+ tiles from the edge.
    Leftover walls that face the outside once the cut is closed are part of the line and repaired to the target
-   like planned walls. Leftover walls that bound an inner line's pocket are kept at the inner target. Leftover
+   like planned walls. Leftover walls that bound an inner line's pocket are kept at the same target. Leftover
    walls in no line with at most 20k hits are removed with `destroy()` (`dismantleWalls`, RCL 2; free, no creep
    time, never with hostiles in the room) so paths get shorter; bigger ones stay.
 2. **Exit roads:** a road from the spawn to each exit side, built before any wall or rampart is placed. Where a road crosses a line the tile gets a rampart
@@ -83,7 +83,7 @@ Planned once per room (when the CPU bucket is at least 3000) and saved with the 
 4. **Controller ring:** a separate structure, not a barrier line: walls on every free tile next to the controller
    (not terrain, not the controller container or link, which are planned at range 2-3), so no claimer or attacker
    reaches it without breaking a wall. A road tile gets a rampart instead. Placed with the outer line, skipping the
-   access check, and kept at the inner-line target.
+   access check, and kept at the same target as the other lines.
 5. **Tower spots:** among planned slots within range 4 of the spawn (refills stay short and the core gets full fire), greedily the spot that maximises the
    weakest combined tower fire over the outer line and the spawn. Extensions and storage skip these spots.
 6. **Core ramparts:** on spawn, towers, storage and terminal.

@@ -596,19 +596,6 @@ export function plannedWalls(roomName: string): Set<string> {
   return keys;
 }
 
-/** "x,y" keys of every inner-line tile (walls and ramparts), kept at a lower hits target. */
-const innerKeys: Record<string, { plan: DefensePlan; keys: Set<string> }> = {};
-export function innerTiles(roomName: string): Set<string> {
-  const d = plans[roomName]?.defense;
-  if (!d) return new Set();
-  const hit = innerKeys[roomName];
-  if (hit && hit.plan === d) return hit.keys;
-  const keys = new Set((d.inner ?? []).flatMap((l) => [...l.walls, ...l.ramparts].map((w) => key(w.x, w.y))));
-  for (const w of [...(d.innerKept ?? []), ...(d.controllerRing ?? [])]) keys.add(key(w.x, w.y));
-  innerKeys[roomName] = { plan: d, keys };
-  return keys;
-}
-
 /** Leftover walls still standing that the defense plan marked for removal (gated by `dismantleWalls`). */
 export function wallsToDismantle(room: Room): StructureWall[] {
   const d = plans[room.name]?.defense;
