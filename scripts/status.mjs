@@ -88,7 +88,11 @@ try {
     );
   }
 
-  if (stats && stats.cpu.bucket < 1000) urgent.push(`CPU bucket ${stats.cpu.bucket}`);
+  // A pixel spends 10000 bucket at once; a low bucket only matters while CPU use keeps it from refilling.
+  if (stats && stats.cpu.bucket < 1000) {
+    if (stats.cpu.used > stats.cpu.limit * 0.8) urgent.push(`CPU bucket ${stats.cpu.bucket}`);
+    else notes.push(`CPU bucket ${stats.cpu.bucket} (refilling, cpu ${stats.cpu.used}/${stats.cpu.limit}; likely after a pixel)`);
+  }
   const failing = Object.entries(stats?.processes ?? {}).filter(([, p]) => p.status !== "ok" && p.status !== "avg" && p.status !== "skipped");
   if (failing.length) notes.push(`processes not ok: ${failing.map(([n, p]) => `${n}=${p.status}`).join(", ")}`);
   if (stats?.shed && (stats.shed.rooms || stats.shed.creeps)) notes.push(`shedding: ${stats.shed.rooms} rooms, ${stats.shed.creeps} creeps`);
