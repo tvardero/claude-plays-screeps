@@ -32,6 +32,8 @@ interface Memory {
   visualizePaths?: boolean;
   /** Stop generating pixels from a full CPU bucket. */
   disablePixels?: boolean;
+  /** Stop selling pixels on the market (src/market.ts). */
+  disablePixelSales?: boolean;
   /** Show the task bubble every tick, not only when the task changes. */
   sayEveryTick?: boolean;
   /** Show task bubbles to other players too. */

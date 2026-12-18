@@ -30,7 +30,7 @@ minerals and energy. Growth, defense and offense serve that income, and survival
 | 4 | TL-15 | Defense | Partly done early: tower focus fire, hold fire, barrier upkeep, sighting logs; defenders left |
 | 5 | TL-16 | Expansion and remote mining | Planned |
 | 6 | TL-17 | Late-game economy (RCL 6-8) | Planned |
-| 7 | TL-18 | Market and trading (main purpose) | Planned; first part TL-21 (pixels) next, ahead of stage order |
+| 7 | TL-18 | Market and trading (main purpose) | First part TL-21 in progress: pixels generated and sold to buy orders; buying keys and unlocks left |
 | 8 | TL-19 | Offense | Planned, low priority (only where it pays) |
 | 9 | TL-20 | CPU and memory optimization, monitoring | Ongoing: caching and scheduled checks done |
 

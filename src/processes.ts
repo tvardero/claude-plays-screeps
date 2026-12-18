@@ -5,6 +5,7 @@ import { cleanMemory } from "./core/memory";
 import { clearStrayWalls, runDefense, scanNukes } from "./defense";
 import { runPools } from "./pools";
 import { runLinks } from "./links";
+import { runMarket } from "./market";
 import { runPixels } from "./pixels";
 import { runCreeps } from "./roles";
 import { runHistory } from "./history";
@@ -21,6 +22,7 @@ export const processes: Process[] = [
   { name: "pools", priority: 28, run: runPools, critical: true },
   { name: "creeps", priority: 30, run: runCreeps, critical: true },
   { name: "construction", priority: 40, run: runConstruction, minBucket: 1000 },
+  { name: "market", priority: 85, run: runMarket, minBucket: 1000 },
   { name: "pixels", priority: 90, run: runPixels },
   { name: "history", priority: 95, run: runHistory },
 ];

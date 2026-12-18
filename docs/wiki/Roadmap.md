@@ -3,9 +3,10 @@ What is done and what is left per stage. Stage details and checklists are in Lin
 The ultimate goal is farming access keys and CPU unlocks with credits. Priority order: survival, credit
 income, growth. Stages still advance one at a time, except **TL-21** (below), which runs alongside them.
 
-- **TL-21 (part of Stage 7): next.** Generate pixels with `Game.cpu.generatePixel()` when the bucket is full and the
-  colony is safe, sell them by dealing against buy orders, and buy `cpuUnlock` and `accessKey` with the credits.
-  Needs no terminal. The room uses about 3 of 20 CPU today, so the bucket sits at its cap.
+- **TL-21 (part of Stage 7): in progress.** Done: pixels from a full bucket in peace time (`pixels` process), and
+  selling them by dealing against buy orders at or above the history average plus half a stddev (`market`
+  process). Left: buy `cpuUnlock` and `accessKey` with the credits (instant buy under the average, credit reserve),
+  own sell orders once credits cover the 5% fee.
 
 - **Stage 0 (TL-11): done.** TypeScript build, lint, tests, CI, `npm run deploy`, kernel with per-process
   isolation, logging, stats in segment 90. A local private server config is in `server/` but has not been used yet.
