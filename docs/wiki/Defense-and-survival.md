@@ -62,28 +62,30 @@ no energy or no dangerous target they can out-damage, and safe mode is available
 
 Planned once per room (when the CPU bucket is at least 3000) and saved with the room plan in segment 91:
 
-1. **Outer line (min-cut):** the fewest tiles that close every path from an exit to the core (planned extension
-   slots, spawn, containers, links, tiles next to sources, minerals and the controller). Terrain walls, the
-   leftover constructed walls and existing ramparts count as already closed, so the line only fills the gaps.
-   Repeating "path from an exit, wall its narrowest point" until no path is left ends in the same place;
-   the min-cut gets there in one pass. Barriers stand only 2+ tiles from the edge. Leftover walls that face the
-   outside once the cut is closed are part of the line and repaired to the target like planned walls. Leftover
-   walls that bound an inner line's pocket are kept at the inner target. Leftover walls in no line with at most
-   20k hits are removed with `destroy()` (`dismantleWalls`, RCL 2; free, no creep time, never with hostiles in
-   the room) so paths get shorter; bigger ones stay.
+1. **Outer line (min-cut):** the fewest tiles that close every path from an exit to the core: the spawn, every
+   extension, tower and storage slot planned for RCL 8, and the tiles next to the controller. Sources and minerals
+   are not walled in; container and link tiles never hold a barrier. Terrain walls, the leftover constructed walls
+   and existing ramparts count as already closed, so the line only fills the gaps. Repeating "path from an exit,
+   wall its narrowest point" until no path is left ends in the same place; the min-cut gets there in one pass.
+   Among equally narrow spots it takes the one nearest the exit. Barriers stand only 2+ tiles from the edge.
+   Leftover walls that face the outside once the cut is closed are part of the line and repaired to the target
+   like planned walls. Leftover walls that bound an inner line's pocket are kept at the inner target. Leftover
+   walls in no line with at most 20k hits are removed with `destroy()` (`dismantleWalls`, RCL 2; free, no creep
+   time, never with hostiles in the room) so paths get shorter; bigger ones stay.
 2. **Exit roads:** a road from the spawn to each exit side, built before any wall or rampart is placed. Where a road crosses a line the tile gets a rampart
    (own creeps pass); every other line tile gets a wall (walls do not decay).
-3. **Second line (always):** the cut again from the whole outer line inward, with the outer line closed, so every
-   path from an exit to the spawn or controller crosses two walls or ramparts. If the core leaves no room behind
-   the outer line, the second line protects only the spawn and controller tiles. A third line per entrance (the cut
-   again from that entrance's second-line tiles) only where it is at most 7 tiles. To spare income, inner lines are placed only after the outer line and
-   the core ramparts are built and storage holds 50k energy, each one only after the one before it, and kept at
-   a quarter of the hits target.
+3. **Inner lines:** `Memory.barrierLines` lines in all (default 2), so every path from an exit to the core crosses
+   one barrier per line. Each inner line is, per entrance (a group of touching tiles of the line before), the cut
+   again from that entrance inward with every line so far closed, nearest the line before but with at least 2 free
+   tiles between them (attackers in the pocket stand in tower fire). An entrance with no room for the next line
+   before the core gets no further line there. Each inner line is placed once the one before it and the core
+   ramparts are built, and kept at a quarter of the hits target.
 4. **Tower spots:** among planned slots within range 4 of the spawn (refills stay short and the core gets full fire), greedily the spot that maximises the
    weakest combined tower fire over the outer line and the spawn. Extensions and storage skip these spots.
 5. **Core ramparts:** on spawn, towers, storage and terminal.
 
-Plans carry a planner version (`DEFENSE_VERSION`); a plan from an older planner is redone once. Built walls and
+Plans carry a planner version (`DEFENSE_VERSION`) and the line count; a plan from an older planner or for another
+`Memory.barrierLines` is redone once. Built walls and
 ramparts count as closed when replanning, so existing lines are reused.
 
 E6S27 (planner v1): 22 kept leftover walls (18 of them at 1 hit), 6 to remove (29,36-38 and 45-47,30; 45,30 destroyed by hand as the test), outer line 7 tiles (2 gaps in the top wall line and 5 across the east corridor), inner lines of

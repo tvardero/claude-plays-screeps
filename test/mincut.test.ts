@@ -69,6 +69,28 @@ describe("minCut second line", () => {
   });
 });
 
+describe("minCut gap between lines", () => {
+  const isWall = (x: number, y: number) => y < 20 || y > 22 || x > 45;
+  const outer = () => minCut(isWall, [{ x: 40, y: 21 }])!;
+  const gapOf = (line: { x: number; y: number }[]) => (x: number, y: number) =>
+    line.some((p) => Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= 2);
+
+  it("keeps 2 free tiles between a line and the next, nearest the line before", () => {
+    const line = outer();
+    const closed = new Set(line.map((p) => `${p.x},${p.y}`));
+    const inner = minCut((x, y) => isWall(x, y) || closed.has(`${x},${y}`), [{ x: 40, y: 21 }], line, gapOf(line))!;
+    expect(inner.length).toBe(3);
+    for (const p of inner) expect(p.x).toBe(line[0].x + 3);
+  });
+
+  it("gives up when the core is inside the gap", () => {
+    const line = outer();
+    const closed = new Set(line.map((p) => `${p.x},${p.y}`));
+    const core = [{ x: line[0].x + 2, y: 21 }];
+    expect(minCut((x, y) => isWall(x, y) || closed.has(`${x},${y}`), core, line, gapOf(line))).toBeNull();
+  });
+});
+
 describe("groups", () => {
   it("splits cut tiles into entrances", async () => {
     (globalThis as Record<string, unknown>).FIND_EXIT_TOP ??= 1;

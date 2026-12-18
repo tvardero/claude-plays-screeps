@@ -9,6 +9,7 @@ All are optional; leaving one unset gives the default. Changes apply on the next
 | `Memory.visualizePaths` | boolean | `false` | Draws creep paths with RoomVisual. Costs CPU |
 | `Memory.disablePixels` | boolean | `false` | Stops turning a full CPU bucket into a pixel (`Memory.disablePixels = true`) |
 | `Memory.disablePixelSales` | boolean | `false` | Stops selling pixels to market buy orders, so they pile up (`Memory.disablePixelSales = true`) |
+| `Memory.barrierLines` | number 1+ | `2` | Barrier lines per room, outer included; a change replans defense (`Memory.barrierLines = 3`) |
 | `Memory.publicSay` | boolean | `false` | Task speech bubbles are visible to other players too |
 | `Memory.sayEveryTick` | boolean | `false` | Creeps show their task bubble every tick, not only when the task changes (`Memory.sayEveryTick = true`) |
 | `Memory.creeps[name].currentTask` = `{ type: "recycle_self", since: Game.time }` | task | unset | That creep walks to the nearest spawn and is recycled |

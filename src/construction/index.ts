@@ -2,8 +2,7 @@ import { PLAN_SEGMENT, requestSegments } from "../core/segments";
 import { isEnabled, rclChanged } from "../core/features";
 import { log } from "../core/log";
 import { planned, sitePlaced } from "../history";
-import { STORAGE_RESERVE } from "../barriers";
-import { type BarrierLayer, DEFENSE_VERSION, type DefensePlan, planDefense } from "./defense";
+import { type BarrierLayer, barrierLines, DEFENSE_VERSION, type DefensePlan, planDefense } from "./defense";
 import { around, floodFill, keepsAccess, key, pickNear, type Point, stampSlots } from "./layout";
 
 /** Ticks between planning runs; also runs on RCL change and after a global reset. */
@@ -380,11 +379,12 @@ function planRoom(room: Room): void {
   const rcl = ctrl.level;
 
   // The defense plan picks the tower spots, so it is made before the first tower (bucket permitting).
-  // Plans from an older planner are redone once.
-  if (plan.defense && plan.defense.v !== DEFENSE_VERSION) plan.defense = undefined;
+  // Plans from an older planner, or for another number of lines, are redone once.
+  const lines = barrierLines();
+  if (plan.defense && (plan.defense.v !== DEFENSE_VERSION || plan.defense.lines !== lines)) plan.defense = undefined;
   if (plan.defense === undefined && Game.cpu.bucket >= DEFENSE_PLAN_BUCKET) {
     const cpu = Game.cpu.getUsed();
-    plan.defense = planDefense(room, plan.anchor, plan.slots.slice(0, RESERVED_SLOTS), keepTiles(plan));
+    plan.defense = planDefense(room, plan.anchor, plan.slots.slice(0, RESERVED_SLOTS), keepTiles(plan), lines);
     planned(room.name, "defense", plan.defense ? "barrier line" : "no barrier line found", Game.cpu.getUsed() - cpu);
     dirty = true;
   }
@@ -521,7 +521,7 @@ function layerBuilt(room: Room, layer: BarrierLayer): boolean {
 
 /**
  * Outer barrier line (`barriers`) and ramparts over core structures (`coreRamparts`) first; each inner
- * line only once everything before it is built and storage holds `STORAGE_RESERVE` energy.
+ * line only once everything before it is built.
  */
 function placeDefense(p: Placer, plan: DefensePlan, room: Room): void {
   const core = room.find(FIND_MY_STRUCTURES, { filter: (s) => CORE.includes(s.structureType) });
@@ -532,9 +532,7 @@ function placeDefense(p: Placer, plan: DefensePlan, room: Room): void {
   placeLayer(p, plan, room);
   const coreDone = !isEnabled(room, "coreRamparts") ||
     core.every((s) => s.pos.lookFor(LOOK_STRUCTURES).some((r) => r.structureType === STRUCTURE_RAMPART));
-  // Inner lines cost energy that income needs more: only with a storage reserve.
-  const reserve = (room.storage?.store[RESOURCE_ENERGY] ?? 0) >= STORAGE_RESERVE;
-  if (!coreDone || !reserve || !layerBuilt(room, plan)) return;
+  if (!coreDone || !layerBuilt(room, plan)) return;
   for (const [i, layer] of (plan.inner ?? []).entries()) {
     p.why = `inner line ${i + 1}`;
     placeLayer(p, layer, room);

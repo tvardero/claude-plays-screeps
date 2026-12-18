@@ -119,12 +119,14 @@ const DIRS = [
 /**
  * Tiles to close (wall or rampart) so no exit tile (or `from` tile, for an inner layer behind an outer
  * line) can reach any protected tile. Null when impossible (a protected tile is too close to an exit).
- * Empty when the room is already sealed.
+ * Empty when the room is already sealed. `noBarrier` tiles stay passable but never hold a barrier.
+ * Among equal cuts, the one nearest the exits (or `from`) is returned.
  */
 export function minCut(
   isWall: (x: number, y: number) => boolean,
   protect: readonly Point[],
   from?: readonly Point[],
+  noBarrier?: (x: number, y: number) => boolean,
 ): Point[] | null {
   const S = 2 * TILES;
   const T = S + 1;
@@ -141,7 +143,7 @@ export function minCut(
     for (let x = 0; x < SIZE; x++) {
       const i = y * SIZE + x;
       if (isWall(x, y) && !fromTile[i]) continue;
-      const closable = canHoldBarrier(x, y) && !protectedTile[i] && !fromTile[i];
+      const closable = canHoldBarrier(x, y) && !protectedTile[i] && !fromTile[i] && !(noBarrier && noBarrier(x, y));
       g.add(2 * i, 2 * i + 1, closable ? 1 : INF);
       if (isFrom(x, y)) g.add(S, 2 * i, INF);
       if (protectedTile[i]) g.add(2 * i + 1, T, INF);

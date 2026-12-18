@@ -38,6 +38,8 @@ interface Memory {
   sayEveryTick?: boolean;
   /** Players whose creeps are friendly: never shot, healed by towers. An ally that attacks the controller or damages a non-decaying structure is removed. */
   allies?: string[];
+  /** Barrier lines per room, outer included (default 2); a change replans defense. */
+  barrierLines?: number;
   /** Show task bubbles to other players too. */
   publicSay?: boolean;
   /** History log index (src/core/history.ts); the lines live in raw segments 60-67 and 70-89. */

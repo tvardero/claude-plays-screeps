@@ -18,7 +18,7 @@ which features a level-up enabled. Turn a feature off from the console with
 | `staticMining` | 2 | 2 | Miners and haulers once a source has a container (see [Economy](Economy)) |
 | `storage` | 2 | 4 | Storage in the nearest free slot by the spawn |
 | `links` | 2 | 5 | Links: controller first, then sources farthest first, then next to storage |
-| `barriers` | 3 | 2 | Walls on the min-cut line, ramparts where exit roads cross it; the second line (always) and a thin third once it stands (see [Defense](Defense-and-survival#defense-layout)) |
+| `barriers` | 3 | 2 | Walls on the min-cut line, ramparts where exit roads cross it; inner lines (`Memory.barrierLines`, default 2 in all) one after another (see [Defense](Defense-and-survival#defense-layout)) |
 | `exitRoads` | 3 | 2 | Roads from the spawn to each exit side, after containers |
 | `dismantleWalls` | 3 | 2 | `destroy()` cheap leftover walls (20k hits or less) that are in no barrier line, every 100 ticks, never with hostiles in the room |
 | `coreRamparts` | 3 | 2 | Ramparts over spawn, towers, storage and terminal |
