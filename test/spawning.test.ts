@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseRecycle, upgraderNeeded, haulersWanted, isOutdated, minerLead, nextSpawn, type RoomCensus, type SourceInfo, workerTarget } from "../src/spawning";
+import { chooseRecycle, surplusUpgradeWorkers, upgraderNeeded, haulersWanted, isOutdated, minerLead, nextSpawn, type RoomCensus, type SourceInfo, workerTarget } from "../src/spawning";
 
 const src = (over: Partial<SourceInfo> = {}): SourceInfo => ({
   id: "s1",
@@ -155,6 +155,16 @@ describe("dedicated upgraders", () => {
   });
   it("take over upgrading from workers", () => {
     expect(workerTarget(census({ ...on, sources: [src({ container: true, miners: 1 })] }))).toBe(1);
+  });
+  it("leave surplus to extra workers once every stand tile is taken and the container still backs up", () => {
+    const mined = [src({ container: true, miners: 1, stored: 2000 }), src({ container: true, miners: 1, stored: 500 })];
+    const full = { ...on, upgradeSlots: 2, upgraders: 2, controllerStored: 1900, sources: mined };
+    expect(surplusUpgradeWorkers(census({ ...full, upgraders: 1 }))).toBe(0);
+    expect(surplusUpgradeWorkers(census({ ...full, controllerStored: 900 }))).toBe(0);
+    expect(surplusUpgradeWorkers(census({ ...full, rcl: 8, upgraders: 1 }))).toBe(0);
+    expect(surplusUpgradeWorkers(census(full))).toBe(1);
+    expect(surplusUpgradeWorkers(census({ ...full, sources: mined.map((s) => ({ ...s, stored: 2000 })) }))).toBe(2);
+    expect(workerTarget(census(full))).toBe(2);
   });
 });
 

@@ -13,7 +13,7 @@
   at once (after workers); one more each time the container still holds 1000+ energy and every upgrader already
   stands on its tile, up to the free stand tiles next to the container (1 at RCL 8). Replaced ahead of time
   (under `parts * 3 + 50` ticks to live). Workers then stop the "fewer than 2 upgraders" rule and do not take
-  from the controller container.
+  from the controller container, unless it holds 1000+ energy (then they share it).
 - **Haulers wanted** per mined source: CARRY needed for the spawn-to-source path over CARRY per hauler, +1 while
   the source container holds 1000+ energy (haulers also feed the far controller container), at most 3.
 - **Worker target** (one pool, tasks assigned in [Creep roles](Creep-roles#pools-and-conditions)) is the sum of:
@@ -21,6 +21,9 @@
     at least 2 while no source is statically mined.
   - upgrade need (0 once dedicated upgraders run; then at least 1 worker): 2 at RCL 1, 3 from RCL 2, 2 once bodies have 4+ WORK; +1 above 50k stored energy, +1 above 200k,
     +1 while the controller container holds 1000+ energy (upgraders cannot keep up).
+  - surplus upgrade (below RCL 8, while dedicated upgraders hold every stand tile and the controller container still
+    holds 1000+): +1 worker, +2 while every mined source container also holds 1000+. These workers take from the
+    controller container and spend through the normal pool rules (usually `upgrade`).
   - build need: 2 when more than 5000 energy of building is left and bodies are small, 1 for less, 1 if roads
     or containers need repair, else 0.
 - **Normal:** waits until the spawn and every extension are full (energy = capacity), then spawns the full body.

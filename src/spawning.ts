@@ -6,7 +6,7 @@ import { isCriticalRoom, mayRun, noteShed, roomsByImportance } from "./core/budg
 import { roomIndex, structures } from "./core/cache";
 import { isEnabled } from "./core/features";
 import { log } from "./core/log";
-import { controllerContainer, sourceContainer } from "./roles/logistics";
+import { BACKLOG, controllerContainer, sourceContainer } from "./roles/logistics";
 import { upgradeStandTiles } from "./tasks";
 
 export type Role = "worker" | "miner" | "hauler" | "upgrader" | "defender";
@@ -80,8 +80,7 @@ export interface SpawnRequest {
 
 const isStatic = (c: RoomCensus, s: SourceInfo) => c.staticMining && s.container && s.miners > 0;
 
-/** Energy left in a container that shows its haulers or upgraders cannot keep up (container holds 2000). */
-export const BACKLOG = 1000;
+export { BACKLOG };
 
 export function haulersWanted(c: RoomCensus, s: SourceInfo): number {
   const perHauler = Math.min(16, Math.floor(c.capacity / 100));
@@ -105,6 +104,21 @@ export function dedicatedUpgrading(c: RoomCensus): boolean {
   return c.upgradeSlots > 0 && c.haulers > 0;
 }
 
+/** Most dedicated upgraders: one per free stand tile, 1 at RCL 8. */
+function upgraderCap(c: RoomCensus): number {
+  return c.rcl >= 8 ? 1 : c.upgradeSlots;
+}
+
+/**
+ * Extra workers that upgrade surplus energy while every stand tile has a dedicated upgrader and the controller
+ * container still backs up (below RCL 8): one, and one more while every mined source container also backs up. Pure.
+ */
+export function surplusUpgradeWorkers(c: RoomCensus): number {
+  if (c.rcl >= 8 || c.controllerStored < BACKLOG || c.upgraders < upgraderCap(c)) return 0;
+  const mined = c.sources.filter((s) => s.miners > 0);
+  return mined.length > 0 && mined.every((s) => s.stored >= BACKLOG) ? 2 : 1;
+}
+
 /**
  * Dedicated upgraders wanted: the first as soon as dedicated upgrading starts, one more each time the
  * controller container still backs up (1000+) after the others settled on their tiles, up to the free stand
@@ -112,8 +126,7 @@ export function dedicatedUpgrading(c: RoomCensus): boolean {
  */
 export function upgraderNeeded(c: RoomCensus): boolean {
   if (!dedicatedUpgrading(c)) return false;
-  const cap = c.rcl >= 8 ? 1 : c.upgradeSlots;
-  if (c.upgraders >= cap) return false;
+  if (c.upgraders >= upgraderCap(c)) return false;
   return c.upgraders === 0 || (c.controllerStored >= BACKLOG && c.upgradersSettling === 0);
 }
 
@@ -136,7 +149,7 @@ export function workerTarget(c: RoomCensus): number {
   if (manual.length === c.sources.length) harvest = Math.max(2, harvest);
   const build = c.buildRemaining > 0 ? (c.buildRemaining > 5000 && work < 4 ? 2 : 1) : c.repairNeeded ? 1 : 0;
   // Dedicated upgraders take over upgrading: workers only harvest, build and repair (at least 1 stays).
-  if (dedicatedUpgrading(c)) return Math.max(1, harvest + build);
+  if (dedicatedUpgrading(c)) return Math.max(1, harvest + build) + surplusUpgradeWorkers(c);
   let upgrade = c.rcl < 2 ? 2 : work >= 4 ? 2 : 3;
   if (c.storedEnergy > 50000) upgrade++;
   if (c.storedEnergy > 200000) upgrade++;

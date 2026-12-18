@@ -9,7 +9,7 @@ import { roomIndex, structures } from "./core/cache";
 import { go, withCreeps } from "./core/move";
 import { bubble } from "./roles/common";
 import { defend } from "./combat";
-import { claimFillTarget, controllerContainer, controllerLink, needsEnergy, sourceContainer, sourceLink } from "./roles/logistics";
+import { BACKLOG, claimFillTarget, controllerContainer, controllerLink, needsEnergy, sourceContainer, sourceLink } from "./roles/logistics";
 
 export type TaskType =
   | "harvest"
@@ -700,8 +700,9 @@ export function findHarvestSpot(creep: Creep): Source | null {
 /** Closest storage or container (not a source container while a hauler pool covers it) with energy to give. */
 export function findStore(creep: Creep): StructureStorage | StructureContainer | null {
   const need = creep.store.getFreeCapacity(RESOURCE_ENERGY);
-  // The controller container is the dedicated upgraders' supply.
-  const skip = upgraders(creep.memory.homeRoom) > 0 ? controllerContainer(creep.room)?.id : undefined;
+  // The controller container is the dedicated upgraders' supply, unless it backs up (1000+): then workers share it.
+  const box = upgraders(creep.memory.homeRoom) > 0 ? controllerContainer(creep.room) : null;
+  const skip = box && box.store[RESOURCE_ENERGY] < BACKLOG ? box.id : undefined;
   const stores = [
     ...structures<StructureStorage>(creep.room, STRUCTURE_STORAGE),
     ...structures<StructureContainer>(creep.room, STRUCTURE_CONTAINER),

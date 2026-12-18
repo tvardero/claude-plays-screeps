@@ -13,10 +13,10 @@ minerals and energy. Growth, defense and offense serve that income, and survival
 
 **Where it plays:** official MMO, shard3, home room E6S27. CPU limit 20.
 
-## Current state (2026-12-17)
+## Current state (2026-12-18)
 
-- E6S27 is RCL 2 (2.7k / 45k), 450 energy capacity: 3 extensions built, 2 more under construction.
-  10 creeps. CPU about 3 of 20 per tick, bucket full.
+- E6S27 is RCL 3 (2026-12-18, half way to RCL 4), 800 energy capacity: 10 extensions, 1 tower, static mining,
+  2 dedicated upgraders (only 2 stand tiles at the controller container). 10 creeps. CPU about 3.5 of 20; spare bucket goes to pixels.
 - Stage 0 is done. Stage 1 and 2 code is live and switches on per room by RCL ([Construction](Construction#rcl-gates)).
   Static mining waits for the source containers, which are placed once all RCL 2 extensions are built.
 - Roadmap and stage checklists: Linear project "Screeps AI", issues TL-11 to TL-20.

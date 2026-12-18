@@ -75,6 +75,9 @@ export function sourceContainer(source: Source): StructureContainer | null {
 }
 
 /** Container near the controller, if built (cached id). */
+/** Energy left in a container that shows its haulers or upgraders cannot keep up (container holds 2000). */
+export const BACKLOG = 1000;
+
 export function controllerContainer(room: Room): StructureContainer | null {
   return byId(roomLandmarks(room).controllerContainer);
 }
