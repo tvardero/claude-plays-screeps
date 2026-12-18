@@ -181,3 +181,38 @@ export function pickTowerSpots(
   }
   return chosen;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Defender creeps (src/combat.ts). Spawned only when towers cannot handle the dangerous enemies.
+
+/** What the defense process saw in a room this tick; read by spawning and by defenders. */
+export interface ThreatInfo {
+  /** Dangerous enemies in the room. */
+  dangerous: number;
+  /** HP per tick the dangerous enemies can heal (all their HEAL parts at range 1). */
+  heal: number;
+  /** Towers with energy in the room. */
+  towers: number;
+  /** Towers out-damage at least one dangerous enemy. */
+  cope: boolean;
+  /** Safe mode is active: enemies cannot act, so no defenders. */
+  safeMode: boolean;
+}
+
+/** Defenders per room at most. */
+export const MAX_DEFENDERS = 3;
+
+/** Unboosted damage per tick of a defender body at range 1 (ATTACK 30, RANGED_ATTACK 10). Pure. */
+export function defenderDamage(body: readonly string[]): number {
+  return body.reduce((sum, p) => sum + (p === "attack" ? 30 : p === "ranged_attack" ? 10 : 0), 0);
+}
+
+/**
+ * Defenders a room wants: none without dangerous enemies, in safe mode, or while towers cope. Otherwise one per
+ * two dangerous enemies, and enough damage (`perDefender` each) to beat their healing, up to MAX_DEFENDERS. Pure.
+ */
+export function defendersWanted(t: ThreatInfo, perDefender: number): number {
+  if (t.dangerous === 0 || t.safeMode || t.cope || perDefender <= 0) return 0;
+  const want = Math.max(Math.ceil(t.dangerous / 2), Math.ceil((t.heal + 1) / perDefender));
+  return Math.min(MAX_DEFENDERS, want);
+}

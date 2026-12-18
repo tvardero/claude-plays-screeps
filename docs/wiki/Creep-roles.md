@@ -1,5 +1,5 @@
-`src/roles/`, `src/tasks.ts`, `src/pools.ts`. Four roles: generic **workers**, the Stage 2
-specialists **miner** and **hauler**, and dedicated **upgraders**. Every creep acts only on its task.
+`src/roles/`, `src/tasks.ts`, `src/pools.ts`. Five roles: generic **workers**, the Stage 2
+specialists **miner** and **hauler**, dedicated **upgraders**, and **defenders**. Every creep acts only on its task.
 
 Creep memory is just `{ role, homeRoom, currentTask?, nextTask? }`.
 
@@ -8,6 +8,7 @@ Creep memory is just `{ role, homeRoom, currentTask?, nextTask? }`.
 | worker | Runs one task at a time; when free, the worker pool assigns the next by its conditions |
 | miner | Never-ending `infinite_mine` task, set at spawn (source in the task, see [Economy](Economy)) |
 | upgrader | Never-ending `infinite_upgrade` task, set at spawn. Spawned once the controller container exists and haulers run (see [Spawning](Spawning)) |
+| defender | Never-ending `defend` task, set at spawn; recycled once its room is back in PEACE (see [Defense](Defense-and-survival#defenders)) |
 | hauler | Own pool: free empty haulers are sent to pickups (closest first), free carrying haulers spend |
 
 ## Tasks

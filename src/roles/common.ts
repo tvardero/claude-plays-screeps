@@ -16,6 +16,7 @@ export const TASK_ICONS: Record<string, string> = {
   take: "🔋",
   idle: "💤",
   recycle_self: "♻",
+  defend: "⚔",
 };
 
 /** Short bubble words for long task names. */

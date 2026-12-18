@@ -1,4 +1,6 @@
-import { bodyCost, carryNeeded, haulerBody, minerBody, upgraderBody, workerBody } from "./body";
+import { bodyCost, carryNeeded, defenderBody, haulerBody, minerBody, upgraderBody, workerBody } from "./body";
+import { roomThreat } from "./defense";
+import { defenderDamage, defendersWanted, type ThreatInfo } from "./threat";
 import { openTiles } from "./construction/layout";
 import { isCriticalRoom, mayRun, noteShed, roomsByImportance } from "./core/budget";
 import { roomIndex, structures } from "./core/cache";
@@ -7,7 +9,7 @@ import { log } from "./core/log";
 import { controllerContainer, sourceContainer } from "./roles/logistics";
 import { upgradeStandTiles } from "./tasks";
 
-export type Role = "worker" | "miner" | "hauler" | "upgrader";
+export type Role = "worker" | "miner" | "hauler" | "upgrader" | "defender";
 
 export interface SourceInfo {
   id: string;
@@ -42,6 +44,8 @@ export interface RoomCensus {
   upgradersSettling: number;
   /** Up-to-date haulers in the room (haulers are a room pool, not bound to sources). */
   haulers: number;
+  /** This tick's threat (from the defense process); none when it did not run. */
+  threat?: ThreatInfo;
   /** All creeps per role, except ones being recycled. */
   counts: Record<Role, number>;
   /** Creeps per role whose body is not outdated for the current energy capacity. */
@@ -174,7 +178,7 @@ export function minerLead(distance: number, parts: number): number {
   return parts * 3 + distance + 50;
 }
 
-/** What to spawn next, in priority order: recovery, miners, haulers, workers. Pure. */
+/** What to spawn next, in priority order: recovery, defenders, miners, haulers, workers, upgraders. Pure. */
 export function nextSpawn(c: RoomCensus): SpawnRequest | null {
   const n = c.counts;
   const anyMiner = c.sources.some((s) => s.miners > 0);
@@ -183,6 +187,12 @@ export function nextSpawn(c: RoomCensus): SpawnRequest | null {
       return { role: "hauler", body: haulerBody(Math.max(c.available, 100)), emergency: true };
     }
     return { role: "worker", body: workerBody(Math.max(c.available, 200)), emergency: true };
+  }
+  const defenders = n.defender ?? 0;
+  if (c.threat && defenders < defendersWanted(c.threat, defenderDamage(defenderBody(c.capacity)))) {
+    // The first defender goes out with what is there once half the capacity is filled.
+    const emergency = defenders === 0 && c.available >= c.capacity / 2;
+    return { role: "defender", body: defenderBody(emergency ? c.available : c.capacity), emergency };
   }
   if (c.staticMining) {
     const needMiner = c.sources.find((s) => s.container && s.miners === 0);
@@ -224,9 +234,10 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
     if (role === "miner") return bodyCost(minerBody(capacity));
     if (role === "hauler") return bodyCost(haulerBody(capacity, carryNeeded(longest)));
     if (role === "upgrader") return bodyCost(upgraderBody(capacity, upgraderMaxWork(room.controller?.level ?? 0)));
+    if (role === "defender") return bodyCost(defenderBody(capacity));
     return bodyCost(workerBody(capacity));
   };
-  const counts: Record<Role, number> = { worker: 0, miner: 0, hauler: 0, upgrader: 0 };
+  const counts: Record<Role, number> = { worker: 0, miner: 0, hauler: 0, upgrader: 0, defender: 0 };
   const fresh: Record<Role, number> = { ...counts };
   const outdated: OutdatedCreep[] = [];
   const active = creeps.filter((c) => c.memory.currentTask?.type !== "recycle_self");
@@ -284,6 +295,7 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
     upgraders,
     upgradersSettling,
     haulers: fresh.hauler,
+    threat: roomThreat(room.name),
     counts,
     fresh,
     outdated,
@@ -323,6 +335,7 @@ export function runSpawning(): void {
     const name = `${req.role[0]}${Game.time.toString(36)}`;
     const memory: CreepMemory = { role: req.role, homeRoom: room.name };
     if (req.role === "miner" && req.sourceId) memory.currentTask = { type: "infinite_mine", target: req.sourceId, since: Game.time, reason: "spawn" };
+    if (req.role === "defender" && room.controller) memory.currentTask = { type: "defend", target: room.controller.id, since: Game.time, reason: "spawn" };
     if (req.role === "upgrader" && room.controller) memory.currentTask = { type: "infinite_upgrade", target: room.controller.id, since: Game.time, reason: "spawn" };
     const result = spawn.spawnCreep(req.body, name, { memory });
     if (result === OK) {

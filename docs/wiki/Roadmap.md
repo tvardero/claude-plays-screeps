@@ -25,7 +25,8 @@ income, growth. Stages still advance one at a time, except **TL-21** (below), wh
   Left: a full RCL 8 layout (labs, terminal, factory, nuker, power spawn) replacing the checkerboard; plans checked on
   10+ sample rooms.
 - **Stage 4 (TL-15):** partly done with Stage 3: threat classes, tower focus fire and hold fire, barrier targets by
-  RCL, towers stocked during attacks, hostile sighting WARNs. Left: active defenders, better safe mode rules,
+  RCL, towers stocked during attacks, hostile sighting WARNs, defenders with rampart hugging when towers cannot cope.
+  Left: better safe mode rules, defenders for remote rooms,
   nuke response.
 - **Stage 5 (TL-16):** scouting and room intel, remote mining, claiming new rooms. Today the bot only acts in
   rooms it owns. Avoid expanding toward the nuker owner south-east of E6S27.

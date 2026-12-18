@@ -5,6 +5,7 @@ import { noteCreepTick } from "../history";
 import { cleanTraffic } from "../core/move";
 import { assignFree, promoteNext } from "../pools";
 import { isMined, runTask, setTask, targeting } from "../tasks";
+import { inDefense, roomThreat } from "../defense";
 
 type Role = (creep: Creep) => void;
 
@@ -79,7 +80,29 @@ const upgrader: Role = (creep) => {
   runTask(creep);
 };
 
+/**
+ * Defender: its never-ending `defend` task. Once the home room is back in PEACE with no dangerous enemy left, it
+ * goes to be recycled.
+ */
+const defender: Role = (creep) => {
+  const home = creep.memory.homeRoom;
+  if (!inDefense(home) && !roomThreat(home)?.dangerous) {
+    const spawn = Game.rooms[home]?.find(FIND_MY_SPAWNS)[0];
+    if (spawn) {
+      setTask(creep, "recycle_self", spawn, { reason: "peace" });
+      runTask(creep);
+      return;
+    }
+  }
+  if (!creep.memory.currentTask) {
+    const ctrl = (Game.rooms[home] ?? creep.room).controller;
+    if (ctrl) setTask(creep, "defend", ctrl, { reason: "no task" });
+  }
+  runTask(creep);
+};
+
 export const roles: Record<string, Role> = {
+  defender,
   worker: pooled,
   miner,
   upgrader,

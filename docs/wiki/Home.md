@@ -27,7 +27,7 @@ minerals and energy. Growth, defense and offense serve that income, and survival
 | 1 | TL-12 | Bootstrap economy and survival (RCL 1-3) | In progress: code live, waits for RCL 3 checks in game |
 | 2 | TL-13 | Static mining and logistics | In progress: code live, waits for source containers |
 | 3 | TL-14 | Automated room planning | In progress: defense layout (min-cut lines, exit roads, tower spots, core ramparts) live; full RCL 8 layout left |
-| 4 | TL-15 | Defense | Partly done early: tower focus fire, hold fire, barrier upkeep, sighting logs; defenders left |
+| 4 | TL-15 | Defense | Partly done early: tower focus fire, hold fire, barrier upkeep, sighting logs, defenders (spawned when towers cannot cope); safe mode rules and nuke response left |
 | 5 | TL-16 | Expansion and remote mining | Planned |
 | 6 | TL-17 | Late-game economy (RCL 6-8) | Planned |
 | 7 | TL-18 | Market and trading (main purpose) | First part TL-21 in progress: pixels generated and sold to buy orders; buying keys and unlocks left |

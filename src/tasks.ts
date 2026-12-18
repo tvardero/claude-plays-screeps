@@ -8,6 +8,7 @@ import { BARRIER_CRITICAL, BARRIER_TOPUP_BELOW, weakestBarrier } from "./barrier
 import { roomIndex, structures } from "./core/cache";
 import { go, withCreeps } from "./core/move";
 import { bubble } from "./roles/common";
+import { defend } from "./combat";
 import { claimFillTarget, controllerContainer, controllerLink, needsEnergy, sourceContainer, sourceLink } from "./roles/logistics";
 
 export type TaskType =
@@ -22,6 +23,7 @@ export type TaskType =
   | "upgrade_controller"
   | "infinite_mine"
   | "infinite_upgrade"
+  | "defend"
   | "recycle_self";
 
 export type Task = CreepTask;
@@ -252,6 +254,11 @@ export const TASKS: Record<TaskType, TaskDef> = {
    * Walk to the spawn in `target`, drop energy into a spawn or extension passed on the way, and get
    * recycled. Never ends: the creep dies. Set without a target (by hand), the closest own spawn is used.
    */
+  /** Defender: fights dangerous enemies in its home room; never ends (the role recycles it once the room is at peace). */
+  defend: {
+    ended: () => false,
+    run: (c) => defend(c),
+  },
   recycle_self: {
     ended: () => false,
     run: (c, t, task) => {

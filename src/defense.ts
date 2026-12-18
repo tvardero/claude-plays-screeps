@@ -5,14 +5,32 @@ import { wallsToDismantle } from "./construction";
 import { barrierGoal, barriers, roomBarrierTarget } from "./barriers";
 import {
   type Hostile,
+  healPower,
   isDangerous,
   pickAttack,
   range,
   relation,
   TOWER_HEAL,
   TOWER_REPAIR,
+  type ThreatInfo,
   towerPower,
 } from "./threat";
+
+/** This tick's threat per owned room, for spawning and defenders: dangerous enemy ids and the focus-fire pick. */
+export interface RoomThreat extends ThreatInfo {
+  time: number;
+  /** Ids of dangerous enemies. */
+  ids: string[];
+  /** Dangerous enemy the towers (and defenders) focus, if towers can hurt one. */
+  focus?: string;
+}
+const threats: Record<string, RoomThreat> = {};
+
+/** The room's threat as of this tick (the defense process runs before spawning and creeps), or undefined. */
+export function roomThreat(name: string): RoomThreat | undefined {
+  const t = threats[name];
+  return t && t.time === Game.time ? t : undefined;
+}
 
 /** Ticks between nuke scans; nukes fly 50,000 ticks, so this is plenty. */
 const NUKE_SCAN_INTERVAL = 100;
@@ -416,7 +434,19 @@ export function runDefense(): void {
       }
     }
     // Towers cope when they have energy and something dangerous they can out-damage (or my creeps focus).
-    const cope = towers.length > 0 && dangerous.length > 0 && pickAttack(ctx.pts, dangerous, hostiles, events.focused) !== null;
+    const focus = towers.length > 0 && dangerous.length > 0 ? pickAttack(ctx.pts, dangerous, hostiles, events.focused) : null;
+    const cope = focus !== null;
+    threats[room.name] = {
+      time: Game.time,
+      dangerous: dangerous.length,
+      heal: dangerous.reduce((sum, h) => sum + healPower(h.body), 0),
+      towers: towers.length,
+      // Without my creeps' focus: defenders hitting a target must not count as towers coping with it.
+      cope: cope && pickAttack(ctx.pts, dangerous, hostiles) !== null,
+      safeMode: !!ctrl.safeMode,
+      ids: dangerous.map((h) => h.id),
+      focus: focus?.id,
+    };
     if (dangerous.length > 0 && towers.length > 0 && !cope && Game.time % HOLD_FIRE_WARN_EVERY === 0) {
       log.warn("defense", `${room.name}: holding fire, ${dangerous.length} threats out-heal the towers`);
     }

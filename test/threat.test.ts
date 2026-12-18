@@ -3,6 +3,9 @@ import { barrierTarget, LEAN_TARGET } from "../src/barriers";
 import { bodySummary } from "../src/defense";
 import {
   damageOutput,
+  defenderDamage,
+  defendersWanted,
+  MAX_DEFENDERS,
   effectiveDamage,
   healPower,
   type Hostile,
@@ -98,5 +101,20 @@ describe("barrierTarget", () => {
 describe("bodySummary", () => {
   it("counts parts and boosts", () => {
     expect(bodySummary([part("work"), part("work"), part("move", "ZO")])).toBe("2W 1M (1 boosted)");
+  });
+});
+
+describe("defenders", () => {
+  const t = { dangerous: 1, heal: 0, towers: 0, cope: false, safeMode: false };
+  it("wants one per two enemies and enough damage to beat healing, capped", () => {
+    expect(defendersWanted(t, 70)).toBe(1);
+    expect(defendersWanted({ ...t, dangerous: 3 }, 70)).toBe(2);
+    expect(defendersWanted({ ...t, heal: 140 }, 70)).toBe(3);
+    expect(defendersWanted({ ...t, heal: 1000 }, 70)).toBe(MAX_DEFENDERS);
+    expect(defendersWanted({ ...t, dangerous: 0 }, 70)).toBe(0);
+    expect(defendersWanted({ ...t, cope: true }, 70)).toBe(0);
+  });
+  it("counts melee and ranged damage", () => {
+    expect(defenderDamage(["attack", "attack", "ranged_attack", "move"])).toBe(70);
   });
 });

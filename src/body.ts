@@ -60,3 +60,17 @@ export function haulerBody(energy: number, maxCarry = 16): BodyPartConstant[] {
 export function carryNeeded(distance: number): number {
   return Math.ceil((10 * (2 * distance + 4)) / CARRY_CAPACITY);
 }
+
+const DEFENDER: BodyPartConstant[] = [ATTACK, ATTACK, RANGED_ATTACK, MOVE, MOVE, MOVE];
+
+/**
+ * Defender: [ATTACK, ATTACK, RANGED_ATTACK, MOVE x3] repeated (melee from a rampart, ranged for kiters), then
+ * [ATTACK, MOVE] pairs from what is left. 1 MOVE per part, so it keeps full speed off-road. Combat parts first,
+ * MOVE last (damage hits the front parts, so it keeps moving to its rampart). Pure.
+ */
+export function defenderBody(energy: number): BodyPartConstant[] {
+  const units = buildBody(DEFENDER, energy, 8);
+  const pairs = buildBody([ATTACK, MOVE], energy - bodyCost(units), Math.floor((MAX_CREEP_SIZE - units.length) / 2));
+  const all = [...units, ...pairs];
+  return [...all.filter((p) => p !== MOVE), ...all.filter((p) => p === MOVE)];
+}

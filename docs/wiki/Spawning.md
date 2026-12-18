@@ -6,6 +6,9 @@
 - **Miner body:** `minerBody`: up to 5 WORK, 1 MOVE, plus CARRY when affordable. **Hauler body:** CARRY+MOVE pairs.
 - **Upgrader body:** `upgraderBody`: as many WORK as energy allows (15 at RCL 8, the controller's cap), 1 CARRY,
   1 MOVE per 4 other parts (it walks once, on roads).
+- **Defender body:** `defenderBody`: `[ATTACK, ATTACK, RANGED_ATTACK, MOVE x3]` repeated (460 each, up to 8), then
+  `[ATTACK, MOVE]` pairs from the rest; combat parts first, MOVE last. 300 energy gives 2 ATTACK, 600 gives 3 ATTACK
+  and 1 RANGED_ATTACK. When and how many: [Defense](Defense-and-survival#defenders).
 - **Dedicated upgraders:** once the controller container exists and fresh haulers keep it filled. The first spawns
   at once (after workers); one more each time the container still holds 1000+ energy and every upgrader already
   stands on its tile, up to the free stand tiles next to the container (1 at RCL 8). Replaced ahead of time

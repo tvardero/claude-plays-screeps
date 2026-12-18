@@ -26,7 +26,7 @@ const census = (over: Partial<RoomCensus> = {}): RoomCensus => {
     upgraders: 0,
     upgradersSettling: 0,
     haulers: 0,
-    counts: { worker: 9, miner: 0, hauler: 0, upgrader: 0 },
+    counts: { worker: 9, miner: 0, hauler: 0, upgrader: 0, defender: 0 },
     outdated: [],
     ...over,
   };
@@ -55,14 +55,14 @@ describe("workerTarget", () => {
 
 describe("nextSpawn", () => {
   it("recovers with a worker from available energy when the room is empty", () => {
-    const req = nextSpawn(census({ available: 120, counts: { worker: 0, miner: 0, hauler: 0, upgrader: 0 } }));
+    const req = nextSpawn(census({ available: 120, counts: { worker: 0, miner: 0, hauler: 0, upgrader: 0, defender: 0 } }));
     expect(req).toMatchObject({ role: "worker", emergency: true });
   });
 
   it("recovers with a hauler when miners are still alive", () => {
     const c = census({
       sources: [src({ id: "a", container: true, miners: 1 })],
-      counts: { worker: 0, miner: 1, hauler: 0, upgrader: 0 },
+      counts: { worker: 0, miner: 1, hauler: 0, upgrader: 0, defender: 0 },
     });
     expect(nextSpawn(c)).toMatchObject({ role: "hauler", emergency: true });
   });
@@ -103,7 +103,7 @@ describe("recycling", () => {
     expect(isOutdated(300, 550)).toBe(false);
   });
 
-  const counts = { worker: 12, miner: 0, hauler: 0, upgrader: 0 };
+  const counts = { worker: 12, miner: 0, hauler: 0, upgrader: 0, defender: 0 };
   const old = [{ name: "w_old", role: "worker" as const, cost: 200 }];
 
   it("recycles an outdated worker once up-to-date ones meet the target", () => {
@@ -115,13 +115,13 @@ describe("recycling", () => {
   });
 
   it("never recycles during recovery", () => {
-    const none = { worker: 0, miner: 1, hauler: 0, upgrader: 0 };
+    const none = { worker: 0, miner: 1, hauler: 0, upgrader: 0, defender: 0 };
     const c = census({ counts: none, fresh: none, outdated: [{ name: "m", role: "miner", sourceId: "a", cost: 200 }] });
     expect(chooseRecycle(c)).toBeNull();
   });
 
   it("recycles an old miner once a fresh miner works its source", () => {
-    const m = { worker: 9, miner: 2, hauler: 1, upgrader: 0 };
+    const m = { worker: 9, miner: 2, hauler: 1, upgrader: 0, defender: 0 };
     const c = census({
       counts: m,
       fresh: { ...m, miner: 1 },
@@ -155,5 +155,22 @@ describe("dedicated upgraders", () => {
   });
   it("take over upgrading from workers", () => {
     expect(workerTarget(census({ ...on, sources: [src({ container: true, miners: 1 })] }))).toBe(1);
+  });
+});
+
+describe("defenders", () => {
+  const threat = { dangerous: 1, heal: 0, towers: 0, cope: false, safeMode: false };
+  it("spawns a defender before miners when towers cannot cope", () => {
+    const req = nextSpawn(census({ capacity: 550, available: 550, threat }));
+    expect(req).toMatchObject({ role: "defender", emergency: true });
+    expect(req!.body).toContain("attack");
+  });
+  it("waits for full capacity once a defender is out", () => {
+    const req = nextSpawn(census({ capacity: 800, available: 400, threat: { ...threat, dangerous: 4 }, counts: { worker: 9, miner: 0, hauler: 0, upgrader: 0, defender: 1 } }));
+    expect(req).toMatchObject({ role: "defender", emergency: false });
+  });
+  it("spawns none while towers cope or in safe mode", () => {
+    expect(nextSpawn(census({ threat: { ...threat, cope: true } }))?.role).not.toBe("defender");
+    expect(nextSpawn(census({ threat: { ...threat, safeMode: true } }))?.role).not.toBe("defender");
   });
 });

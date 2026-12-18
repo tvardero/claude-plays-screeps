@@ -53,6 +53,26 @@ Each tower does the first step that applies.
 
 Workers do all other repair (roads, containers, damaged structures, barrier upkeep).
 
+## Defenders
+
+`src/combat.ts` (behavior), `defendersWanted` in `src/threat.ts` (how many), role `defender`.
+
+- **When:** only while towers do not cope: a dangerous enemy is in the room, safe mode is off, and the towers
+  (with energy) cannot out-damage any dangerous enemy after its healing. With no towers (RCL 1-2) that is every
+  dangerous enemy. Towers that handle invaders alone mean no defenders, so no energy is spent on them.
+- **How many:** one per two dangerous enemies, and enough damage (unboosted ATTACK 30, RANGED_ATTACK 10 per part)
+  to beat the enemies' total HEAL, at most 3 per room. Spawned right after recovery, before miners. The first
+  goes out with the energy there once half the capacity is filled; more wait for full capacity.
+- **Target:** the towers' focus-fire pick if towers can hurt one, else the closest dangerous enemy. Melee hits the
+  target if adjacent, else the weakest adjacent enemy; ranged uses `rangedMassAttack` when its summed damage
+  (10/4/1 at range 1/2/3) beats one `rangedAttack` (10), else shoots the target or the weakest in range 3.
+  Their hits put the target in the towers' focus set, so towers fire on it even when they could not win alone.
+- **Rampart hugging:** a defender stands on the free own rampart (not under a spawn, tower or other obstacle)
+  closest to the target, ties to the one closest to itself, as long as it is within 3 of the target; otherwise
+  it chases the target.
+- **No enemy left:** waits within 3 of the spawn (or stays on its rampart). Once the room is back in PEACE it is
+  recycled at the spawn for part of its energy.
+
 ## Safe mode
 
 Last resort, when all of these are true: a dangerous enemy is in the room, a spawn or tower is damaged, towers have

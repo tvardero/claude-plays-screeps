@@ -26,10 +26,11 @@ Workers repair roads and containers below 60% (to full) when there is nothing to
 ## Spawn priority
 
 1. Recovery: no workers and no haulers. A hauler if miners are alive, else a worker, from whatever energy is there.
-2. A miner for a source with a container and no (long-lived) miner.
-3. Haulers, until the pool has the sum wanted for all mined sources.
-4. Workers (see [Spawning](Spawning)).
-5. Dedicated upgraders, once the controller container exists and haulers run (see [Spawning](Spawning)).
+2. Defenders, while towers cannot handle the dangerous enemies (see [Defense](Defense-and-survival#defenders)).
+3. A miner for a source with a container and no (long-lived) miner.
+4. Haulers, until the pool has the sum wanted for all mined sources.
+5. Workers (see [Spawning](Spawning)).
+6. Dedicated upgraders, once the controller container exists and haulers run (see [Spawning](Spawning)).
 
 ## Links (RCL 5)
 
