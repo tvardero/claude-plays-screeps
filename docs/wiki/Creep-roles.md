@@ -26,7 +26,7 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | `take` (container, link, storage, tombstone, ruin) | store empty or creep full |
 | `deliver` (spawn, extension, tower, or the controller container) | creep empty, or target needs nothing more (after other carriers' claims; towers are filled to 80%, or full while a dangerous hostile is in the room) or container full |
 | `stockpile` (storage; terminal later) | creep empty or storage full |
-| `emergency_deliver` (spawn or tower below its minimum) | creep empty, target full, or the minimum is met: spawns plus extensions hold 300 (spawn), tower holds 500 |
+| `emergency_deliver` (closest spawn or extension while spawns plus extensions hold under 300; tower below its minimum) | creep empty, target full, or the minimum is met: spawns plus extensions hold 300 (spawn, extension), tower holds 500 |
 | `build` | creep empty or site finished |
 | `repair` | creep empty or target reached `until` (full for non-decaying structures) |
 | `upgrade_controller` | creep empty and the controller link/container empty too (an empty upgrader refills there and stays). Only the first 2 upgraders by name keep refilling while construction sites wait; the rest stop topping up, run empty, end and get build tasks from the pool. Out of range, it walks to a free tile next to the controller container that is in range 3 |
@@ -52,7 +52,7 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | 2 | Low, a non-exhausted, not statically mined source has fewer harvesters than free tiles + 1 | harvest |
 | 4 | Low, otherwise | take from the closest storage or container with energy |
 | 5 | Carrying, damaged tower or spawn | repair (to full) |
-| 6 | Carrying, spawns plus extensions under 300 (target: spawn), or a tower under 500 | emergency_deliver |
+| 6 | Carrying, spawns plus extensions under 300 (target: closest spawn or extension), or a tower under 500 | emergency_deliver |
 | 7 | Carrying, a dangerous hostile in the room and a tower not full | deliver (towers only, filled to the brim) |
 | 8 | Carrying, an own rampart under 5k hits (or under the RCL target if lower; ramparts decay, walls do not) | repair (to the RCL target) |
 | 9 | Carrying, fewer than 2 creeps with an upgrade_controller task (current or planned next) | upgrade_controller |

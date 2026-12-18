@@ -137,14 +137,14 @@ export const TASKS: Record<TaskType, TaskDef> = {
   },
 
   /**
-   * Top up a spawn (room energy in spawns and extensions below 300) or a tower (below 500). Ends when that
-   * is no longer true, the target is full, or the creep is empty.
+   * Top up the closest spawn or extension (room energy in spawns and extensions below 300) or a tower
+   * (below 500). Ends when that is no longer true, the target is full, or the creep is empty.
    */
   emergency_deliver: {
     then: "gather",
-    ended: (c, t) => !t || empty(c) || !belowMin(t as StructureSpawn),
+    ended: (c, t) => !t || empty(c) || !belowMin(t as EmergencyTarget),
     run: (c, t) => {
-      if (c.transfer(t as StructureSpawn, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
+      if (c.transfer(t as EmergencyTarget, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) go(c, t!);
     },
   },
   /** Ends when the creep is empty or the site is finished. */
@@ -324,21 +324,27 @@ export function emergencyMin(s: { structureType: string; store: { getCapacity(r:
   return Math.min(cap, s.structureType === STRUCTURE_TOWER ? EMERGENCY_MIN.tower : EMERGENCY_MIN.spawn);
 }
 
+type EmergencyTarget = StructureSpawn | StructureExtension | StructureTower;
+
 /**
- * A tower below its own minimum, or a spawn (with room in it) while the spawns and extensions together
- * hold less than the spawn minimum.
+ * A tower below its own minimum, or a spawn or extension (with room in it) while the spawns and extensions
+ * together hold less than the spawn minimum.
  */
-function belowMin(s: StructureSpawn | StructureTower): boolean {
+function belowMin(s: EmergencyTarget): boolean {
   if (s.store.getFreeCapacity(RESOURCE_ENERGY) === 0) return false;
-  const have = s.structureType === STRUCTURE_SPAWN ? s.room.energyAvailable : s.store[RESOURCE_ENERGY];
-  return have < emergencyMin(s);
+  if (s.structureType === STRUCTURE_TOWER) return s.store[RESOURCE_ENERGY] < emergencyMin(s);
+  return s.room.energyAvailable < EMERGENCY_MIN.spawn;
 }
 
-/** Closest own spawn or tower (`only` narrows to one kind) below its minimum that nobody is already topping up. */
-export function findEmergencyDeliver(creep: Creep, only?: "spawn" | "tower"): StructureSpawn | StructureTower | null {
+/**
+ * Closest own spawn, extension or tower below its minimum that nobody is already topping up. `only: "spawn"`
+ * means spawns and extensions, `"tower"` towers only.
+ */
+export function findEmergencyDeliver(creep: Creep, only?: "spawn" | "tower"): EmergencyTarget | null {
   const room = creep.room;
   const low = [
     ...(only === "tower" ? [] : structures<StructureSpawn>(room, STRUCTURE_SPAWN)),
+    ...(only === "tower" ? [] : structures<StructureExtension>(room, STRUCTURE_EXTENSION)),
     ...(only === "spawn" ? [] : structures<StructureTower>(room, STRUCTURE_TOWER)),
   ].filter((s) => s.my && belowMin(s) && targeting(s.id) === 0);
   return creep.pos.findClosestByRange(low);
