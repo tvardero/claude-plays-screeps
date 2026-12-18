@@ -90,7 +90,9 @@ function upgradeSpot(room: Room, from: RoomPosition, ctrl: RoomPosition, isWall:
   const end = pathEnd(room, from, ctrl, UPGRADE_RANGE);
   if (!end) return null;
   const inRange = (x: number, y: number) => Math.max(Math.abs(x - ctrl.x), Math.abs(y - ctrl.y)) <= UPGRADE_RANGE;
-  const ok = (x: number, y: number) => x > 0 && y > 0 && x < 49 && y < 49 && !isWall(x, y) && inRange(x, y);
+  // Range 1 is the controller ring (walls): the container stands at range 2-3.
+  const ok = (x: number, y: number) =>
+    x > 0 && y > 0 && x < 49 && y < 49 && !isWall(x, y) && inRange(x, y) && Math.max(Math.abs(x - ctrl.x), Math.abs(y - ctrl.y)) > 1;
   const standing = (p: Point) => {
     let n = 0;
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if ((dx || dy) && ok(p.x + dx, p.y + dy)) n++;
@@ -224,6 +226,8 @@ function planLinks(room: Room, plan: RoomPlan): Point[] {
     skip.add(key(p.x, p.y));
   };
   const ctrl = room.controller;
+  // The controller link stays off the controller ring.
+  if (ctrl) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) skip.add(key(ctrl.pos.x + dx, ctrl.pos.y + dy));
   if (plan.controllerContainer && ctrl) add(besideFree(room, plan.controllerContainer, toPoint(ctrl.pos), skip));
   const sources = room.find(FIND_SOURCES);
   const far = [...plan.sourceContainers].sort(
@@ -501,6 +505,31 @@ function placeRampart(p: Placer, at: Point): void {
   }
 }
 
+/**
+ * A controller ring wall. It skips the access check on purpose (the ring closes the controller's free tiles),
+ * and any tile with a structure (a road gets a rampart, which hostiles cannot pass either).
+ */
+function placeRingWall(p: Placer, at: Point): void {
+  if (p.budget <= 0) return;
+  const here = p.room.lookAt(at.x, at.y);
+  if (here.some((l) => l.constructionSite || l.creep?.my === false)) return;
+  const structs = here.filter((l) => l.structure).map((l) => l.structure!.structureType);
+  if (structs.includes(STRUCTURE_WALL) || structs.includes(STRUCTURE_RAMPART)) return;
+  if (structs.length > 0) {
+    if (structs.every((t) => t === STRUCTURE_ROAD)) placeRampart(p, at);
+    return;
+  }
+  const res = p.room.createConstructionSite(at.x, at.y, STRUCTURE_WALL);
+  if (res === OK) {
+    p.budget--;
+    p.occupied.add(key(at.x, at.y));
+    sitePlaced(p.room.name, STRUCTURE_WALL, at.x, at.y, p.why);
+    log.info("construction", `${p.room.name}: controller ring wall site at ${at.x},${at.y}`);
+  } else if (res !== ERR_RCL_NOT_ENOUGH) {
+    log.warn("construction", `${p.room.name}: controller ring wall at ${at.x},${at.y} -> ${res}`);
+  }
+}
+
 function placeLayer(p: Placer, layer: BarrierLayer, room: Room): void {
   for (const r of layer.ramparts) placeRampart(p, r);
   for (const w of layer.walls) {
@@ -530,6 +559,8 @@ function placeDefense(p: Placer, plan: DefensePlan, room: Room): void {
   p.why = "outer line";
   if (!isEnabled(room, "barriers")) return;
   placeLayer(p, plan, room);
+  p.why = "controller ring";
+  for (const w of plan.controllerRing ?? []) placeRingWall(p, w);
   const coreDone = !isEnabled(room, "coreRamparts") ||
     core.every((s) => s.pos.lookFor(LOOK_STRUCTURES).some((r) => r.structureType === STRUCTURE_RAMPART));
   if (!coreDone || !layerBuilt(room, plan)) return;
@@ -560,7 +591,7 @@ export function plannedWalls(roomName: string): Set<string> {
   const hit = wallKeys[roomName];
   if (hit && hit.plan === d) return hit.keys;
   const keys = new Set([d, ...(d.inner ?? [])].flatMap((l) => l.walls.map((w) => key(w.x, w.y))));
-  for (const w of [...(d.kept ?? []), ...(d.innerKept ?? [])]) keys.add(key(w.x, w.y));
+  for (const w of [...(d.kept ?? []), ...(d.innerKept ?? []), ...(d.controllerRing ?? [])]) keys.add(key(w.x, w.y));
   wallKeys[roomName] = { plan: d, keys };
   return keys;
 }
@@ -573,7 +604,7 @@ export function innerTiles(roomName: string): Set<string> {
   const hit = innerKeys[roomName];
   if (hit && hit.plan === d) return hit.keys;
   const keys = new Set((d.inner ?? []).flatMap((l) => [...l.walls, ...l.ramparts].map((w) => key(w.x, w.y))));
-  for (const w of d.innerKept ?? []) keys.add(key(w.x, w.y));
+  for (const w of [...(d.innerKept ?? []), ...(d.controllerRing ?? [])]) keys.add(key(w.x, w.y));
   innerKeys[roomName] = { plan: d, keys };
   return keys;
 }

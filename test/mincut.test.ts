@@ -113,3 +113,14 @@ describe("facingOutside", () => {
     expect(kept.length).toBe(50);
   });
 });
+
+describe("ringTiles", () => {
+  it("walls the free tiles next to the controller, skipping terrain and kept tiles", async () => {
+    (globalThis as Record<string, unknown>).FIND_EXIT_TOP ??= 1;
+    const { ringTiles } = await import("../src/construction/defense");
+    const ring = ringTiles({ x: 10, y: 10 }, (x, y) => x === 9, new Set(["11,11"]));
+    expect(ring.length).toBe(4);
+    expect(ring).not.toContainEqual({ x: 11, y: 11 });
+    expect(ringTiles({ x: 2, y: 10 }, () => false, new Set()).every((t) => t.x >= 2)).toBe(true);
+  });
+});

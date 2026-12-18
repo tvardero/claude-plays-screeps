@@ -80,9 +80,13 @@ Planned once per room (when the CPU bucket is at least 3000) and saved with the 
    tiles between them (attackers in the pocket stand in tower fire). An entrance with no room for the next line
    before the core gets no further line there. Each inner line is placed once the one before it and the core
    ramparts are built, and kept at a quarter of the hits target.
-4. **Tower spots:** among planned slots within range 4 of the spawn (refills stay short and the core gets full fire), greedily the spot that maximises the
+4. **Controller ring:** a separate structure, not a barrier line: walls on every free tile next to the controller
+   (not terrain, not the controller container or link, which are planned at range 2-3), so no claimer or attacker
+   reaches it without breaking a wall. A road tile gets a rampart instead. Placed with the outer line, skipping the
+   access check, and kept at the inner-line target.
+5. **Tower spots:** among planned slots within range 4 of the spawn (refills stay short and the core gets full fire), greedily the spot that maximises the
    weakest combined tower fire over the outer line and the spawn. Extensions and storage skip these spots.
-5. **Core ramparts:** on spawn, towers, storage and terminal.
+6. **Core ramparts:** on spawn, towers, storage and terminal.
 
 Plans carry a planner version (`DEFENSE_VERSION`) and the line count; a plan from an older planner or for another
 `Memory.barrierLines` is redone once. Built walls and

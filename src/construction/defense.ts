@@ -12,11 +12,12 @@
  * 3. Lines behind it (`Memory.barrierLines`, default 2 in all): per entrance, the cut again from the line
  *    before it inward, at least 2 free tiles behind it, so every path from an exit to the core crosses one
  *    barrier per line. An entrance with no room for the next line before the core is skipped.
- * 4. Tower spots near the spawn that give the strongest combined fire on the weakest barrier tile.
+ * 4. Controller ring: walls on the free tiles next to the controller, so no claimer or attacker reaches it.
+ * 5. Tower spots near the spawn that give the strongest combined fire on the weakest barrier tile.
  */
 import { log } from "../core/log";
 import { key, type Point } from "./layout";
-import { minCut } from "./mincut";
+import { canHoldBarrier, minCut } from "./mincut";
 import { pickTowerSpots, range } from "../threat";
 
 export interface BarrierLayer {
@@ -39,12 +40,14 @@ export interface DefensePlan extends BarrierLayer {
   dismantle: Point[];
   /** Road tiles from the spawn to each exit side (room edge tiles left out). */
   exitRoads: Point[];
+  /** Walls on the free tiles next to the controller (a separate structure, not a line): no claimer or attacker reaches it. */
+  controllerRing?: Point[];
   /** Tower spots, best first (up to 6). */
   towers: Point[];
 }
 
-/** Bump to redo every room's defense plan. 3: lines by Memory.barrierLines, gap between lines, core is spawn + slots + controller. */
-export const DEFENSE_VERSION = 3;
+/** Bump to redo every room's defense plan. 3: lines by Memory.barrierLines, gap between lines, core is spawn + slots + controller. 4: controller ring. */
+export const DEFENSE_VERSION = 4;
 /** Leftover walls above this many hits are left standing even when unneeded (dismantling is 50 hits per WORK per tick). */
 export const DISMANTLE_MAX_HITS = 20_000;
 /** Barrier lines per room (outer included) unless `Memory.barrierLines` says otherwise. */
@@ -138,6 +141,13 @@ export function facingOutside(
     }
     return false;
   });
+}
+
+/** Tiles next to `c` that can hold a wall: not terrain, not a kept container or link, 2+ from the edge. Pure. */
+export function ringTiles(c: Point, isTerrain: (x: number, y: number) => boolean, skip: ReadonlySet<string>): Point[] {
+  const out: Point[] = [];
+  square(c, 1, out);
+  return out.filter((t) => (t.x !== c.x || t.y !== c.y) && canHoldBarrier(t.x, t.y) && !isTerrain(t.x, t.y) && !skip.has(key(t.x, t.y)));
 }
 
 export function planDefense(
@@ -255,6 +265,8 @@ export function planDefense(
     .map((w) => toPoint(w.pos));
   const inner = layers.map(split);
 
+  const controllerRing = room.controller ? ringTiles(toPoint(room.controller.pos), isTerrain, keepKeys) : [];
+
   const existing = room.find(FIND_MY_STRUCTURES, { filter: (s) => s.structureType === STRUCTURE_TOWER }).map((s) => toPoint(s.pos));
   const used = new Set<string>();
   for (const s of room.find(FIND_STRUCTURES)) if (s.structureType !== STRUCTURE_ROAD) used.add(key(s.pos.x, s.pos.y));
@@ -268,5 +280,5 @@ export function planDefense(
     "construction",
     `${room.name}: defense plan: ${walls.length} walls (+${kept.length} kept, +${innerKept.length} inner kept, ${dismantle.length} to dismantle), ${ramparts.length} ramparts, inner lines ${inner.map((l) => l.walls.length + l.ramparts.length).join("+") || "none"}, ${roads.size} exit road tiles, towers at ${towers.map((t) => `${t.x},${t.y}`).join(" ")}`,
   );
-  return { v: DEFENSE_VERSION, lines, walls, ramparts, inner, kept, innerKept, dismantle, exitRoads: [...roads.values()], towers };
+  return { v: DEFENSE_VERSION, lines, walls, ramparts, inner, kept, innerKept, dismantle, controllerRing, exitRoads: [...roads.values()], towers };
 }
