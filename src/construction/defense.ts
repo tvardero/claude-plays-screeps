@@ -8,8 +8,9 @@
  *    bounding inner pockets are kept at the inner target; cheap ones in no line are dismantled.
  * 2. Exit roads: a road from the spawn to each exit side. Where a road crosses the cut the tile gets a
  *    rampart (own creeps pass, hostiles do not); every other cut tile gets a wall (no decay upkeep).
- * 3. Inner lines: per entrance, the cut again from the line before it inward, kept where it is at most
- *    7 tiles (up to 2 lines deep).
+ * 3. Second line, always: the cut again from the whole outer line inward (outer line closed), so every
+ *    path from an exit to the spawn or controller crosses two barriers. A third line per entrance where
+ *    it is at most 7 tiles.
  * 4. Tower spots near the spawn that give the strongest combined fire on the weakest barrier tile.
  */
 import { log } from "../core/log";
@@ -23,7 +24,9 @@ export interface BarrierLayer {
 }
 
 export interface DefensePlan extends BarrierLayer {
-  /** Thinner lines behind the outer one (each at most `MAX_INNER_TILES`), built once the outer line stands. */
+  /** Planner version (`DEFENSE_VERSION`); older plans are redone. */
+  v?: number;
+  /** Lines behind the outer one: the first always (second barrier on every path), later ones behind the outer one only while thin (`MAX_INNER_TILES`), built once the outer line stands. */
   inner: BarrierLayer[];
   /** Leftover walls that face the outside (part of the barrier): repaired to the target like planned walls. */
   kept: Point[];
@@ -37,9 +40,11 @@ export interface DefensePlan extends BarrierLayer {
   towers: Point[];
 }
 
+/** Bump to redo every room's defense plan. 2: mandatory second line. */
+export const DEFENSE_VERSION = 2;
 /** Leftover walls above this many hits are left standing even when unneeded (dismantling is 50 hits per WORK per tick). */
 export const DISMANTLE_MAX_HITS = 20_000;
-/** An inner line is planned only while its bottleneck is this thin. */
+/** A line past the second is planned only while its bottleneck is this thin. */
 export const MAX_INNER_TILES = 7;
 const MAX_INNER_LAYERS = 2;
 
@@ -162,11 +167,40 @@ export function planDefense(
   const keptKeys = new Set(kept.map((p) => key(p.x, p.y)));
   const innerKept: Point[] = [];
 
-  // Inner lines: per entrance (a group of touching cut tiles), the cut again from that group inward,
-  // with every line so far closed, kept while it stays thin.
+  // Second line (always): the cut again from the whole outer line inward, with it closed, so every path
+  // from an exit to the spawn or controller crosses two barriers. If the core leaves no room behind the
+  // outer line, it shrinks to the spawn and the controller.
+  const shutTiles = () =>
+    [...closed].map((k) => {
+      const [x, y] = k.split(",").map(Number);
+      return { x, y };
+    });
+  const keepPocket = (inner: readonly Point[], front: readonly Point[]) => {
+    // Leftover walls bounding the pocket between a line and the one behind it.
+    for (const w of facingOutside([...shutTiles(), ...inner], isTerrain, front)) {
+      const k = key(w.x, w.y);
+      if (leftover.has(k) && !keptKeys.has(k)) {
+        keptKeys.add(k);
+        innerKept.push(w);
+      }
+    }
+  };
   const layers: Point[][] = [];
-  let fronts = groups(cut);
-  for (let i = 0; i < MAX_INNER_LAYERS && fronts.length > 0; i++) {
+  const outerLine = facingOutside([...lineTiles, ...cut], isTerrain);
+  cut.forEach((c) => closed.add(key(c.x, c.y)));
+  const core: Point[] = [];
+  square(anchor, 1, core);
+  if (room.controller) square(toPoint(room.controller.pos), 1, core);
+  const second = minCut(isClosed, protect, outerLine) ?? minCut(isClosed, core, outerLine);
+  if (!second) log.warn("construction", `${room.name}: no second barrier line found`);
+  else if (second.length > 0) {
+    layers.push(second);
+    keepPocket(second, outerLine);
+  }
+
+  // Further lines: per entrance (a group of touching second-line tiles), the cut again inward, kept while thin.
+  let fronts = layers.length ? groups(layers[0]) : [];
+  for (let i = 1; i < MAX_INNER_LAYERS && fronts.length > 0; i++) {
     fronts.flat().forEach((c) => closed.add(key(c.x, c.y)));
     const layer = new Map<string, Point>();
     const next: Point[][] = [];
@@ -175,18 +209,7 @@ export function planDefense(
       if (!inner || inner.length === 0 || inner.length > MAX_INNER_TILES) continue;
       next.push(inner);
       for (const p of inner) layer.set(key(p.x, p.y), p);
-      // Leftover walls bounding the pocket between this entrance's last line and its new one.
-      const shut = [...closed].map((k) => {
-        const [x, y] = k.split(",").map(Number);
-        return { x, y };
-      });
-      for (const w of facingOutside([...shut, ...inner], isTerrain, front)) {
-        const k = key(w.x, w.y);
-        if (leftover.has(k) && !keptKeys.has(k)) {
-          keptKeys.add(k);
-          innerKept.push(w);
-        }
-      }
+      keepPocket(inner, front);
     }
     if (layer.size === 0) break;
     layers.push([...layer.values()]);
@@ -243,5 +266,5 @@ export function planDefense(
     "construction",
     `${room.name}: defense plan: ${walls.length} walls (+${kept.length} kept, +${innerKept.length} inner kept, ${dismantle.length} to dismantle), ${ramparts.length} ramparts, inner lines ${inner.map((l) => l.walls.length + l.ramparts.length).join("+") || "none"}, ${roads.size} exit road tiles, towers at ${towers.map((t) => `${t.x},${t.y}`).join(" ")}`,
   );
-  return { walls, ramparts, inner, kept, innerKept, dismantle, exitRoads: [...roads.values()], towers };
+  return { v: DEFENSE_VERSION, walls, ramparts, inner, kept, innerKept, dismantle, exitRoads: [...roads.values()], towers };
 }

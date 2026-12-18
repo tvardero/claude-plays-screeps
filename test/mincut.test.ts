@@ -51,6 +51,24 @@ describe("minCut inner layers", () => {
   });
 });
 
+describe("minCut second line", () => {
+  it("puts a second barrier on every path from two entrances at once", () => {
+    // Terrain closes the area below y 10 except two gaps (x 5-7 and x 40-41); core inside.
+    const terrain = (x: number, y: number) =>
+      (y === 10 && !(x >= 5 && x <= 7) && !(x >= 40 && x <= 41)) || (y > 10 && (x < 3 || x > 46 || y > 46));
+    const core = [{ x: 25, y: 40 }];
+    const outer = minCut(terrain, core)!;
+    const closed = new Set(outer.map((p) => `${p.x},${p.y}`));
+    const second = minCut((x, y) => terrain(x, y) || closed.has(`${x},${y}`), core, outer)!;
+    expect(second.length).toBeGreaterThan(0);
+    expect(outer.length).toBe(5);
+    // The second line alone also seals the core.
+    const inner = new Set(second.map((p) => `${p.x},${p.y}`));
+    expect(minCut((x, y) => terrain(x, y) || inner.has(`${x},${y}`), core)).toEqual([]);
+    for (const p of second) expect(closed.has(`${p.x},${p.y}`)).toBe(false);
+  });
+});
+
 describe("groups", () => {
   it("splits cut tiles into entrances", async () => {
     (globalThis as Record<string, unknown>).FIND_EXIT_TOP ??= 1;

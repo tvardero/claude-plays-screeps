@@ -3,7 +3,7 @@ import { isEnabled, rclChanged } from "../core/features";
 import { log } from "../core/log";
 import { planned, sitePlaced } from "../history";
 import { STORAGE_RESERVE } from "../barriers";
-import { type BarrierLayer, type DefensePlan, planDefense } from "./defense";
+import { type BarrierLayer, DEFENSE_VERSION, type DefensePlan, planDefense } from "./defense";
 import { around, floodFill, keepsAccess, key, pickNear, type Point, stampSlots } from "./layout";
 
 /** Ticks between planning runs; also runs on RCL change and after a global reset. */
@@ -380,8 +380,8 @@ function planRoom(room: Room): void {
   const rcl = ctrl.level;
 
   // The defense plan picks the tower spots, so it is made before the first tower (bucket permitting).
-  // Plans from before kept walls were tracked are redone once.
-  if (plan.defense && !plan.defense.dismantle) plan.defense = undefined;
+  // Plans from an older planner are redone once.
+  if (plan.defense && plan.defense.v !== DEFENSE_VERSION) plan.defense = undefined;
   if (plan.defense === undefined && Game.cpu.bucket >= DEFENSE_PLAN_BUCKET) {
     const cpu = Game.cpu.getUsed();
     plan.defense = planDefense(room, plan.anchor, plan.slots.slice(0, RESERVED_SLOTS), keepTiles(plan));
