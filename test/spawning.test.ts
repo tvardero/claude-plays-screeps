@@ -7,6 +7,7 @@ const src = (over: Partial<SourceInfo> = {}): SourceInfo => ({
   distance: 10,
   container: false,
   miners: 0,
+  stored: 0,
   ...over,
 });
 
@@ -20,6 +21,7 @@ const census = (over: Partial<RoomCensus> = {}): RoomCensus => {
     buildRemaining: 0,
     repairNeeded: false,
     storedEnergy: 0,
+    controllerStored: 0,
     haulers: 0,
     counts: { worker: 9, miner: 0, hauler: 0 },
     outdated: [],
@@ -79,6 +81,16 @@ describe("nextSpawn", () => {
   it("sizes hauler count by distance", () => {
     expect(haulersWanted(census({ capacity: 300 }), src({ distance: 10 }))).toBe(2);
     expect(haulersWanted(census({ capacity: 550 }), src({ distance: 10 }))).toBe(1);
+  });
+
+  it("adds a hauler for a source container backlog, at most 3", () => {
+    expect(haulersWanted(census({ capacity: 800 }), src({ distance: 10, stored: 1480 }))).toBe(2);
+    expect(haulersWanted(census({ capacity: 800 }), src({ distance: 10, stored: 999 }))).toBe(1);
+    expect(haulersWanted(census({ capacity: 300 }), src({ distance: 30, stored: 2000 }))).toBe(3);
+  });
+
+  it("adds an upgrader while the controller container holds a backlog", () => {
+    expect(workerTarget(census({ controllerStored: 1500 }))).toBe(workerTarget(census()) + 1);
   });
 });
 

@@ -4,10 +4,13 @@
 - **Worker body:** `workerBody(energy)`: `[WORK, CARRY, MOVE]` repeated (at most 5 times),
   plus `CARRY, MOVE` when 100+ energy is left. 300 energy gives 1 WORK, 550 gives 2, 800 gives 4.
 - **Miner body:** `minerBody`: up to 5 WORK, 1 MOVE, plus CARRY when affordable. **Hauler body:** CARRY+MOVE pairs.
+- **Haulers wanted** per mined source: CARRY needed for the spawn-to-source path over CARRY per hauler, +1 while
+  the source container holds 1000+ energy (haulers also feed the far controller container), at most 3.
 - **Worker target** (one pool, tasks assigned in [Creep roles](Creep-roles#pools-and-conditions)) is the sum of:
   - harvest need: `ceil(8 / WORK)` per source that is not statically mined, capped by free tiles + 1;
     at least 2 while no source is statically mined.
-  - upgrade need: 2 at RCL 1, 3 from RCL 2, 2 once bodies have 4+ WORK; +1 above 50k stored energy, +1 above 200k.
+  - upgrade need: 2 at RCL 1, 3 from RCL 2, 2 once bodies have 4+ WORK; +1 above 50k stored energy, +1 above 200k,
+    +1 while the controller container holds 1000+ energy (upgraders cannot keep up).
   - build need: 2 when more than 5000 energy of building is left and bodies are small, 1 for less, 1 if roads
     or containers need repair, else 0.
 - **Normal:** waits until the spawn and every extension are full (energy = capacity), then spawns the full body.

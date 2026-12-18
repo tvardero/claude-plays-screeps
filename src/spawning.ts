@@ -4,7 +4,7 @@ import { isCriticalRoom, mayRun, noteShed, roomsByImportance } from "./core/budg
 import { roomIndex, structures } from "./core/cache";
 import { isEnabled } from "./core/features";
 import { log } from "./core/log";
-import { sourceContainer } from "./roles/logistics";
+import { controllerContainer, sourceContainer } from "./roles/logistics";
 
 export type Role = "worker" | "miner" | "hauler";
 
@@ -17,6 +17,8 @@ export interface SourceInfo {
   container: boolean;
   /** Up-to-date miners (mine task on this source) that will live long enough to not need a replacement yet. */
   miners: number;
+  /** Energy waiting in the source container (0 without one). */
+  stored: number;
 }
 
 export interface RoomCensus {
@@ -29,6 +31,8 @@ export interface RoomCensus {
   buildRemaining: number;
   repairNeeded: boolean;
   storedEnergy: number;
+  /** Energy in the controller container (0 without one). */
+  controllerStored: number;
   /** Up-to-date haulers in the room (haulers are a room pool, not bound to sources). */
   haulers: number;
   /** All creeps per role, except ones being recycled. */
@@ -65,9 +69,14 @@ export interface SpawnRequest {
 
 const isStatic = (c: RoomCensus, s: SourceInfo) => c.staticMining && s.container && s.miners > 0;
 
+/** Energy left in a container that shows its haulers or upgraders cannot keep up (container holds 2000). */
+export const BACKLOG = 1000;
+
 export function haulersWanted(c: RoomCensus, s: SourceInfo): number {
   const perHauler = Math.min(16, Math.floor(c.capacity / 100));
-  return Math.min(3, Math.ceil(carryNeeded(s.distance) / Math.max(1, perHauler)));
+  // Distance is from the spawn, but haulers also feed the controller container: a backlog adds a hauler.
+  const backlog = s.stored >= BACKLOG ? 1 : 0;
+  return Math.min(3, Math.ceil(carryNeeded(s.distance) / Math.max(1, perHauler)) + backlog);
 }
 
 /** Haulers the room pool needs: the sum over statically mined sources. */
@@ -95,6 +104,7 @@ export function workerTarget(c: RoomCensus): number {
   let upgrade = c.rcl < 2 ? 2 : work >= 4 ? 2 : 3;
   if (c.storedEnergy > 50000) upgrade++;
   if (c.storedEnergy > 200000) upgrade++;
+  if (c.controllerStored >= BACKLOG) upgrade++;
   const build = c.buildRemaining > 0 ? (c.buildRemaining > 5000 && work < 4 ? 2 : 1) : c.repairNeeded ? 1 : 0;
   return harvest + upgrade + build;
 }
@@ -207,6 +217,7 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
       slots: s.slots,
       distance: s.distance,
       container: !!src && !!sourceContainer(src),
+      stored: (src && sourceContainer(src)?.store[RESOURCE_ENERGY]) || 0,
       miners: freshCreeps.filter(
         (c) =>
           c.memory.role === "miner" &&
@@ -229,6 +240,7 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
     buildRemaining,
     repairNeeded,
     storedEnergy: room.storage?.store[RESOURCE_ENERGY] ?? 0,
+    controllerStored: controllerContainer(room)?.store[RESOURCE_ENERGY] ?? 0,
     haulers: fresh.hauler,
     counts,
     fresh,
