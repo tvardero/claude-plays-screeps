@@ -33,6 +33,7 @@ import {
   setNext,
   setTask,
   type TaskType,
+  DEDICATED_UPGRADERS,
 } from "./tasks";
 
 /** A free creep carrying under this share of its capacity gathers; at or above it, it spends. */
@@ -164,7 +165,7 @@ export const WORKER_CONDITIONS: Condition[] = [
   // Counts every creep with an upgrade_controller task, current or planned next (`planned` holds the next ones).
   {
     name: "fewer than 2 upgraders",
-    when: (x) => x.carrying && x.holding("upgrade_controller") + (x.virtual ? 0 : planned(x.room.name, "upgrade_controller")) < 2,
+    when: (x) => x.carrying && x.holding("upgrade_controller") + (x.virtual ? 0 : planned(x.room.name, "upgrade_controller")) < DEDICATED_UPGRADERS,
     find: upgrade,
   },
   { name: "spawn, tower or extension not full (towers at least 80%)", when: (x) => x.carrying, find: fill },

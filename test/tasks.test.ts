@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pays, projectedEnergy, TASKS, type Task } from "../src/tasks";
+import { pays, projectedEnergy, TASKS, type Task, upgraderRefills } from "../src/tasks";
 
 const creep = (energy: number, free: number, near = false) =>
   ({ store: { energy, getFreeCapacity: () => free }, room: {}, pos: { isNearTo: () => near } }) as unknown as Creep;
@@ -73,5 +73,16 @@ describe("then flags", () => {
       expect(TASKS[t].then).toBe("gather");
     }
     expect(TASKS.infinite_mine.then).toBeUndefined();
+  });
+});
+
+describe("upgraderRefills", () => {
+  it("keeps the dedicated upgraders refilling", () => {
+    expect(upgraderRefills(0, 3)).toBe(true);
+    expect(upgraderRefills(1, 3)).toBe(true);
+  });
+  it("sends extra upgraders to build while sites wait", () => {
+    expect(upgraderRefills(2, 1)).toBe(false);
+    expect(upgraderRefills(2, 0)).toBe(true);
   });
 });

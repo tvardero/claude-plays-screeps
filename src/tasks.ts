@@ -46,6 +46,28 @@ function controllerStores(room: Room): (StructureLink | StructureContainer)[] {
   );
 }
 
+/** Upgraders that keep refilling at the controller however much other work waits (the pool's upgrader cap). */
+export const DEDICATED_UPGRADERS = 2;
+
+/**
+ * An upgrader keeps refilling at the controller when it ranks among the dedicated upgraders, or the room
+ * has nothing to build. Otherwise it runs empty and goes back to its pool, which sends it to the sites. Pure.
+ */
+export function upgraderRefills(rank: number, sites: number): boolean {
+  return rank < DEDICATED_UPGRADERS || sites === 0;
+}
+
+/** Upgraders of the creep's home room before it by name (stable order, so the same ones stay). */
+function upgraderRank(c: Creep): number {
+  let rank = 0;
+  for (const o of Object.values(Game.creeps)) {
+    if (o.name < c.name && o.memory.homeRoom === c.memory.homeRoom && o.memory.currentTask?.type === "upgrade_controller") rank++;
+  }
+  return rank;
+}
+
+const refills = (c: Creep) => upgraderRefills(upgraderRank(c), roomIndex(c.room).sites.length);
+
 export const TASKS: Record<TaskType, TaskDef> = {
   /** Ends when full, or the source is exhausted or gone. */
   /**
@@ -144,11 +166,12 @@ export const TASKS: Record<TaskType, TaskDef> = {
   },
   /**
    * Upgrade the controller. An empty upgrader refills from the controller link or container and keeps
-   * upgrading; ends when it is empty and those are empty too.
+   * upgrading; ends when it is empty and those are empty too. Upgraders past the dedicated ones stop
+   * refilling while construction sites wait, so they run empty, end and go build.
    */
   upgrade_controller: {
     then: "gather",
-    ended: (c, t) => !t || !(t as StructureController).my || (empty(c) && controllerStores(c.room).length === 0),
+    ended: (c, t) => !t || !(t as StructureController).my || (empty(c) && (controllerStores(c.room).length === 0 || !refills(c))),
     run: (c, t) => {
       if (empty(c)) {
         const store = c.pos.findClosestByRange(controllerStores(c.room));
@@ -162,7 +185,7 @@ export const TASKS: Record<TaskType, TaskDef> = {
         const spot = upgradeStand(c, ctrl);
         if (spot) go(c, spot, { range: 0 });
         else go(c, ctrl, { range: 3 });
-      } else if (c.store.getFreeCapacity(RESOURCE_ENERGY) > 0) {
+      } else if (c.store.getFreeCapacity(RESOURCE_ENERGY) > 0 && refills(c)) {
         // Top up from an adjacent controller store while upgrading, to never walk away.
         const near = controllerStores(c.room).find((s) => c.pos.isNearTo(s));
         if (near) c.withdraw(near, RESOURCE_ENERGY);

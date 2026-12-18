@@ -29,7 +29,7 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | `emergency_deliver` (spawn or tower below its minimum) | creep empty, target full, or the minimum is met: spawns plus extensions hold 300 (spawn), tower holds 500 |
 | `build` | creep empty or site finished |
 | `repair` | creep empty or target reached `until` (full for non-decaying structures) |
-| `upgrade_controller` | creep empty and the controller link/container empty too (an empty upgrader refills there and stays). Out of range, it walks to a free tile next to the controller container that is in range 3 |
+| `upgrade_controller` | creep empty and the controller link/container empty too (an empty upgrader refills there and stays). Only the first 2 upgraders by name keep refilling while construction sites wait; the rest stop topping up, run empty, end and get build tasks from the pool. Out of range, it walks to a free tile next to the controller container that is in range 3 |
 | `infinite_mine` (miners) | never |
 | `recycle_self` (target: spawn) | never: the creep is recycled. Drops energy into a spawn or extension it passes |
 
