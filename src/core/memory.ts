@@ -17,7 +17,7 @@ interface LegacyCreepMemory {
   currentTask?: unknown;
 }
 
-const LEGACY_ROLES: Record<string, string> = { harvester: "worker", upgrader: "worker", builder: "worker" };
+const LEGACY_ROLES: Record<string, string> = { harvester: "worker", builder: "worker" };
 
 /** Old task names (v10 renames). */
 const RENAMED: Record<string, string> = { mine: "infinite_mine", upgrade: "upgrade_controller", recycle: "recycle_self", wait: "harvest", stock: "deliver" };
@@ -34,6 +34,7 @@ const KEPT_TASKS = new Set([
   "stockpile",
   "upgrade_controller",
   "infinite_mine",
+  "infinite_upgrade",
   "recycle_self",
 ]);
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseRecycle, haulersWanted, isOutdated, minerLead, nextSpawn, type RoomCensus, type SourceInfo, workerTarget } from "../src/spawning";
+import { chooseRecycle, upgraderNeeded, haulersWanted, isOutdated, minerLead, nextSpawn, type RoomCensus, type SourceInfo, workerTarget } from "../src/spawning";
 
 const src = (over: Partial<SourceInfo> = {}): SourceInfo => ({
   id: "s1",
@@ -22,8 +22,11 @@ const census = (over: Partial<RoomCensus> = {}): RoomCensus => {
     repairNeeded: false,
     storedEnergy: 0,
     controllerStored: 0,
+    upgradeSlots: 0,
+    upgraders: 0,
+    upgradersSettling: 0,
     haulers: 0,
-    counts: { worker: 9, miner: 0, hauler: 0 },
+    counts: { worker: 9, miner: 0, hauler: 0, upgrader: 0 },
     outdated: [],
     ...over,
   };
@@ -52,14 +55,14 @@ describe("workerTarget", () => {
 
 describe("nextSpawn", () => {
   it("recovers with a worker from available energy when the room is empty", () => {
-    const req = nextSpawn(census({ available: 120, counts: { worker: 0, miner: 0, hauler: 0 } }));
+    const req = nextSpawn(census({ available: 120, counts: { worker: 0, miner: 0, hauler: 0, upgrader: 0 } }));
     expect(req).toMatchObject({ role: "worker", emergency: true });
   });
 
   it("recovers with a hauler when miners are still alive", () => {
     const c = census({
       sources: [src({ id: "a", container: true, miners: 1 })],
-      counts: { worker: 0, miner: 1, hauler: 0 },
+      counts: { worker: 0, miner: 1, hauler: 0, upgrader: 0 },
     });
     expect(nextSpawn(c)).toMatchObject({ role: "hauler", emergency: true });
   });
@@ -100,7 +103,7 @@ describe("recycling", () => {
     expect(isOutdated(300, 550)).toBe(false);
   });
 
-  const counts = { worker: 12, miner: 0, hauler: 0 };
+  const counts = { worker: 12, miner: 0, hauler: 0, upgrader: 0 };
   const old = [{ name: "w_old", role: "worker" as const, cost: 200 }];
 
   it("recycles an outdated worker once up-to-date ones meet the target", () => {
@@ -112,13 +115,13 @@ describe("recycling", () => {
   });
 
   it("never recycles during recovery", () => {
-    const none = { worker: 0, miner: 1, hauler: 0 };
+    const none = { worker: 0, miner: 1, hauler: 0, upgrader: 0 };
     const c = census({ counts: none, fresh: none, outdated: [{ name: "m", role: "miner", sourceId: "a", cost: 200 }] });
     expect(chooseRecycle(c)).toBeNull();
   });
 
   it("recycles an old miner once a fresh miner works its source", () => {
-    const m = { worker: 9, miner: 2, hauler: 1 };
+    const m = { worker: 9, miner: 2, hauler: 1, upgrader: 0 };
     const c = census({
       counts: m,
       fresh: { ...m, miner: 1 },
@@ -133,5 +136,24 @@ describe("recycling", () => {
 describe("minerLead", () => {
   it("covers spawn time, the walk and a margin", () => {
     expect(minerLead(20, 6)).toBe(18 + 20 + 50);
+  });
+});
+
+describe("dedicated upgraders", () => {
+  const on = { upgradeSlots: 3, haulers: 2, rcl: 4 };
+  it("need the controller container and haulers", () => {
+    expect(upgraderNeeded(census({ haulers: 2 }))).toBe(false);
+    expect(upgraderNeeded(census({ upgradeSlots: 3 }))).toBe(false);
+    expect(upgraderNeeded(census(on))).toBe(true);
+  });
+  it("add one more only on a backlog once the others settled, up to the stand tiles", () => {
+    expect(upgraderNeeded(census({ ...on, upgraders: 1 }))).toBe(false);
+    expect(upgraderNeeded(census({ ...on, upgraders: 1, controllerStored: 1500 }))).toBe(true);
+    expect(upgraderNeeded(census({ ...on, upgraders: 1, upgradersSettling: 1, controllerStored: 1500 }))).toBe(false);
+    expect(upgraderNeeded(census({ ...on, upgraders: 3, controllerStored: 1500 }))).toBe(false);
+    expect(upgraderNeeded(census({ ...on, rcl: 8, upgraders: 1, controllerStored: 1500 }))).toBe(false);
+  });
+  it("take over upgrading from workers", () => {
+    expect(workerTarget(census({ ...on, sources: [src({ container: true, miners: 1 })] }))).toBe(1);
   });
 });

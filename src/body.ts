@@ -35,6 +35,22 @@ export function minerBody(energy: number): BodyPartConstant[] {
   return body;
 }
 
+/**
+ * Dedicated upgrader: 1 CARRY (it withdraws next to the container every tick), as many WORK as energy
+ * allows up to `maxWork`, and 1 MOVE per 4 other parts (it walks once, on roads). Pure.
+ */
+export function upgraderBody(energy: number, maxWork = MAX_CREEP_SIZE): BodyPartConstant[] {
+  let best: BodyPartConstant[] = [];
+  for (let work = 1; work <= maxWork; work++) {
+    const move = Math.ceil((work + 1) / 4);
+    const parts = work + 1 + move;
+    const cost = work * BODYPART_COST[WORK] + BODYPART_COST[CARRY] + move * BODYPART_COST[MOVE];
+    if (parts > MAX_CREEP_SIZE || cost > energy) break;
+    best = [...Array<BodyPartConstant>(work).fill(WORK), CARRY, ...Array<BodyPartConstant>(move).fill(MOVE)];
+  }
+  return best;
+}
+
 /** Hauler: CARRY+MOVE pairs, as many as energy allows up to `maxCarry` (and 16 pairs, 800 capacity). */
 export function haulerBody(energy: number, maxCarry = 16): BodyPartConstant[] {
   return buildBody([CARRY, MOVE], energy, Math.max(1, Math.min(16, maxCarry)));

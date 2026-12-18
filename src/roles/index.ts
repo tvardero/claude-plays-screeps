@@ -70,9 +70,19 @@ const miner: Role = (creep) => {
   runTask(creep);
 };
 
+/** Dedicated upgrader: its never-ending `infinite_upgrade` task at the controller container. */
+const upgrader: Role = (creep) => {
+  if (!creep.memory.currentTask) {
+    const ctrl = (Game.rooms[creep.memory.homeRoom] ?? creep.room).controller;
+    if (ctrl?.my) setTask(creep, "infinite_upgrade", ctrl, { reason: "no task" });
+  }
+  runTask(creep);
+};
+
 export const roles: Record<string, Role> = {
   worker: pooled,
   miner,
+  upgrader,
   hauler: pooled,
 };
 

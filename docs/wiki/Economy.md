@@ -29,6 +29,7 @@ Workers repair roads and containers below 60% (to full) when there is nothing to
 2. A miner for a source with a container and no (long-lived) miner.
 3. Haulers, until the pool has the sum wanted for all mined sources.
 4. Workers (see [Spawning](Spawning)).
+5. Dedicated upgraders, once the controller container exists and haulers run (see [Spawning](Spawning)).
 
 ## Links (RCL 5)
 

@@ -1,12 +1,13 @@
-import { bodyCost, carryNeeded, haulerBody, minerBody, workerBody } from "./body";
+import { bodyCost, carryNeeded, haulerBody, minerBody, upgraderBody, workerBody } from "./body";
 import { openTiles } from "./construction/layout";
 import { isCriticalRoom, mayRun, noteShed, roomsByImportance } from "./core/budget";
 import { roomIndex, structures } from "./core/cache";
 import { isEnabled } from "./core/features";
 import { log } from "./core/log";
 import { controllerContainer, sourceContainer } from "./roles/logistics";
+import { upgradeStandTiles } from "./tasks";
 
-export type Role = "worker" | "miner" | "hauler";
+export type Role = "worker" | "miner" | "hauler" | "upgrader";
 
 export interface SourceInfo {
   id: string;
@@ -33,6 +34,12 @@ export interface RoomCensus {
   storedEnergy: number;
   /** Energy in the controller container (0 without one). */
   controllerStored: number;
+  /** Stand tiles next to the controller container in upgrade range (0 without the container). */
+  upgradeSlots: number;
+  /** Dedicated upgraders that will live long enough to not need a replacement yet. */
+  upgraders: number;
+  /** Dedicated upgraders still spawning or walking to their stand tile. */
+  upgradersSettling: number;
   /** Up-to-date haulers in the room (haulers are a room pool, not bound to sources). */
   haulers: number;
   /** All creeps per role, except ones being recycled. */
@@ -89,6 +96,28 @@ function maxCarry(c: RoomCensus): number {
   return Math.max(1, ...c.sources.filter((s) => s.miners > 0).map((s) => carryNeeded(s.distance)));
 }
 
+/** Dedicated upgraders run once the controller container exists and haulers keep it filled. */
+export function dedicatedUpgrading(c: RoomCensus): boolean {
+  return c.upgradeSlots > 0 && c.haulers > 0;
+}
+
+/**
+ * Dedicated upgraders wanted: the first as soon as dedicated upgrading starts, one more each time the
+ * controller container still backs up (1000+) after the others settled on their tiles, up to the free stand
+ * tiles (1 at RCL 8, where upgrading caps at 15 energy/tick). Pure.
+ */
+export function upgraderNeeded(c: RoomCensus): boolean {
+  if (!dedicatedUpgrading(c)) return false;
+  const cap = c.rcl >= 8 ? 1 : c.upgradeSlots;
+  if (c.upgraders >= cap) return false;
+  return c.upgraders === 0 || (c.controllerStored >= BACKLOG && c.upgradersSettling === 0);
+}
+
+/** Largest useful WORK count for a dedicated upgrader: 15 at RCL 8 (the controller's cap). */
+export function upgraderMaxWork(rcl: number): number {
+  return rcl >= 8 ? CONTROLLER_MAX_UPGRADE_PER_TICK : MAX_CREEP_SIZE;
+}
+
 /**
  * Desired workers per room (the pool; tasks are assigned in src/pools.ts). Sized as the sum of what used to be
  * harvesters (capped by free tiles per unmined source), upgraders and builders.
@@ -101,11 +130,13 @@ export function workerTarget(c: RoomCensus): number {
   const manual = c.sources.filter((s) => !isStatic(c, s));
   let harvest = manual.reduce((sum, s) => sum + Math.min(perSource, s.slots + 1), 0);
   if (manual.length === c.sources.length) harvest = Math.max(2, harvest);
+  const build = c.buildRemaining > 0 ? (c.buildRemaining > 5000 && work < 4 ? 2 : 1) : c.repairNeeded ? 1 : 0;
+  // Dedicated upgraders take over upgrading: workers only harvest, build and repair (at least 1 stays).
+  if (dedicatedUpgrading(c)) return Math.max(1, harvest + build);
   let upgrade = c.rcl < 2 ? 2 : work >= 4 ? 2 : 3;
   if (c.storedEnergy > 50000) upgrade++;
   if (c.storedEnergy > 200000) upgrade++;
   if (c.controllerStored >= BACKLOG) upgrade++;
-  const build = c.buildRemaining > 0 ? (c.buildRemaining > 5000 && work < 4 ? 2 : 1) : c.repairNeeded ? 1 : 0;
   return harvest + upgrade + build;
 }
 
@@ -162,6 +193,7 @@ export function nextSpawn(c: RoomCensus): SpawnRequest | null {
     }
   }
   if (c.fresh.worker < workerTarget(c)) return { role: "worker", body: workerBody(c.capacity), emergency: false };
+  if (upgraderNeeded(c)) return { role: "upgrader", body: upgraderBody(c.capacity, upgraderMaxWork(c.rcl)), emergency: false };
   return null;
 }
 
@@ -191,9 +223,10 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
   const fullCost = (role: Role): number => {
     if (role === "miner") return bodyCost(minerBody(capacity));
     if (role === "hauler") return bodyCost(haulerBody(capacity, carryNeeded(longest)));
+    if (role === "upgrader") return bodyCost(upgraderBody(capacity, upgraderMaxWork(room.controller?.level ?? 0)));
     return bodyCost(workerBody(capacity));
   };
-  const counts: Record<Role, number> = { worker: 0, miner: 0, hauler: 0 };
+  const counts: Record<Role, number> = { worker: 0, miner: 0, hauler: 0, upgrader: 0 };
   const fresh: Record<Role, number> = { ...counts };
   const outdated: OutdatedCreep[] = [];
   const active = creeps.filter((c) => c.memory.currentTask?.type !== "recycle_self");
@@ -226,6 +259,12 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
       ).length,
     };
   });
+  const ups = active.filter((c) => c.memory.role === "upgrader");
+  const upgraders = ups.filter((c) => c.ticksToLive === undefined || c.ticksToLive > c.body.length * 3 + 50).length;
+  const upgradersSettling = ups.filter((c) => {
+    const t = c.memory.currentTask;
+    return c.spawning || !t || t.x === undefined || c.pos.x !== t.x || c.pos.y !== t.y;
+  }).length;
   const buildRemaining = roomIndex(room)
     .sites.reduce((sum, s) => sum + s.progressTotal - s.progress, 0);
   const repairNeeded = [...structures(room, STRUCTURE_ROAD), ...structures(room, STRUCTURE_CONTAINER)].some(
@@ -241,6 +280,9 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
     repairNeeded,
     storedEnergy: room.storage?.store[RESOURCE_ENERGY] ?? 0,
     controllerStored: controllerContainer(room)?.store[RESOURCE_ENERGY] ?? 0,
+    upgradeSlots: upgradeStandTiles(room).length,
+    upgraders,
+    upgradersSettling,
     haulers: fresh.hauler,
     counts,
     fresh,
@@ -281,6 +323,7 @@ export function runSpawning(): void {
     const name = `${req.role[0]}${Game.time.toString(36)}`;
     const memory: CreepMemory = { role: req.role, homeRoom: room.name };
     if (req.role === "miner" && req.sourceId) memory.currentTask = { type: "infinite_mine", target: req.sourceId, since: Game.time, reason: "spawn" };
+    if (req.role === "upgrader" && room.controller) memory.currentTask = { type: "infinite_upgrade", target: room.controller.id, since: Game.time, reason: "spawn" };
     const result = spawn.spawnCreep(req.body, name, { memory });
     if (result === OK) {
       log.info("spawn", `${room.name}: ${name} (${req.role}, ${req.body.length} parts, ${cost}${req.emergency ? ", emergency" : ""})`);

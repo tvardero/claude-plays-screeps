@@ -1,5 +1,5 @@
-`src/roles/`, `src/tasks.ts`, `src/pools.ts`. Three roles: generic **workers**, and the Stage 2
-specialists **miner** and **hauler**. Every creep acts only on its task.
+`src/roles/`, `src/tasks.ts`, `src/pools.ts`. Four roles: generic **workers**, the Stage 2
+specialists **miner** and **hauler**, and dedicated **upgraders**. Every creep acts only on its task.
 
 Creep memory is just `{ role, homeRoom, currentTask?, nextTask? }`.
 
@@ -7,6 +7,7 @@ Creep memory is just `{ role, homeRoom, currentTask?, nextTask? }`.
 | --- | --- |
 | worker | Runs one task at a time; when free, the worker pool assigns the next by its conditions |
 | miner | Never-ending `infinite_mine` task, set at spawn (source in the task, see [Economy](Economy)) |
+| upgrader | Never-ending `infinite_upgrade` task, set at spawn. Spawned once the controller container exists and haulers run (see [Spawning](Spawning)) |
 | hauler | Own pool: free empty haulers are sent to pickups (closest first), free carrying haulers spend |
 
 ## Tasks
@@ -29,8 +30,9 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | `emergency_deliver` (closest spawn or extension while spawns plus extensions hold under 300; tower below its minimum) | creep empty, target full, or the minimum is met: spawns plus extensions hold 300 (spawn, extension), tower holds 500 |
 | `build` | creep empty or site finished |
 | `repair` | creep empty or target reached `until` (full for non-decaying structures) |
-| `upgrade_controller` | creep empty and the controller link/container empty too (an empty upgrader refills there and stays). Only the first 2 upgraders by name keep refilling while construction sites wait; the rest stop topping up, run empty, end and get build tasks from the pool. Out of range, it walks to a free tile next to the controller container that is in range 3 |
+| `upgrade_controller` | creep empty and the controller link/container empty too (an empty upgrader refills there and stays). Only the first 2 upgraders by name keep refilling while construction sites wait; the rest stop topping up, run empty, end and get build tasks from the pool. Once the room has dedicated upgraders, workers never refill there, run empty and leave the stand tiles to them Out of range, it walks to a free tile next to the controller container that is in range 3 |
 | `infinite_mine` (miners) | never |
+| `infinite_upgrade` (upgraders) | only when the controller is lost. Reserves a free stand tile `x`/`y` next to the controller container in range 3 of the controller, stays there, upgrades and withdraws from the adjacent container or link every tick it has room |
 | `recycle_self` (target: spawn) | never: the creep is recycled. Drops energy into a spawn or extension it passes |
 
 ## Pools and conditions

@@ -48,9 +48,9 @@ What is left per stage is on the [Roadmap](Roadmap) page.
 - **Economy:** workers gather below 25% cargo (dropped energy, tombstones and ruins, harvest, stores) and
   spend on critical repair, `emergency_deliver`, 2 upgraders, filling spawn, extensions and towers, building,
   repair, then upgrade (or `stockpile` at RCL 8). Static miners and distance-sized haulers take over sources that
-  have a container. Links from RCL 5. See [Economy](Economy).
+  have a container. Dedicated max-WORK upgraders sit at the controller container once it exists. Links from RCL 5. See [Economy](Economy).
 - **Spawning:** recovery first (no workers and no haulers: spawn from whatever energy is there), then miners,
-  haulers and workers by target. Outdated creeps get a `recycle_self` task once fresh replacements cover the target.
+  haulers, workers by target, then dedicated upgraders. Outdated creeps get a `recycle_self` task once fresh replacements cover the target.
   See [Spawning](Spawning).
 - **Construction:** RCL-gated sites for extensions, containers, towers, roads, storage and links, with an access
   check so no source or controller is walled off. Plans live in segment 91. See [Construction](Construction).

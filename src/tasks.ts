@@ -21,6 +21,7 @@ export type TaskType =
   | "stockpile"
   | "upgrade_controller"
   | "infinite_mine"
+  | "infinite_upgrade"
   | "recycle_self";
 
 export type Task = CreepTask;
@@ -53,7 +54,8 @@ export const DEDICATED_UPGRADERS = 2;
  * An upgrader keeps refilling at the controller when it ranks among the dedicated upgraders, or the room
  * has nothing to build. Otherwise it runs empty and goes back to its pool, which sends it to the sites. Pure.
  */
-export function upgraderRefills(rank: number, sites: number): boolean {
+export function upgraderRefills(rank: number, sites: number, dedicated = 0): boolean {
+  if (dedicated > 0) return false;
   return rank < DEDICATED_UPGRADERS || sites === 0;
 }
 
@@ -66,7 +68,7 @@ function upgraderRank(c: Creep): number {
   return rank;
 }
 
-const refills = (c: Creep) => upgraderRefills(upgraderRank(c), roomIndex(c.room).sites.length);
+const refills = (c: Creep) => upgraderRefills(upgraderRank(c), roomIndex(c.room).sites.length, upgraders(c.memory.homeRoom));
 
 export const TASKS: Record<TaskType, TaskDef> = {
   /** Ends when full, or the source is exhausted or gone. */
@@ -182,11 +184,37 @@ export const TASKS: Record<TaskType, TaskDef> = {
       if (c.upgradeController(ctrl) === ERR_NOT_IN_RANGE) {
         // Head for a free tile next to the controller container that is in upgrade range (refills without
         // walking), else anywhere in range.
-        const spot = upgradeStand(c, ctrl);
+        const spot = upgraders(c.memory.homeRoom) > 0 ? null : upgradeStand(c);
         if (spot) go(c, spot, { range: 0 });
         else go(c, ctrl, { range: 3 });
       } else if (c.store.getFreeCapacity(RESOURCE_ENERGY) > 0 && refills(c)) {
         // Top up from an adjacent controller store while upgrading, to never walk away.
+        const near = controllerStores(c.room).find((s) => c.pos.isNearTo(s));
+        if (near) c.withdraw(near, RESOURCE_ENERGY);
+      }
+    },
+  },
+  /**
+   * Dedicated upgrader: takes a free stand tile next to the controller container (in range 3 of the
+   * controller), stays there and upgrades forever, withdrawing from the container or link next to it every
+   * tick it has room. Ends only when the controller is lost.
+   */
+  infinite_upgrade: {
+    ended: (_c, t) => !t || !(t as StructureController).my,
+    run: (c, t, task) => {
+      const ctrl = t as StructureController;
+      if (task.x === undefined || task.y === undefined) {
+        const spot = upgradeStand(c);
+        if (spot) {
+          task.x = spot.x;
+          task.y = spot.y;
+        }
+      }
+      if (task.x !== undefined && task.y !== undefined && (c.pos.x !== task.x || c.pos.y !== task.y)) {
+        go(c, new RoomPosition(task.x, task.y, ctrl.room.name), { range: 0 });
+      } else if (!c.pos.inRangeTo(ctrl, 3)) go(c, ctrl, { range: 3 });
+      if (energy(c) > 0) c.upgradeController(ctrl);
+      if (c.store.getFreeCapacity(RESOURCE_ENERGY) > 0) {
         const near = controllerStores(c.room).find((s) => c.pos.isNearTo(s));
         if (near) c.withdraw(near, RESOURCE_ENERGY);
       }
@@ -275,32 +303,44 @@ function waitNear(c: Creep, at: RoomPosition): void {
 
 // ---- upgrade standing tile ----
 
-/** Free walkable tile next to the controller container and within range 3 of the controller, closest first. */
-function upgradeStand(c: Creep, ctrl: StructureController): RoomPosition | null {
-  const box = controllerContainer(c.room);
-  if (!box) return null;
-  const terrain = c.room.getTerrain();
-  let best: RoomPosition | null = null;
-  let bestD = Infinity;
+/** Walkable tiles next to the controller container and within range 3 of the controller (creeps ignored). */
+export function upgradeStandTiles(room: Room): RoomPosition[] {
+  const box = controllerContainer(room);
+  const ctrl = room.controller;
+  if (!box || !ctrl) return [];
+  const terrain = room.getTerrain();
+  const out: RoomPosition[] = [];
   for (let dx = -1; dx <= 1; dx++) {
     for (let dy = -1; dy <= 1; dy++) {
       const x = box.pos.x + dx;
       const y = box.pos.y + dy;
       if ((!dx && !dy) || x < 1 || y < 1 || x > 48 || y > 48) continue;
       if (terrain.get(x, y) === TERRAIN_MASK_WALL || Math.max(Math.abs(x - ctrl.pos.x), Math.abs(y - ctrl.pos.y)) > 3) continue;
-      const blocked = c.room
-        .lookAt(x, y)
-        .some(
-          (o) =>
-            (o.type === LOOK_CREEPS && o.creep!.name !== c.name) ||
-            (o.type === LOOK_STRUCTURES && !([STRUCTURE_ROAD, STRUCTURE_CONTAINER, STRUCTURE_RAMPART] as string[]).includes(o.structure!.structureType)),
-        );
-      if (blocked) continue;
-      const d = c.pos.getRangeTo(x, y);
-      if (d < bestD) {
-        best = new RoomPosition(x, y, c.room.name);
-        bestD = d;
-      }
+      const blocked = room
+        .lookForAt(LOOK_STRUCTURES, x, y)
+        .some((s) => !([STRUCTURE_ROAD, STRUCTURE_CONTAINER, STRUCTURE_RAMPART] as string[]).includes(s.structureType));
+      if (!blocked) out.push(new RoomPosition(x, y, room.name));
+    }
+  }
+  return out;
+}
+
+/** Free stand tile (no other creep on it, not reserved by a dedicated upgrader), closest first. */
+function upgradeStand(c: Creep): RoomPosition | null {
+  const reserved = new Set<string>();
+  for (const o of Object.values(Game.creeps)) {
+    const t = o.memory.currentTask;
+    if (o.name !== c.name && t?.type === "infinite_upgrade" && t.x !== undefined && t.y !== undefined) reserved.add(`${t.x},${t.y}`);
+  }
+  let best: RoomPosition | null = null;
+  let bestD = Infinity;
+  for (const p of upgradeStandTiles(c.room)) {
+    if (reserved.has(`${p.x},${p.y}`)) continue;
+    if (p.lookFor(LOOK_CREEPS).some((o) => o.name !== c.name && o.memory?.currentTask?.type === "infinite_upgrade")) continue;
+    const d = c.pos.getRangeTo(p);
+    if (d < bestD) {
+      best = p;
+      bestD = d;
     }
   }
   return best;
@@ -485,6 +525,7 @@ const census = {
   byTarget: new Map<string, number>(),
   mined: new Set<string>(),
   planned: new Map<string, number>(),
+  upgraders: new Map<string, number>(),
 };
 function refresh(): void {
   if (census.time === Game.time) return;
@@ -493,7 +534,9 @@ function refresh(): void {
   census.byTarget.clear();
   census.mined.clear();
   census.planned.clear();
+  census.upgraders.clear();
   for (const c of Object.values(Game.creeps)) {
+    if (c.memory.role === "upgrader") census.upgraders.set(c.memory.homeRoom, (census.upgraders.get(c.memory.homeRoom) ?? 0) + 1);
     count(c, c.memory.currentTask, 1);
     countPlanned(c, c.memory.nextTask, 1);
   }
@@ -524,6 +567,12 @@ function count(c: Creep, t: Task | undefined, k: number): void {
   census.byType.set(key, (census.byType.get(key) ?? 0) + k);
   if (t.target) census.byTarget.set(t.target, (census.byTarget.get(t.target) ?? 0) + k);
   if (t.type === "infinite_mine" && t.target) census.mined.add(t.target);
+}
+
+/** Dedicated upgraders (role "upgrader") of this home room. */
+export function upgraders(room: string): number {
+  refresh();
+  return census.upgraders.get(room) ?? 0;
 }
 
 /** Creeps of this home room holding a task of this type now. */
@@ -644,10 +693,12 @@ export function findHarvestSpot(creep: Creep): Source | null {
 /** Closest storage or container (not a source container while a hauler pool covers it) with energy to give. */
 export function findStore(creep: Creep): StructureStorage | StructureContainer | null {
   const need = creep.store.getFreeCapacity(RESOURCE_ENERGY);
+  // The controller container is the dedicated upgraders' supply.
+  const skip = upgraders(creep.memory.homeRoom) > 0 ? controllerContainer(creep.room)?.id : undefined;
   const stores = [
     ...structures<StructureStorage>(creep.room, STRUCTURE_STORAGE),
     ...structures<StructureContainer>(creep.room, STRUCTURE_CONTAINER),
-  ].filter((s) => s.store[RESOURCE_ENERGY] >= Math.min(need, 100));
+  ].filter((s) => s.id !== skip && s.store[RESOURCE_ENERGY] >= Math.min(need, 100));
   return creep.pos.findClosestByRange(stores);
 }
 
