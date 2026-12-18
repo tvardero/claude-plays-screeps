@@ -1,6 +1,6 @@
 /**
  * Pure threat math for towers (no game objects): tower power by range, a hostile's heal and damage
- * potential from its body (boosts included), and target choice with hold-fire.
+ * potential from its body (boosts included), enemy classes, and the attack order with hold-fire.
  */
 import type { Point } from "./construction/layout";
 
@@ -52,16 +52,32 @@ export function effectiveDamage(body: readonly Part[], raw: number): number {
   return dealt + left;
 }
 
-/** Threat class: 3 healers, 2 attackers and dismantlers, 1 claimers, 0 harmless (scouts, haulers). */
-export function threatClass(body: readonly Part[]): number {
-  let cls = 0;
+/** Who a creep belongs to: every creep is mine, an ally's (`Memory.allies`) or an enemy's. Pure. */
+export type Relation = "mine" | "ally" | "enemy";
+export function relation(owner: string, me: string, allies: readonly string[]): Relation {
+  if (owner === me) return "mine";
+  return allies.includes(owner) ? "ally" : "enemy";
+}
+
+const live = (body: readonly Part[], type: string): number => body.filter((p) => p.type === type && p.hits > 0).length;
+
+/**
+ * Dangerous enemy: live CLAIM, ATTACK, RANGED_ATTACK or WORK parts, or HEAL while another enemy is in the room.
+ * Power creeps (no body) always count; pass `power`. Other enemies (scouts, haulers, a lone healer) are harmless. Pure.
+ */
+export function isDangerous(body: readonly Part[], otherEnemy: boolean, power = false): boolean {
+  if (power) return true;
   for (const p of body) {
     if (p.hits <= 0) continue;
-    if (p.type === "heal") return 3;
-    if (p.type === "attack" || p.type === "ranged_attack" || p.type === "work") cls = 2;
-    else if (p.type === "claim" && cls < 1) cls = 1;
+    if (p.type === "claim" || p.type === "attack" || p.type === "ranged_attack" || p.type === "work") return true;
+    if (p.type === "heal" && otherEnemy) return true;
   }
-  return cls;
+  return false;
+}
+
+/** Unboosted damage per tick: 30 per ATTACK, 10 per RANGED_ATTACK, 50 per WORK (dismantle). Pure. */
+export function damageOutput(body: readonly Part[]): number {
+  return live(body, "attack") * 30 + live(body, "ranged_attack") * 10 + live(body, "work") * 50;
 }
 
 export interface Hostile extends Point {
@@ -86,31 +102,41 @@ export function netDamage(target: Hostile, towers: readonly Point[], hostiles: r
   return effectiveDamage(target.body, raw) - heal;
 }
 
+/** A target dying within this many ticks of focused tower fire goes first. */
+export const QUICK_KILL_TICKS = 2;
+
 /**
- * Focus-fire target for all towers: the highest threat class that towers can out-damage, then the one
- * closest to dying. Harmless creeps only when `shootHarmless`. Null: hold fire (nothing towers can beat).
+ * Attack order for towers (and later defender creeps), among `candidates`:
+ * 1. killable within `QUICK_KILL_TICKS` (hits over net damage after enemy heals and boosted TOUGH),
+ * 2. targets my own creeps hit last tick (`focused`), for focus fire,
+ * 3. most HEAL, 4. most damage output, 5. soonest dead.
+ * Hold fire: a target the towers cannot out-damage is skipped, unless my creeps focus it. Null: nothing to shoot. Pure.
  */
-export function pickTarget(
+export function pickAttack(
   towers: readonly Point[],
-  hostiles: readonly Hostile[],
-  shootHarmless: boolean,
+  candidates: readonly Hostile[],
+  enemies: readonly Hostile[],
+  focused: ReadonlySet<string> = new Set(),
 ): Hostile | null {
   let best: Hostile | null = null;
-  let bestCls = -1;
-  let bestTtk = Infinity;
-  for (const h of hostiles) {
-    const cls = threatClass(h.body);
-    if (cls === 0 && !shootHarmless) continue;
-    const net = netDamage(h, towers, hostiles);
-    if (net <= 0) continue;
-    const ttk = h.hits / net;
-    if (cls > bestCls || (cls === bestCls && ttk < bestTtk)) {
+  let bestKey: number[] = [];
+  for (const h of candidates) {
+    const net = netDamage(h, towers, enemies);
+    const focus = focused.has(h.id);
+    if (net <= 0 && !focus) continue;
+    const ttk = net > 0 ? h.hits / net : Infinity;
+    const key = [ttk <= QUICK_KILL_TICKS ? 0 : 1, focus ? 0 : 1, -healPower(h.body), -damageOutput(h.body), ttk];
+    if (!best || less(key, bestKey)) {
       best = h;
-      bestCls = cls;
-      bestTtk = ttk;
+      bestKey = key;
     }
   }
   return best;
+}
+
+function less(a: number[], b: number[]): boolean {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i];
+  return false;
 }
 
 /**

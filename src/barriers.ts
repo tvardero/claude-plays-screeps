@@ -48,6 +48,13 @@ export function barriers(room: Room): (StructureRampart | StructureWall)[] {
   return [...structures<StructureRampart>(room, STRUCTURE_RAMPART).filter((r) => r.my), ...walls];
 }
 
+/** Hits a barrier of this room is kept at: the room target, or `INNER_SHARE` of it on inner lines. */
+export function barrierGoal(room: Room): (b: Structure) => number {
+  const target = roomBarrierTarget(room);
+  const inner = innerTiles(room.name);
+  return (b) => (inner.has(`${b.pos.x},${b.pos.y}`) ? Math.floor(target * INNER_SHARE) : target);
+}
+
 export interface BarrierPick {
   target: StructureRampart | StructureWall;
   /** Hits this barrier is kept at (inner lines: `INNER_SHARE` of the room target). */
@@ -64,13 +71,12 @@ export function weakestBarrier(
   skip?: (s: Structure) => boolean,
   rampartsOnly = false,
 ): BarrierPick | null {
-  const target = roomBarrierTarget(room);
-  if (target <= 0) return null;
-  const inner = innerTiles(room.name);
+  if (roomBarrierTarget(room) <= 0) return null;
+  const goalOf = barrierGoal(room);
   let best: BarrierPick | null = null;
   for (const b of barriers(room)) {
     if (rampartsOnly && b.structureType !== STRUCTURE_RAMPART) continue;
-    const goal = inner.has(`${b.pos.x},${b.pos.y}`) ? Math.floor(target * INNER_SHARE) : target;
+    const goal = goalOf(b);
     if (b.hits >= limit(goal) || (skip && skip(b))) continue;
     if (!best || b.hits < best.target.hits) best = { target: b, goal };
   }

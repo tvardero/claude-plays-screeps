@@ -5,6 +5,7 @@ All are optional; leaving one unset gives the default. Changes apply on the next
 | --- | --- | --- | --- |
 | `Memory.logLevel` | number 0-3 | `1` (info) | Lowest console log level shown: 0 debug, 1 info, 2 warn, 3 error |
 | `Memory.disabledFeatures` | string[] | `[]` | Features listed here are off in every room, whatever the RCL |
+| `Memory.allies` | string[] | `[]` | Players whose creeps are friendly: towers never shoot them and heal them. An ally that attacks the controller or damages a non-decaying structure is removed automatically. `Memory.allies = ["name"]` |
 | `Memory.visualizePaths` | boolean | `false` | Draws creep paths with RoomVisual. Costs CPU |
 | `Memory.disablePixels` | boolean | `false` | Stops turning a full CPU bucket into a pixel (`Memory.disablePixels = true`) |
 | `Memory.disablePixelSales` | boolean | `false` | Stops selling pixels to market buy orders, so they pile up (`Memory.disablePixelSales = true`) |

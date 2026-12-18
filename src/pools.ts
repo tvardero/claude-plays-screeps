@@ -9,7 +9,7 @@
 import { buildPriority } from "./construction/layout";
 import { isCriticalRoom, mayRun, noteShed, roomsByImportance } from "./core/budget";
 import { claimFillTarget } from "./roles/logistics";
-import { towersUnderAttack } from "./defense";
+import { inDefense } from "./defense";
 import {
   findBarrierRepair,
   findCriticalRepair,
@@ -159,7 +159,7 @@ export const WORKER_CONDITIONS: Condition[] = [
   // Spend.
   { name: "damaged tower or spawn", when: (x) => x.carrying, find: to("repair", (x) => findCriticalRepair(x.room)) },
   { name: "spawn or tower below minimum", when: (x) => x.carrying, find: emergencyDeliver },
-  { name: "tower not full during an attack", when: (x) => x.carrying && towersUnderAttack(x.room), find: fillTower },
+  { name: "tower not full during an attack", when: (x) => x.carrying && inDefense(x.room), find: fillTower },
   { name: "barrier about to be lost", when: (x) => x.carrying, find: barrierRepair(true) },
   // Counts every creep with an upgrade_controller task, current or planned next (`planned` holds the next ones).
   {

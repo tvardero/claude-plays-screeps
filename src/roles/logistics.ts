@@ -1,5 +1,5 @@
 import { byId, roomLandmarks, structures } from "../core/cache";
-import { towersUnderAttack } from "../defense";
+import { inDefense } from "../defense";
 
 /**
  * Request-based delivery with sticky claims: a carrier keeps its fill target (heap, per creep) until the
@@ -34,7 +34,7 @@ export function needsEnergy(s: Fillable, self?: Creep): number {
   rebuildClaims();
   if (
     s.structureType === STRUCTURE_TOWER &&
-    !towersUnderAttack(s.room) &&
+    !inDefense(s.room) &&
     s.store[RESOURCE_ENERGY] >= s.store.getCapacity(RESOURCE_ENERGY) * TOWER_REFILL
   ) {
     return 0;

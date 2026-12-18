@@ -7,7 +7,7 @@
  * - Soft budget: shrinks with the bucket so a low bucket refills. Optional work stops at it.
  * - Critical work (critical processes, creeps of critical rooms) runs up to the hard budget.
  * - Rooms run in importance order; critical rooms are the most important owned room and any owned room
- *   under attack.
+ *   in DEFENSE mode (`hostiles` below; see src/defense.ts).
  */
 
 /** CPU kept free for end-of-tick work (stats, log ring, Memory serialization). */
@@ -77,7 +77,7 @@ function refresh(): void {
       name: room.name,
       owned,
       rcl: owned ? ctrl!.level : 0,
-      hostiles: owned && room.find(FIND_HOSTILE_CREEPS).length > 0,
+      hostiles: owned && Memory.rooms?.[room.name]?.defense !== undefined,
       spawns: owned ? room.find(FIND_MY_SPAWNS).length : 0,
     };
   });

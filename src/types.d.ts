@@ -36,6 +36,8 @@ interface Memory {
   disablePixelSales?: boolean;
   /** Show the task bubble every tick, not only when the task changes. */
   sayEveryTick?: boolean;
+  /** Players whose creeps are friendly: never shot, healed by towers. An ally that attacks the controller or damages a non-decaying structure is removed. */
+  allies?: string[];
   /** Show task bubbles to other players too. */
   publicSay?: boolean;
   /** History log index (src/core/history.ts); the lines live in raw segments 60-67 and 70-89. */
@@ -65,4 +67,6 @@ interface RoomMemory {
   rcl?: number;
   /** Incoming nukes: "x,y,landingTick,launchRoom". Cleared when none are left. */
   nukes?: string[];
+  /** Tick DEFENSE mode started (src/defense.ts); absent in PEACE mode. */
+  defense?: number;
 }

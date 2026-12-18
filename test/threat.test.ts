@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { barrierTarget, LEAN_TARGET } from "../src/barriers";
 import { bodySummary } from "../src/defense";
-import { effectiveDamage, healPower, type Hostile, netDamage, pickTarget, pickTowerSpots, threatClass, towerPower } from "../src/threat";
+import {
+  damageOutput,
+  effectiveDamage,
+  healPower,
+  type Hostile,
+  isDangerous,
+  netDamage,
+  pickAttack,
+  pickTowerSpots,
+  relation,
+  towerPower,
+} from "../src/threat";
 
 const part = (type: string, boost?: string) => ({ type, hits: 100, boost });
 const creep = (id: string, x: number, y: number, body: ReturnType<typeof part>[], hits = body.length * 100): Hostile => ({
@@ -22,35 +33,48 @@ describe("tower math", () => {
     expect(effectiveDamage([part("tough"), part("move")], 600)).toBe(600);
   });
 
-  it("classes threats", () => {
-    expect(threatClass([part("move"), part("heal")])).toBe(3);
-    expect(threatClass([part("work"), part("move")])).toBe(2);
-    expect(threatClass([part("claim")])).toBe(1);
-    expect(threatClass([part("move"), part("carry")])).toBe(0);
-    expect(threatClass([{ type: "heal", hits: 0 }, part("move")])).toBe(0);
+  it("classes enemies", () => {
+    expect(isDangerous([part("claim")], false)).toBe(true);
+    expect(isDangerous([part("work"), part("move")], false)).toBe(true);
+    expect(isDangerous([part("move"), part("heal")], false)).toBe(false);
+    expect(isDangerous([part("move"), part("heal")], true)).toBe(true);
+    expect(isDangerous([part("move"), part("carry")], true)).toBe(false);
+    expect(isDangerous([{ type: "attack", hits: 0 }, part("move")], true)).toBe(false);
+    expect(isDangerous([], false, true)).toBe(true);
+    expect(damageOutput([part("attack"), part("ranged_attack"), part("work")])).toBe(90);
+  });
+
+  it("tells mine, allied and enemy owners apart", () => {
+    expect(relation("me", "me", ["a"])).toBe("mine");
+    expect(relation("a", "me", ["a"])).toBe("ally");
+    expect(relation("b", "me", ["a"])).toBe("enemy");
   });
 });
 
-describe("pickTarget", () => {
+describe("pickAttack", () => {
   const towers = [{ x: 25, y: 25 }];
 
-  it("prefers healers over attackers", () => {
-    const att = creep("a", 26, 25, [part("attack"), part("move")]);
-    const heal = creep("h", 30, 25, [part("heal"), part("move")]);
-    expect(pickTarget(towers, [att, heal], false)?.id).toBe("h");
+  it("kills what dies within two ticks first", () => {
+    const heal = creep("h", 30, 25, [part("heal"), ...Array.from({ length: 20 }, () => part("move"))]);
+    const weak = creep("w", 26, 25, [part("attack"), part("move")]);
+    expect(pickAttack(towers, [heal, weak], [heal, weak])?.id).toBe("w");
   });
 
-  it("holds fire when healers out-heal the towers", () => {
+  it("then prefers healers, then damage output", () => {
+    const big = (id: string, p: string) => creep(id, 30, 25, [part(p), ...Array.from({ length: 20 }, () => part("move"))]);
+    const att = big("a", "attack");
+    const heal = big("h", "heal");
+    const rng = big("r", "ranged_attack");
+    expect(pickAttack(towers, [att, heal, rng], [att, rng])?.id).toBe("h");
+    expect(pickAttack(towers, [rng, att], [att, rng])?.id).toBe("a");
+  });
+
+  it("holds fire when healers out-heal the towers, unless my creeps focus the target", () => {
     const heals = Array.from({ length: 13 }, () => part("heal", "XLHO2"));
     const tank = creep("t", 45, 25, [part("attack"), ...heals]);
     expect(netDamage(tank, towers, [tank])).toBeLessThan(0);
-    expect(pickTarget(towers, [tank], true)).toBeNull();
-  });
-
-  it("skips harmless creeps unless allowed", () => {
-    const scout = creep("s", 26, 25, [part("move")]);
-    expect(pickTarget(towers, [scout], false)).toBeNull();
-    expect(pickTarget(towers, [scout], true)?.id).toBe("s");
+    expect(pickAttack(towers, [tank], [tank])).toBeNull();
+    expect(pickAttack(towers, [tank], [tank], new Set(["t"]))?.id).toBe("t");
   });
 });
 

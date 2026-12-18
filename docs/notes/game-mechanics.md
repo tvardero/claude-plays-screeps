@@ -87,6 +87,8 @@ Read this before designing a system. Numbers are game constants unless marked as
 
 - Tower: 1000 energy capacity, 10 energy per action. Attack 600 / heal 400 / repair 800 at range <= 5,
   falling linearly to 25% (150 / 100 / 200) at range >= 20. Place towers central, near likely targets.
+- `room.getEventLog()` lists last tick's events: `EVENT_ATTACK` (objectId attacker, data.targetId, damage, attackType),
+  `EVENT_ATTACK_CONTROLLER` (objectId attacker). The attacker may already be dead (`getObjectById` null).
 - Focus fire all towers on one target; prefer healers first, and only shoot when damage beats total enemy
   healing in range (else you just drain energy). A boosted squad can out-heal several towers.
 - Rampart: creep or structure under it is untouchable until it breaks. Decays 300 HP per 100 ticks, so

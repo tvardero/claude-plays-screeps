@@ -1,31 +1,62 @@
 `src/defense.ts` (towers, safe mode), `src/threat.ts` (pure tower math), `src/barriers.ts` (barrier targets),
 `src/construction/defense.ts` and `src/construction/mincut.ts` (the defense layout).
 
+## Room mode
+
+Every creep is **mine**, an **ally's** (`Memory.allies`) or an **enemy's**; there are no neutral creeps. An enemy is
+**dangerous** with live CLAIM, ATTACK, RANGED_ATTACK or WORK parts, with HEAL while another enemy is in the room, or
+as a power creep. Other enemies (scouts, haulers, a lone healer) are harmless.
+
+- **DEFENSE starts** when an enemy creep or power creep is in the room, the controller is attacked
+  (`attackController`), or a non-decaying structure (anything but roads, containers, ramparts) takes damage. The
+  last two come from the room event log. An ally who attacks the controller or damages such a structure is removed
+  from `Memory.allies` (WARN).
+- **DEFENSE ends** when no enemy is in the room, at least 100 ticks have passed, and towers, spawns and barriers
+  are all at 80% of their goal (barrier goal: the RCL target, inner lines a share of it).
+- The start tick is `Memory.rooms[room].defense`. A room in DEFENSE is a critical room for the CPU budget, and
+  haulers fill its towers to the brim.
+
 ## Towers
 
-Every tick, for every owned room:
+- **Hostile sightings:** each new enemy is logged once as a WARN (owner, body such as `2W 1C 3M`, boosts,
+  position). When the room clears, an INFO line says how long it took.
+- **Attack order** (`pickAttack` in `src/threat.ts`, one target per room for focus fire, picked every tick):
+  killable within 2 ticks, then targets my own creeps hit last tick, then most HEAL, then most damage output, then
+  soonest dead. Time to kill counts enemy healing in range and boosted TOUGH.
+- **Hold fire:** a target the towers cannot out-damage is skipped unless my creeps focus it. A WARN says so every
+  20 ticks.
+- Heal and repair pick the lowest share of the goal, count what other towers already add this tick, and stay
+  locked on one target per tower for 10 ticks or until the goal is reached.
 
-- **Hostile sightings:** each new hostile creep is logged once as a WARN (owner, body such as `2W 1C 3M`,
-  boosts, position), so it reaches the segment 92 ring that the hourly emergency check reads. When the room
-  clears, an INFO line says how long it took.
-- **Focus fire:** all towers shoot one target. Threat classes: healers first, then attackers, ranged attackers
-  and dismantlers (WORK), then claimers. Harmless creeps (scouts, haulers) are shot only while every tower is
-  above half energy. Within a class, the target that dies soonest goes first.
-- **Hold fire:** a target is skipped when the combined tower damage at its range (600 at range 5 or less, down to
-  150 at 20+), after boosted TOUGH parts, is no more than what hostile healers next to it (full) or within 3
-  (a third) heal back, boosts included. If nothing is worth shooting, towers heal and then repair the weakest
-  barrier while above 300 energy, and a WARN says so every 20 ticks.
-- **No hostiles:** heal the closest hurt own creep; above half energy, repair the closest non-barrier structure
-  below 75%; then any rampart about to be lost (under 5k hits), at any range; above 70% energy, barriers below
-  75% of the target within range 10 (tower repair is weak at range, so creeps do the far ones).
-- **Haulers keep towers stocked during an attack:** while a dangerous hostile is in the room, towers are filled to
-  the brim (outside fights only below 80%), ahead of spawns and extensions that are not below their minimum.
+Each tower does the first step that applies.
+
+**DEFENSE:**
+
+1. Attack dangerous enemies with CLAIM.
+2. Repair towers and spawns below 10% hits, up to 10%.
+3. Attack dangerous enemies within 5 tiles of a tower or spawn.
+4. Attack dangerous enemies within 5 tiles of the controller.
+5. Heal my and allied combat creeps (ATTACK, RANGED_ATTACK, HEAL) below 80%, up to 80%.
+6. Attack dangerous enemies.
+7. Repair barriers below 10% of their goal, up to 10%.
+8. Heal any friendly creep below 80%, up to 80%.
+9. Stop if the tower is below 50% energy.
+10. Attack harmless enemies.
+11. Repair towers, spawns, and barriers within 10 tiles, up to their goal.
+12. Heal any friendly creep to full.
+
+**PEACE:**
+
+1. Repair towers and spawns below 10% hits, up to 10%.
+2. Repair barriers below 10% of their goal, up to 10%.
+3. Heal any friendly creep to full.
+
+Workers do all other repair (roads, containers, damaged structures, barrier upkeep).
 
 ## Safe mode
 
-Last resort, when all of these are true: a hostile with ATTACK, RANGED_ATTACK, WORK or CLAIM parts is in the
-room, a spawn or tower is damaged, towers have no energy or no dangerous target they can out-damage, and safe
-mode is available and not on cooldown.
+Last resort, when all of these are true: a dangerous enemy is in the room, a spawn or tower is damaged, towers have
+no energy or no dangerous target they can out-damage, and safe mode is available and not on cooldown.
 
 ## Defense layout
 
