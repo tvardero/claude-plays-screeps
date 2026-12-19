@@ -9,7 +9,7 @@ import { roomIndex, structures } from "./core/cache";
 import { go, withCreeps } from "./core/move";
 import { isQuietTile, workSpot } from "./parking";
 import { bubble } from "./roles/common";
-import { defend } from "./combat";
+import { defend, remoteDefend } from "./combat";
 import { lootTargets, pathBetween, remoteGoal, remoteUnsafe } from "./remote";
 import { BACKLOG, claimFillTarget, controllerContainer, controllerLink, hubLink, needsEnergy, sourceContainer, sourceLink } from "./roles/logistics";
 
@@ -28,6 +28,7 @@ export type TaskType =
   | "defend"
   | "remote_mine"
   | "reserve"
+  | "remote_defend"
   | "recycle_self";
 
 export type Task = CreepTask;
@@ -351,7 +352,9 @@ export const TASKS: Record<TaskType, TaskDef> = {
         return go(c, m ? new RoomPosition(m.x, m.y, room) : new RoomPosition(25, 25, room), { range: m ? 1 : 20 });
       }
       if (!task.target) task.target = ctrl.id;
-      if (c.reserveController(ctrl) === ERR_NOT_IN_RANGE) go(c, ctrl);
+      // Someone else's reservation (an invader core's) is stripped first; ours is topped up.
+      const theirs = !!ctrl.reservation && ctrl.reservation.username !== c.owner.username;
+      if ((theirs ? c.attackController(ctrl) : c.reserveController(ctrl)) === ERR_NOT_IN_RANGE) go(c, ctrl);
     },
   },
 
@@ -363,6 +366,19 @@ export const TASKS: Record<TaskType, TaskDef> = {
   defend: {
     ended: () => false,
     run: (c) => defend(c),
+  },
+  /**
+   * Remote defender: holds `task.room` against enemy creeps and the invader core (src/combat.ts). Ends once the room
+   * has been clear for a while; the role then recycles it.
+   */
+  remote_defend: {
+    ended: () => false,
+    run: (c, _t, task) => {
+      if (remoteDefend(c, task)) {
+        const spawn = Game.rooms[c.memory.homeRoom]?.find(FIND_MY_SPAWNS)[0];
+        if (spawn) setTask(c, "recycle_self", spawn, { reason: "remote clear" });
+      }
+    },
   },
   recycle_self: {
     ended: () => false,

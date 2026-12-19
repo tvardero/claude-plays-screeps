@@ -99,6 +99,13 @@ export const roles: Record<string, Role> = {
   remote_miner: remoteMiner,
   remote_hauler: remoteHauler,
   reserver,
+  remote_defender: (creep) => {
+    if (!creep.memory.currentTask) {
+      const spawn = Game.rooms[creep.memory.homeRoom]?.find(FIND_MY_SPAWNS)[0];
+      if (spawn) setTask(creep, "recycle_self", spawn, { reason: "no task" });
+    }
+    runTask(creep);
+  },
   scout,
   raider,
 };
@@ -112,6 +119,7 @@ export const CREEP_GROUPS: { name: string; roles: string[]; critical: boolean }[
   { name: "workers", roles: ["miner", "worker", "upgrader"], critical: true },
   { name: "haulers", roles: ["hauler"], critical: true },
   { name: "offender", roles: ["scout", "raider"], critical: false },
+  { name: "remoteDefense", roles: ["remote_defender"], critical: false },
   { name: "remote", roles: ["remote_miner", "remote_hauler", "reserver"], critical: false },
 ];
 

@@ -1,7 +1,7 @@
 import { creepDied } from "../history";
 import { log } from "./log";
 
-export const MEMORY_VERSION = 13;
+export const MEMORY_VERSION = 14;
 
 /** Creep memory fields from earlier layouts, for migration only. */
 interface LegacyCreepMemory {
@@ -74,6 +74,8 @@ export function migrateCreep(m: LegacyCreepMemory, now: number): CreepMemory {
 export function cleanMemory(): void {
   if (Memory.version !== MEMORY_VERSION) {
     log.info("memory", `migrating ${Memory.version ?? "none"} -> ${MEMORY_VERSION}`);
+    // v14: Memory.remotes unsafeUntil means a player holds the room only; attackers are now `danger` (seen again on sight).
+    for (const r of Object.values(Memory.remotes ?? {})) delete r.unsafeUntil;
     // v13: task -> currentTask. v12: stock -> deliver. v11: wait task removed (-> harvest). v10: task renames, recycle flag -> recycle_self task. v9: task.id renamed to task.target. v8: flat tasks (no task.state); idle is no task. v7 dropped room, working, sourceId, job, jobSince.
     for (const name in Memory.creeps) {
       Memory.creeps[name] = migrateCreep(Memory.creeps[name] as LegacyCreepMemory, Game.time);

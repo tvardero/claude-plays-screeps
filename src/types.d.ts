@@ -11,8 +11,10 @@ interface CreepTask {
   /** harvest: the reserved tile next to the source (none for the +1 overflow creep). */
   x?: number;
   y?: number;
-  /** Remote tasks (remote_mine, reserve): the room they work in (the target may be out of sight). */
+  /** Remote tasks (remote_mine, reserve, remote_defend): the room they work in (the target may be out of sight). */
   room?: string;
+  /** remote_defend: tick since which the room has been clear of enemies and cores. */
+  clear?: number;
 }
 
 /** Creep memory is only role, home room and tasks; the tasks drive behavior. */
@@ -99,8 +101,12 @@ interface RemoteMemory {
   seen?: number;
   /** Planner version the room's remote layout (roads) was planned with, `vMAJOR.MINOR` (src/construction/version.ts). */
   ver?: string;
-  /** Remote creeps stay home and none are spawned until this tick (invaders or another player's attackers seen). */
+  /** Another player holds or reserves the controller: remote creeps stay home and none are spawned until this tick. */
   unsafeUntil?: number;
+  /** Enemy combat force last seen in the room, kept until `until` (its longest-lived attacker's end) or until the room is seen clear. */
+  danger?: { dps: number; heal: number; hits: number; until: number };
+  /** An invader core was seen at the last scan (a remote defender is sent to kill it). */
+  core?: boolean;
 }
 
 /** A manual raid (src/raid.ts). Set by hand: room, home, and optionally size, rally, notBefore. */

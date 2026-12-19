@@ -11,7 +11,8 @@ Creep memory is just `{ role, homeRoom, currentTask?, nextTask? }`.
 | defender | Never-ending `defend` task, set at spawn; recycled once its room is back in PEACE (see [Defense](Defense-and-survival#defenders)) |
 | remote_miner | Never-ending `remote_mine` task in a remote room, set at spawn (see [Economy](Economy#remote-mining)) |
 | remote_hauler | Gathers in its remote room (drops and tombstones, then abandoned storage, then ruins and other abandoned structures, mined energy in containers last) until full, or once the room has no energy left to take and it holds at least 25%, then spends at home through the hauler conditions (a partial load with nothing to fill goes back to top up) |
-| reserver | Never-ending `reserve` task: 2 CLAIM on the remote controller |
+| reserver | Never-ending `reserve` task: 2 CLAIM on the remote controller (strips an Invader reservation first) |
+| remote_defender | `remote_defend` task in a remote room: kills enemy creeps (healers first) and the invader core, then recycles at home after 50 clear ticks (see [Economy](Economy#remote-mining)) |
 | scout | Spawned by hand only (1 MOVE). Walks to `Memory.scoutRoom` and stands near its center for vision; logs arrival and each hit taken as WARN |
 | raider | Spawned from `Memory.raid` (see Memory-toggles): [ATTACK, MOVE] pairs. Gathers in the rally room, enters the target with the squad, attacks armed creeps, spawns and invader cores, towers, other creeps, extensions, the rest, then storage and terminal; skips anything under a rampart and all walls. Retreats while towers there have energy or a safe mode is on or still possible (`src/raid.ts`) |
 | hauler | Own pool: free empty haulers are sent to pickups (closest first), free carrying haulers spend |

@@ -216,3 +216,71 @@ export function defendersWanted(t: ThreatInfo, perDefender: number): number {
   const want = Math.max(Math.ceil(t.dangerous / 2), Math.ceil((t.heal + 1) / perDefender));
   return Math.min(MAX_DEFENDERS, want);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Remote defense: danger in a remote room against the remote defenders there.
+
+/** Combat strength of a group of creeps: damage per tick, healing per tick, hits. */
+export interface Force {
+  dps: number;
+  heal: number;
+  hits: number;
+}
+
+export const NO_FORCE: Force = { dps: 0, heal: 0, hits: 0 };
+
+const ATTACK_BOOST: Record<string, number> = { UH: 2, UH2O: 3, XUH2O: 4 };
+const RANGED_BOOST: Record<string, number> = { KO: 2, KHO2: 3, XKHO2: 4 };
+
+/** Force of one creep from its live parts: ATTACK 30, RANGED_ATTACK 10, HEAL 12, boosts included; hits of live parts. Pure. */
+export function forceOf(body: readonly Part[]): Force {
+  let dps = 0;
+  let hits = 0;
+  for (const p of body) {
+    if (p.hits <= 0) continue;
+    hits += p.hits;
+    const b = typeof p.boost === "string" ? p.boost : "";
+    if (p.type === "attack") dps += 30 * (ATTACK_BOOST[b] ?? 1);
+    else if (p.type === "ranged_attack") dps += 10 * (RANGED_BOOST[b] ?? 1);
+  }
+  return { dps, heal: healPower(body), hits };
+}
+
+/** Sum of forces. Pure. */
+export function addForce(...fs: readonly Force[]): Force {
+  return fs.reduce((a, f) => ({ dps: a.dps + f.dps, heal: a.heal + f.heal, hits: a.hits + f.hits }), NO_FORCE);
+}
+
+/** `n` copies of one force. Pure. */
+export function scaleForce(f: Force, n: number): Force {
+  return { dps: f.dps * n, heal: f.heal * n, hits: f.hits * n };
+}
+
+/**
+ * Defense holds against danger when it kills the enemy no slower than the enemy kills it (each side's damage net of
+ * the other side's healing; no net damage means never). No danger (no damage) always holds. Pure.
+ */
+export function defenseHolds(defense: Force, danger: Force): boolean {
+  if (danger.dps <= 0) return true;
+  const weKill = defense.dps > danger.heal ? danger.hits / (defense.dps - danger.heal) : Infinity;
+  const theyKill = danger.dps > defense.heal ? defense.hits / (danger.dps - defense.heal) : Infinity;
+  return weKill <= theyKill && weKill < Infinity;
+}
+
+/** Remote defenders per remote room at most. */
+export const MAX_REMOTE_DEFENDERS = 2;
+
+/**
+ * More remote defenders (each `unit` strong) a remote room needs on top of `present`: the fewest that make the
+ * defense hold against `danger`, 1 for an invader core nobody is fighting, 0 when even `MAX_REMOTE_DEFENDERS` in all
+ * cannot hold (the room is left until the enemy is gone). Pure.
+ */
+export function remoteDefendersWanted(danger: Force, core: boolean, present: Force, presentCount: number, unit: Force): number {
+  if (danger.dps > 0 && !defenseHolds(present, danger)) {
+    for (let n = 1; presentCount + n <= MAX_REMOTE_DEFENDERS; n++) {
+      if (defenseHolds(addForce(present, scaleForce(unit, n)), danger)) return n;
+    }
+    return 0;
+  }
+  return core && presentCount === 0 ? 1 : 0;
+}

@@ -74,3 +74,17 @@ export function defenderBody(energy: number): BodyPartConstant[] {
   const all = [...units, ...pairs];
   return [...all.filter((p) => p !== MOVE), ...all.filter((p) => p === MOVE)];
 }
+
+/**
+ * Remote defender: the defender unit [ATTACK, ATTACK, RANGED_ATTACK, MOVE x3] repeated (melee for invader cores and
+ * brawlers, ranged for kiters), plus HEAL+MOVE when affordable so it heals itself between fights. 1 MOVE per part
+ * (no roads), MOVE last. Pure.
+ */
+export function remoteDefenderBody(energy: number): BodyPartConstant[] {
+  const healCost = BODYPART_COST[HEAL] + BODYPART_COST[MOVE];
+  const withHeal = buildBody(DEFENDER, energy - healCost, 7);
+  const units = withHeal.length > 0 ? withHeal : buildBody(DEFENDER, energy, 8);
+  if (units.length === 0) return [];
+  const all: BodyPartConstant[] = withHeal.length > 0 ? [...units, HEAL, MOVE] : units;
+  return [...all.filter((p) => p !== MOVE), ...all.filter((p) => p === MOVE)];
+}

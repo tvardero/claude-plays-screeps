@@ -5,7 +5,7 @@
 import { structures } from "./core/cache";
 import { go } from "./core/move";
 import { roomThreat } from "./defense";
-import { range } from "./threat";
+import { forceOf, range } from "./threat";
 import type { Point } from "./construction/layout";
 
 /** A rampart this close to the target is worth standing on instead of chasing (ranged reach). */
@@ -95,4 +95,75 @@ export function defend(creep: Creep): void {
       else creep.rangedAttack(inReach.includes(target) ? target : inReach.sort((a, b) => a.hits - b.hits)[0]);
     }
   }
+}
+
+/** A remote defender heads home to be recycled once its room has been clear this long. */
+export const REMOTE_CLEAR_TICKS = 50;
+
+/**
+ * Target order for a remote defender among enemies: most healing, then most damage, then closest. Pure.
+ */
+export function remoteTargetKey(e: { heal: number; dps: number; range: number }): number[] {
+  return [-e.heal, -e.dps, e.range];
+}
+
+/**
+ * One tick of a remote defender (the `remote_defend` task): walks to `task.room`, fights its enemy creeps (healers
+ * first, then damage dealers), then the invader core. Melee when adjacent, else heals itself when hurt (attack and
+ * heal share a pipeline); ranged or mass attack every tick. True once the room has been clear for
+ * `REMOTE_CLEAR_TICKS` (the role then recycles it).
+ */
+export function remoteDefend(creep: Creep, task: CreepTask): boolean {
+  const room = task.room;
+  if (!room) return true;
+  if (creep.room.name !== room) {
+    go(creep, new RoomPosition(25, 25, room), { range: 20 });
+    if (creep.hits < creep.hitsMax && creep.getActiveBodyparts(HEAL) > 0) creep.heal(creep);
+    return false;
+  }
+  const allies = Memory.allies ?? [];
+  const enemies = creep.room.find(FIND_HOSTILE_CREEPS).filter((h) => !allies.includes(h.owner.username));
+  const armed = enemies.filter((e) => {
+    const f = forceOf(e.body);
+    return f.dps > 0 || f.heal > 0;
+  });
+  const core = armed.length === 0 ? creep.room.find(FIND_HOSTILE_STRUCTURES).find((s) => s.structureType === STRUCTURE_INVADER_CORE) : undefined;
+  if (armed.length === 0 && !core) {
+    task.clear ??= Game.time;
+    if (creep.hits < creep.hitsMax && creep.getActiveBodyparts(HEAL) > 0) creep.heal(creep);
+    return Game.time - task.clear >= REMOTE_CLEAR_TICKS;
+  }
+  delete task.clear;
+
+  let target: Creep | StructureInvaderCore | undefined = core;
+  let bestKey: number[] = [];
+  for (const e of armed) {
+    const f = forceOf(e.body);
+    const key = remoteTargetKey({ heal: f.heal, dps: f.dps, range: creep.pos.getRangeTo(e) });
+    if (!target || less(key, bestKey)) {
+      target = e;
+      bestKey = key;
+    }
+  }
+  if (!target) return false;
+  const melee = creep.getActiveBodyparts(ATTACK) > 0;
+  go(creep, target, { range: melee ? 1 : 3 });
+
+  const adjacent = melee ? [target, ...armed].find((e) => creep.pos.isNearTo(e)) : undefined;
+  if (adjacent) creep.attack(adjacent);
+  else if (creep.hits < creep.hitsMax && creep.getActiveBodyparts(HEAL) > 0) creep.heal(creep);
+  if (creep.getActiveBodyparts(RANGED_ATTACK) > 0) {
+    const inReach: (Creep | StructureInvaderCore)[] = armed.filter((e) => creep.pos.inRangeTo(e, 3));
+    if (core && creep.pos.inRangeTo(core, 3)) inReach.push(core);
+    if (inReach.length > 0) {
+      if (preferMass(armed.filter((e) => creep.pos.inRangeTo(e, 3)).map((e) => creep.pos.getRangeTo(e)))) creep.rangedMassAttack();
+      else creep.rangedAttack(inReach.includes(target) ? target : inReach[0]);
+    }
+  }
+  return false;
+}
+
+function less(a: number[], b: number[]): boolean {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i];
+  return false;
 }

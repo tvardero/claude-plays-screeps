@@ -373,7 +373,7 @@ export function runSpawning(): void {
     // Normal spawns wait until the spawn and every extension are full; emergencies use what is there.
     if (!req.emergency && room.energyAvailable < room.energyCapacityAvailable) continue;
 
-    const prefix: Record<string, string> = { remote_miner: "rm", remote_hauler: "rh", reserver: "rv", raider: "x" };
+    const prefix: Record<string, string> = { remote_miner: "rm", remote_hauler: "rh", reserver: "rv", remote_defender: "rd", raider: "x" };
     const name = `${prefix[req.role] ?? req.role[0]}${Game.time.toString(36)}`;
     const memory: CreepMemory = { role: req.role, homeRoom: room.name };
     if (req.role === "miner" && req.sourceId) memory.currentTask = { type: "infinite_mine", target: req.sourceId, since: Game.time, reason: "spawn" };

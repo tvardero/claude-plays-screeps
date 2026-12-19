@@ -45,7 +45,7 @@ farthest source (RCL 5), other source (RCL 6), hub by storage (RCL 6+). A linked
 
 `src/remote.ts`, `src/roles/remote.ts`, feature `remoteMining` (RCL 4). Rooms come from `Memory.remoteRooms`
 (home room -> neighbor rooms). State per remote room is in `Memory.remotes`: sources (position, path length from
-the home spawn), controller, our reservation, loot left, `unsafeUntil`.
+the home spawn), controller, our reservation, loot left, `danger`, `core`, `unsafeUntil` (player-held).
 
 - **Remote miner** (6 WORK, 1 CARRY, 4 MOVE), one per source. Before the room was seen, one miner goes as a scout.
   Without a container it places a container site on the first tile of the path home and builds it from its own
@@ -56,9 +56,18 @@ the home spawn), controller, our reservation, loot left, `unsafeUntil`.
   tombstones, then containers with a quarter load, then ruins and **loot**: energy in hostile structures without a hostile
   rampart, while no other player owns or reserves the controller. Back home they spend like haulers.
 - **Reserver** (2 CLAIM, 2 MOVE, 1300) when no reserver lives and our reservation is under 4000 ticks.
-- **Danger**: attackers (ATTACK or RANGED_ATTACK, not allies) make the room unsafe until the last one would die;
-  an invader core or a foreign owner or reservation for 5000 ticks. Remote creeps wait 5 tiles from the home spawn
-  and none are spawned meanwhile. A WARN log line marks it.
+- **Danger and defense**: each side is a force (damage/tick from ATTACK 30 and RANGED_ATTACK 10, heal/tick from HEAL
+  12, boosts included; hits of live parts). Danger is the summed force of non-allied hostile creeps, kept in
+  `Memory.remotes[room].danger` until the longest-lived one would die or the room is seen clear. Defense is the summed
+  force of remote defenders standing in the room. Defense holds when it kills the enemy no slower than the enemy kills
+  it (each side's damage net of the other's healing). The room is **unsafe** while defense does not hold: remote miners,
+  haulers and reservers go home (wait 5 tiles from the spawn), none are spawned, and they return once defenders hold.
+  A foreign owner or player reservation makes it unsafe for 5000 ticks, defenders included. WARN/INFO lines mark changes.
+- **Remote defenders** (defender unit `[ATTACK, ATTACK, RANGED_ATTACK, MOVE x3]` repeated, plus HEAL+MOVE; 1300 energy:
+  2 units + heal) spawn first for the room: the fewest (at most 2, counting ones on the way) whose force holds against
+  the danger; 1 for an invader core (lvl 0, no weapons, so not danger). None when even 2 cannot hold: the room waits
+  for the enemy to time out. They kill healers first, then damage dealers, then the core, heal themselves, and go home
+  to be recycled after the room is clear for 50 ticks. Reservers strip an Invader reservation with `attackController`.
 - **Roads** (feature `remoteRoads`, every 500 ticks and after a global reset): road sites on the path from home
   storage (or spawn) to each built remote container, up to the tiles next to the exit on both sides (exit tiles
   take no construction, so the only unroaded step is the crossing itself); in the home room only within 5 tiles of the edge (exit roads cover the rest). At most 60 sites in total.

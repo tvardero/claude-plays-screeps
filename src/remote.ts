@@ -2,23 +2,25 @@
  * Remote mining: neighbor rooms listed in `Memory.remoteRooms[home]` are mined by remote miners (build and sit on a
  * container per source), emptied by remote haulers (which also loot energy from abandoned hostile structures there)
  * and reserved by a 2-CLAIM reserver (doubles the sources to 10 energy/tick). State per remote room lives in
- * `Memory.remotes` (sources, controller, reservation, loot, danger). While attackers or an invader core are seen,
- * or another player holds the controller, the room is unsafe: its creeps stay home and none are spawned.
+ * `Memory.remotes` (sources, controller, reservation, loot, danger). The room is unsafe while the enemy force seen
+ * there (danger) beats the remote defenders standing in it, or while another player holds or reserves the controller:
+ * its creeps stay home and none are spawned. Danger or an invader core sends remote defenders first.
  */
-import { bodyCost, buildBody } from "./body";
+import { bodyCost, buildBody, remoteDefenderBody } from "./body";
+import { addForce, defenseHolds, forceOf, NO_FORCE, remoteDefendersWanted, type Force } from "./threat";
 import { byId, roomLandmarks } from "./core/cache";
 import { isEnabled } from "./core/features";
 import { log } from "./core/log";
 import { roomMatrix } from "./core/move";
 import { checkVersion, CURRENT_VERSION, takeReplan } from "./construction/version";
 
-export type RemoteRole = "remote_miner" | "remote_hauler" | "reserver";
+export type RemoteRole = "remote_miner" | "remote_hauler" | "reserver" | "remote_defender";
 
 /** Path length assumed before a remote source was seen. */
 export const DEFAULT_DISTANCE = 50;
 /** Reservation ticks to keep at least (max 5000); a reserver is sent below this. */
 export const RESERVE_TOP = 4000;
-/** How long a room stays unsafe after an invader core or a foreign owner was seen (then a miner looks again). */
+/** How long a room stays unsafe after a foreign owner or reservation was seen (then a miner looks again). */
 export const TAKEN_RECHECK = 5000;
 
 /** Remote miner: 6 WORK (5 saturate a reserved source, 1 for building and repairing its container), 1 CARRY, 1 MOVE per 2 other parts (no roads). Pure. */
@@ -60,6 +62,16 @@ export interface RemoteSourceInfo {
 export interface RemoteInfo {
   room: string;
   unsafe: boolean;
+  /** Another player holds or reserves the controller (no creeps at all, defenders included). */
+  taken?: boolean;
+  /** Enemy force last seen and still alive (NO_FORCE when none). */
+  danger?: Force;
+  /** Invader core seen. */
+  core?: boolean;
+  /** Remote defenders going to or in this room that will not need a replacement yet. */
+  defenders?: number;
+  /** Their summed force. */
+  defense?: Force;
   /** Known sources (empty until the room was seen). */
   sources: RemoteSourceInfo[];
   /** Remote miners going to this room that will not need a replacement yet (with or without a source). */
@@ -105,10 +117,17 @@ export function remoteHaulersWanted(r: RemoteInfo, carryPerHauler: number): numb
 }
 
 /**
- * Next remote creep for this room: a miner per source (one scout-miner before the room was seen), the first hauler,
- * a reserver when the reservation runs low, then the rest of the haulers. Nothing while the room is unsafe. Pure.
+ * Next remote creep for this room: remote defenders while the danger beats the defense (or for an invader core), then
+ * a miner per source (one scout-miner before the room was seen), the first hauler, a reserver when the reservation
+ * runs low, then the rest of the haulers. Nothing while another player holds the room; no economy creeps while it is
+ * unsafe. Pure.
  */
 export function remoteRequest(r: RemoteInfo, capacity: number, now: number): RemoteSpawn | null {
+  if (r.taken) return null;
+  const guard = remoteDefenderBody(capacity);
+  if (guard.length > 0 && remoteDefendersWanted(r.danger ?? NO_FORCE, r.core ?? false, r.defense ?? NO_FORCE, r.defenders ?? 0, forceOf(guard.map((type) => ({ type, hits: 100 })))) > 0) {
+    return { role: "remote_defender", body: guard, task: { type: "remote_defend", room: r.room, since: now } };
+  }
   if (r.unsafe) return null;
   const minerBody = remoteMinerBody(capacity);
   if (r.sources.length === 0) {
@@ -132,10 +151,34 @@ export function remoteRequest(r: RemoteInfo, capacity: number, now: number): Rem
 
 // ---- live state ----
 
-/** The room is unsafe now (attackers or a foreign holder seen recently). */
-export function remoteUnsafe(room: string): boolean {
+/** Another player held or reserved the room's controller recently. */
+export function remoteTaken(room: string): boolean {
   const until = Memory.remotes?.[room]?.unsafeUntil;
   return until !== undefined && Game.time < until;
+}
+
+/** Enemy force last seen in a remote room and not yet gone (NO_FORCE when none). */
+export function remoteDanger(room: string): Force {
+  const d = Memory.remotes?.[room]?.danger;
+  return d && Game.time < d.until ? d : NO_FORCE;
+}
+
+/** Per-tick heap cache of the remote defense standing in each room. */
+const defenseCache: Record<string, { tick: number; force: Force }> = {};
+
+/** Summed force of my remote defenders standing in `room` this tick (none when out of sight). */
+export function remoteDefense(room: string): Force {
+  const hit = defenseCache[room];
+  if (hit && hit.tick === Game.time) return hit.force;
+  const r = Game.rooms[room];
+  const force = r ? addForce(...r.find(FIND_MY_CREEPS).filter((c) => c.memory.role === "remote_defender").map((c) => forceOf(c.body))) : NO_FORCE;
+  defenseCache[room] = { tick: Game.time, force };
+  return force;
+}
+
+/** The room is unsafe now: another player holds it, or the enemy force there beats the remote defenders in it. */
+export function remoteUnsafe(room: string): boolean {
+  return remoteTaken(room) || !defenseHolds(remoteDefense(room), remoteDanger(room));
 }
 
 /** Remote rooms of a home room (Memory toggle), if remote mining is enabled there. */
@@ -182,8 +225,6 @@ export function pathBetween(from: RoomPosition, to: RoomPosition, range: number)
     },
   );
 }
-
-const DANGEROUS_PARTS = new Set<string>([ATTACK, RANGED_ATTACK]);
 
 /** Energy in a store structure that can be withdrawn: 0 when empty or under a hostile rampart (`covered`). Pure. */
 export function lootableEnergy(s: { store?: unknown }, covered: boolean): number {
@@ -264,26 +305,37 @@ function observe(room: Room, home: Room): void {
       room.find(FIND_RUINS).reduce((sum, r) => sum + r.store[RESOURCE_ENERGY], 0);
     coreSeen[room.name] = room.find(FIND_HOSTILE_STRUCTURES).some((s) => s.structureType === STRUCTURE_INVADER_CORE);
   }
-  const core = coreSeen[room.name] ?? false;
+
+  mem.core = coreSeen[room.name] ?? false;
+  if (!mem.core) delete mem.core;
 
   const allies = Memory.allies ?? [];
-  const attackers = room
-    .find(FIND_HOSTILE_CREEPS)
-    .filter((h) => !allies.includes(h.owner.username) && h.body.some((p) => DANGEROUS_PARTS.has(p.type)));
-  const foreign = !!c && ((!!c.owner && !c.my) || (!!c.reservation && c.reservation.username !== mine));
-  let until = 0;
-  if (attackers.length > 0) until = Game.time + Math.max(...attackers.map((h) => h.ticksToLive ?? CREEP_LIFE_TIME));
-  if (core || foreign) until = Math.max(until, Game.time + TAKEN_RECHECK);
-  if (until > (mem.unsafeUntil ?? 0) && until > Game.time) {
-    if (!remoteUnsafe(room.name)) {
-      const why = attackers.length > 0 ? `${attackers.length} attackers (${attackers[0].owner.username})` : core ? "invader core" : "held by another player";
-      log.warn("remote", `${room.name}: unsafe until ${until}: ${why}; remote creeps go home`);
-    }
-    mem.unsafeUntil = until;
-  } else if (mem.unsafeUntil !== undefined && attackers.length === 0 && !core && !foreign) {
-    delete mem.unsafeUntil;
+  const enemies = room.find(FIND_HOSTILE_CREEPS).filter((h) => !allies.includes(h.owner.username));
+  const danger = addForce(...enemies.map((h) => forceOf(h.body)));
+  if (danger.dps > 0) {
+    const until = Game.time + Math.max(...enemies.map((h) => h.ticksToLive ?? CREEP_LIFE_TIME));
+    mem.danger = { dps: danger.dps, heal: danger.heal, hits: danger.hits, until };
+  } else delete mem.danger;
+
+  // Invaders reserve the controller under their core: not a player, so the defenders and the reserver clear it.
+  const foreign = !!c && ((!!c.owner && !c.my) || (!!c.reservation && c.reservation.username !== mine && c.reservation.username !== "Invader"));
+  if (foreign) {
+    if (!remoteTaken(room.name)) log.warn("remote", `${room.name}: held by another player; remote creeps go home until ${Game.time + TAKEN_RECHECK}`);
+    mem.unsafeUntil = Math.max(mem.unsafeUntil ?? 0, Game.time + TAKEN_RECHECK);
+  } else if (mem.unsafeUntil !== undefined) delete mem.unsafeUntil;
+
+  const unsafe = remoteUnsafe(room.name);
+  if (unsafe !== (wasUnsafe[room.name] ?? false)) {
+    const d = remoteDanger(room.name);
+    const def = remoteDefense(room.name);
+    if (unsafe) log.warn("remote", `${room.name}: unsafe: ${enemies.length} enemies (${enemies[0]?.owner.username ?? "?"}, ${d.dps} dps, ${d.heal} heal, ${d.hits} hits) beat defense (${def.dps} dps, ${def.hits} hits); remote creeps go home`);
+    else log.info("remote", `${room.name}: safe again (danger ${d.dps} dps vs defense ${def.dps} dps)`);
+    wasUnsafe[room.name] = unsafe;
   }
 }
+
+/** Last unsafe state logged per remote room (heap). */
+const wasUnsafe: Record<string, boolean> = {};
 
 /** Remote rooms planned since the last global reset (the first visible tick after a reset plans at once). */
 const roadsPlanned = new Set<string>();
@@ -386,9 +438,17 @@ export function remoteCensus(home: string, creeps: Creep[]): RemoteInfo[] {
       d: s.d,
       miners: minersHere.filter((c) => c.memory.currentTask?.target === s.id && alive(c, minerLead(c, s.id))).length,
     }));
+    const guards = creeps.filter(
+      (c) => c.memory.role === "remote_defender" && c.memory.currentTask?.room === room && alive(c, c.body.length * 3 + sourceDistance(room)),
+    );
     return {
       room,
       unsafe: remoteUnsafe(room),
+      taken: remoteTaken(room),
+      danger: remoteDanger(room),
+      core: mem?.core ?? false,
+      defenders: guards.length,
+      defense: addForce(...guards.map((c) => forceOf(c.body))),
       sources,
       miners: minersHere.filter((c) => alive(c, minerLead(c, c.memory.currentTask?.target))).length,
       haulers: creeps.filter((c) => c.memory.role === "remote_hauler" && remoteFor(c) === room).length,
