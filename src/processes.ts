@@ -2,7 +2,7 @@ import { runConstruction } from "./construction";
 import { trackRcl } from "./core/features";
 import type { Process } from "./core/kernel";
 import { cleanMemory } from "./core/memory";
-import { clearStrayWalls, runDefense, scanNukes } from "./defense";
+import { runDefense, scanNukes } from "./defense";
 import { runPools } from "./pools";
 import { runLinks } from "./links";
 import { runMarket } from "./market";
@@ -16,9 +16,8 @@ export const processes: Process[] = [
   { name: "memory", priority: 0, run: cleanMemory, critical: true },
   { name: "features", priority: 1, run: trackRcl, critical: true },
   { name: "defense", priority: 10, run: runDefense, critical: true },
-  { name: "nukes", priority: 11, run: scanNukes, critical: true },
-  { name: "strayWalls", priority: 45, run: clearStrayWalls },
-  { name: "remote", priority: 15, run: runRemotes },
+  { name: "nukeDetection", priority: 11, run: scanNukes, critical: true },
+  { name: "remoteRooms", priority: 15, run: runRemotes },
   { name: "spawning", priority: 20, run: runSpawning, critical: true },
   { name: "links", priority: 25, run: runLinks, critical: true },
   { name: "pools", priority: 28, run: runPools, critical: true },

@@ -670,6 +670,21 @@ export function runConstruction(): void {
     planRoom(room);
   }
   savePlans();
+  if (Game.time % 100 === 50) clearStrayWalls();
+}
+
+/**
+ * Removes leftover walls in no barrier line with `destroy()` (allowed for any structure in an owned room;
+ * no creep time, no energy back; refused while hostiles are in the room). Every 100 ticks.
+ */
+function clearStrayWalls(): void {
+  for (const room of Object.values(Game.rooms)) {
+    if (!room.controller?.my || room.find(FIND_HOSTILE_CREEPS).length > 0) continue;
+    for (const w of wallsToDismantle(room)) {
+      const res = w.destroy();
+      log.info("defense", `${room.name}: destroyed stray wall at ${w.pos.x},${w.pos.y} -> ${res}`);
+    }
+  }
 }
 
 /** "x,y" keys of the walls this bot planned or kept in a room (leftover walls facing the outside); only these are repaired. */
@@ -686,7 +701,7 @@ export function plannedWalls(roomName: string): Set<string> {
 }
 
 /** Leftover walls still standing that the defense plan marked for removal (gated by `dismantleWalls`). */
-export function wallsToDismantle(room: Room): StructureWall[] {
+function wallsToDismantle(room: Room): StructureWall[] {
   const d = plans[room.name]?.defense;
   if (!d?.dismantle?.length || !isEnabled(room, "dismantleWalls")) return [];
   const out: StructureWall[] = [];

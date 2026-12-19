@@ -22,8 +22,8 @@ priority instead:
 - **Soft budget**, by bucket: 7000+ the hard budget; 3000+ 1.5 x limit; 1000+ the limit; below 1000
   0.7 x limit, so the bucket refills.
 - **Critical** work runs up to the hard budget, everything else stops at the soft budget. Critical processes:
-  `memory`, `features`, `defense`, `nukes`, `spawning`, `links`, `pools`, `creeps`. `construction`,
-  `market` and `pixels` are not.
+  `memory`, `features`, `defense`, `nukeDetection`, `spawning`, `links`, `pools`, `creeps`. `remoteRooms`, `construction`,
+  `market`, `pixels` and `history` are not.
 - **Room importance**: owned rooms under attack first, then owned rooms with spawns, by RCL; unowned rooms
   last. Critical rooms are the most important owned room and every owned room under attack.
 - `spawning` and `pools` walk rooms in that order and skip non-critical rooms past the soft budget.
@@ -41,12 +41,13 @@ Registered in `src/processes.ts`, in run order:
 | 0 | `memory` | Sets the memory version, deletes memory of dead creeps |
 | 1 | `features` | Tracks room RCL and logs which [features](Construction) switch on |
 | 10 | `defense` | Towers and safe mode |
-| 11 | `nukes` | Every 100 ticks, logs and records incoming nukes |
+| 11 | `nukeDetection` | Every 100 ticks, logs and records incoming nukes |
+| 15 | `remoteRooms` | For each visible remote room in `Memory.remoteRooms`: records sources, controller, reservation, loot and hostiles in `Memory.remotes` (marks it unsafe on attackers, an invader core or another owner), and plans remote roads every 500 ticks; drops `Memory.remotes` entries no longer listed ([Economy](Economy#remote-mining)) |
 | 20 | `spawning` | Keeps each room's creep population at target |
 | 25 | `links` | Moves energy between links ([Economy](Economy)) |
 | 28 | `pools` | Emergencies, then gives free workers and haulers a task ([Creep roles](Creep-roles#pools-and-conditions)) |
 | 30 | `creeps` | Runs each creep's task |
-| 40 | `construction` | Places construction sites ([Construction](Construction)), `minBucket` 1000 |
+| 40 | `construction` | Places construction sites ([Construction](Construction)); every 100 ticks (tick % 100 = 50) destroys leftover walls in no barrier line, unless hostiles are in the room. `minBucket` 1000 |
 | 85 | `market` | Every 100 ticks (tick % 100 = 37), sells owned pixels by dealing against the best buy order, only at or above `average + stdDev / 2` of the pixel price history (last ~14 days, lowest, highest and noisiest day dropped, volume-weighted; cached in the heap 5000 ticks). Pixels no bid takes go on one standing sell order: 1% under the lowest other ask, capped at `average + 2 * stdDev`, never under that floor; repriced when the target moves over 2%, extended for new pixels, cancelled once filled. The 5% order fee is paid in credits (skipped if credits fall short). No terminal needed. Sales and order changes logged at INFO. `minBucket` 1000. Off with `Memory.disablePixelSales = true` |
 | 90 | `pixels` | In peace time, turns a full CPU bucket (10000) into a pixel, only while average CPU used (about the last 50 ticks) is under half the limit. Peace: no hostiles or incoming nukes in owned rooms, controller above half its downgrade timer, and each room has a worker or hauler. Logged at INFO; owned pixels in stats (`pixels`). Off with `Memory.disablePixels = true` |
 | 95 | `history` | Every 10 ticks, resolves placed construction sites as built or removed in the build history; every tick, logs level-ups and safe mode changes; every 100 ticks, samples controller progress and the CPU bucket ([Logging and stats](Logging-and-stats#history-segments-60-67-and-70-89)) |
