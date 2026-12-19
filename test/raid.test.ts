@@ -19,6 +19,8 @@ describe("raidersWanted", () => {
     expect(raidersWanted({ room: "a", home: "b", size: 3 }, 1)).toBe(2);
     expect(raidersWanted({ room: "a", home: "b", size: 3, launched: 5 }, 1)).toBe(0);
     expect(raidersWanted({ room: "a", home: "b", done: 5 }, 0)).toBe(0);
+    expect(raidersWanted({ room: "a", home: "b", notBefore: 1000 }, 0, 500)).toBe(0);
+    expect(raidersWanted({ room: "a", home: "b", notBefore: 1000 }, 0, 600)).toBe(2);
   });
 });
 

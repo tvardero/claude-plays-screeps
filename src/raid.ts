@@ -20,9 +20,13 @@ export function raiderBody(energy: number): BodyPartConstant[] {
   return [...pairs.filter((p) => p === ATTACK), ...pairs.filter((p) => p === MOVE)];
 }
 
-/** Raiders still to spawn: none once launched or done, else up to `size` (default 2). Pure. */
-export function raidersWanted(raid: RaidMemory, alive: number): number {
+/** Raiders spawn this many ticks before `notBefore`, so they do not age out while waiting at the rally room. */
+export const SPAWN_LEAD = 400;
+
+/** Raiders still to spawn: none once launched or done or too early before `notBefore`, else up to `size` (default 2). Pure. */
+export function raidersWanted(raid: RaidMemory, alive: number, now = 0): number {
   if (raid.launched || raid.done) return 0;
+  if (raid.notBefore !== undefined && now < raid.notBefore - SPAWN_LEAD) return 0;
   return Math.max(0, (raid.size ?? 2) - alive);
 }
 
@@ -135,7 +139,7 @@ function raiders(raid: RaidMemory): Creep[] {
 export function raidSpawn(home: string, capacity: number): { role: "raider"; body: BodyPartConstant[] } | null {
   const raid = Memory.raid;
   if (!raid || raid.home !== home) return null;
-  if (raidersWanted(raid, raiders(raid).length) === 0) return null;
+  if (raidersWanted(raid, raiders(raid).length, Game.time) === 0) return null;
   return { role: "raider", body: raiderBody(capacity) };
 }
 
