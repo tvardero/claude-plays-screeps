@@ -107,7 +107,7 @@ export function roomRank(name: string): number {
 }
 
 /** Creeps by home-room importance, then role (miners and haulers keep the economy going). Pure. */
-export const ROLE_ORDER: Record<string, number> = { miner: 0, hauler: 1, worker: 2 };
+export const ROLE_ORDER: Record<string, number> = { miner: 0, hauler: 1, worker: 2, upgrader: 3 };
 
 export function orderCreeps<T extends { memory: { role: string; homeRoom: string } }>(
   creeps: T[],

@@ -39,7 +39,7 @@ What is left per stage is on the [Roadmap](Roadmap) page.
 ## In short
 
 - **Loop:** each tick the kernel runs isolated processes in priority order: memory, features (RCL tracking),
-  defense, nuke detection, remote rooms, spawning, links, pools, creeps, and construction (every 100 ticks, skipped on low bucket).
+  defense, nuke detection, remote rooms, spawning, links, pools, creeps (one process per role group), and construction (every 100 ticks, skipped on low bucket).
   See [Main loop](Main-loop).
 - **Creeps:** three roles. Workers and haulers run one flat task at a time (`TASKS` in `src/tasks.ts`); a task
   ends only by its own logic. A free creep gets its next task from its pool's ordered conditions (`src/pools.ts`),

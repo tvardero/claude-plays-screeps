@@ -113,7 +113,11 @@ export function writeStats(): void {
   if (Game.time % HISTORY_INTERVAL === 0) {
     // History samples carry per-process CPU averaged over the window, not one tick's snapshot.
     const avg: TickStats["processes"] = {};
-    for (const [name, sum] of Object.entries(heap.window)) avg[name] = { cpu: round(sum / heap.windowTicks), status: "avg" };
+    // Processes that averaged 0 CPU are left out to keep the segment under its 100 KB cap.
+    for (const [name, sum] of Object.entries(heap.window)) {
+      const cpu = round(sum / heap.windowTicks);
+      if (cpu > 0) avg[name] = { cpu, status: "avg" };
+    }
     heap.window = {};
     heap.windowTicks = 0;
     heap.history.push({ ...current, processes: avg });
