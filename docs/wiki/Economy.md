@@ -58,8 +58,8 @@ the home spawn), controller, our reservation, loot left, `unsafeUntil`.
   an invader core or a foreign owner or reservation for 5000 ticks. Remote creeps wait 5 tiles from the home spawn
   and none are spawned meanwhile. A WARN log line marks it.
 - **Roads** (feature `remoteRoads`, every 500 ticks and after a global reset): road sites on the path from home
-  storage (or spawn) to each built remote container, border tiles included so the road runs straight across;
-  in the home room only within 5 tiles of the edge (exit roads cover the rest). At most 60 sites in total.
+  storage (or spawn) to each built remote container, up to the tiles next to the exit on both sides (exit tiles
+  take no construction, so the only unroaded step is the crossing itself); in the home room only within 5 tiles of the edge (exit roads cover the rest). At most 60 sites in total.
   Remote haulers carry 1 WORK: on the way home they stop to build a road site in range 3 and repair the road
   under them below 60%.
 - Paths only cross the creep's room and the goal room; unseen rooms are searched by terrain.

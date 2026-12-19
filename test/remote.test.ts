@@ -95,7 +95,7 @@ describe("remote roads", () => {
     expect(remoteHaulerBody(200)).toEqual([]);
   });
 
-  it("road tiles: all remote tiles incl. the border, home tiles only near the edge", () => {
+  it("road tiles: all remote tiles, home tiles only near the edge, never exit tiles", () => {
     const path = [
       { x: 40, y: 20, roomName: "E6S27" },
       { x: 45, y: 20, roomName: "E6S27" },
@@ -103,6 +103,6 @@ describe("remote roads", () => {
       { x: 0, y: 20, roomName: "E7S27" },
       { x: 10, y: 22, roomName: "E7S27" },
     ];
-    expect(remoteRoadTiles(path, "E6S27").map((p) => `${p.roomName}:${p.x}`)).toEqual(["E6S27:45", "E6S27:49", "E7S27:0", "E7S27:10"]);
+    expect(remoteRoadTiles(path, "E6S27").map((p) => `${p.roomName}:${p.x}`)).toEqual(["E6S27:45", "E7S27:10"]);
   });
 });

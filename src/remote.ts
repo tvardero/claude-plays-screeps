@@ -276,12 +276,13 @@ export const HOME_EDGE_BAND = 5;
 const SITE_LIMIT = 60;
 
 /**
- * Tiles of a home-to-remote path that get a road: every tile in other rooms, border tiles included (roads may be
- * built on exits, so the road runs straight across), and home tiles within `HOME_EDGE_BAND` of the edge. Pure.
+ * Tiles of a home-to-remote path that get a road: every tile in other rooms and home tiles within `HOME_EDGE_BAND`
+ * of the edge, never the exit tiles themselves (nothing can be built there; the roads on both sides end next to the
+ * exit tile the path crosses, so the road is continuous apart from that one step). Pure.
  */
 export function remoteRoadTiles<T extends { x: number; y: number; roomName: string }>(path: T[], home: string): T[] {
-  const nearEdge = (p: T) => Math.min(p.x, p.y, 49 - p.x, 49 - p.y) < HOME_EDGE_BAND;
-  return path.filter((p) => p.roomName !== home || nearEdge(p));
+  const edgeDist = (p: T) => Math.min(p.x, p.y, 49 - p.x, 49 - p.y);
+  return path.filter((p) => edgeDist(p) > 0 && (p.roomName !== home || edgeDist(p) < HOME_EDGE_BAND));
 }
 
 /** Road sites along the path from home storage (or spawn) to each remote source container. */

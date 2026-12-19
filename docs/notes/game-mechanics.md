@@ -52,6 +52,8 @@ Read this before designing a system. Numbers are game constants unless marked as
   / 500 ticks in owned rooms. Roads lose 100 HP / 1000 ticks (x5 on swamp, x150 on walls) and wear from use.
 - Creeps can `withdraw` from hostile structures (storage, extensions, towers, links...) unless a hostile rampart
   covers them; abandoned bases in neutral rooms are free loot. Towers in a room without an owner do not fire.
+- Nothing can be built on exit tiles (x or y 0/49), roads included (seen 2026-12-19: road sites there fail). A road
+  across rooms ends next to the exit on each side.
 - A container site costs 5000 energy to build (remote miners build theirs from their own harvest).
 - Reserving a neutral controller restores its sources to 3000. Reserve max 5000 ticks; each CLAIM part adds 1/tick.
 - Storage holds 1M, container 2000, link 800 (3% loss per send, cooldown = distance), terminal 300k.
