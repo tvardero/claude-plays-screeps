@@ -3,6 +3,7 @@ import { isEnabled, rclChanged } from "../core/features";
 import { log } from "../core/log";
 import { planned, sitePlaced } from "../history";
 import { type BarrierLayer, barrierLines, DEFENSE_VERSION, type DefensePlan, planDefense } from "./defense";
+import { clearFor, isForeign, type TileStructure } from "./clear";
 import { around, floodFill, keepsAccess, key, pickNear, type Point, stampSlots } from "./layout";
 
 /** Ticks between planning runs; also runs on RCL change and after a global reset. */
@@ -61,6 +62,7 @@ const toPoint = (p: RoomPosition): Point => ({ x: p.x, y: p.y });
 function structureMatrix(room: Room): CostMatrix {
   const m = new PathFinder.CostMatrix();
   for (const s of room.find(FIND_STRUCTURES)) {
+    if (isForeign(s)) continue; // removed when its tile is needed
     if (s.structureType === STRUCTURE_ROAD) m.set(s.pos.x, s.pos.y, 1);
     else if (s.structureType !== STRUCTURE_CONTAINER && s.structureType !== STRUCTURE_RAMPART) m.set(s.pos.x, s.pos.y, 255);
   }
@@ -178,6 +180,7 @@ function planRoads(room: Room, plan: RoomPlan): Point[] {
   const reserved = new Set(plan.slots.slice(0, RESERVED_SLOTS).map((p) => key(p.x, p.y)));
   const matrix = new PathFinder.CostMatrix();
   for (const s of room.find(FIND_STRUCTURES)) {
+    if (isForeign(s)) continue;
     if (s.structureType === STRUCTURE_ROAD) matrix.set(s.pos.x, s.pos.y, 1);
     else if (s.structureType !== STRUCTURE_CONTAINER && s.structureType !== STRUCTURE_RAMPART) {
       matrix.set(s.pos.x, s.pos.y, 255);
@@ -215,7 +218,7 @@ function besideFree(room: Room, at: Point, toward: Point, skip: Set<string>): Po
 /** Link spots: controller first, then sources farthest from the spawn, then next to storage. */
 function planLinks(room: Room, plan: RoomPlan): Point[] {
   const skip = new Set<string>();
-  for (const s of room.find(FIND_STRUCTURES)) if (s.structureType !== STRUCTURE_RAMPART) skip.add(key(s.pos.x, s.pos.y));
+  for (const s of room.find(FIND_STRUCTURES)) if (s.structureType !== STRUCTURE_RAMPART && !isForeign(s)) skip.add(key(s.pos.x, s.pos.y));
   for (const r of plan.roads ?? []) skip.add(key(r.x, r.y));
   for (const c of plan.sourceContainers) skip.add(key(c.x, c.y));
   if (plan.controllerContainer) skip.add(key(plan.controllerContainer.x, plan.controllerContainer.y));
@@ -256,6 +259,8 @@ interface Placer {
   counts: Partial<Record<BuildableStructureConstant, number>>;
   /** Why sites are placed now (the feature step), for the build history. */
   why: string;
+  /** "x,y" of planned road tiles (diamond, paths, exit roads): a leftover road there stays. */
+  roadPlan: Set<string>;
 }
 
 const WALKABLE: string[] = [STRUCTURE_ROAD, STRUCTURE_CONTAINER, STRUCTURE_RAMPART];
@@ -278,15 +283,7 @@ function place(p: Placer, type: BuildableStructureConstant, at: Point): boolean 
     log.debug("construction", `${p.room.name}: skip ${type} at ${at.x},${at.y}, it would block access`);
     return false;
   }
-  // A road on a spawn corner slot (laid before corners were slots) is removed; the site follows on a later run.
-  if (!WALKABLE.includes(type) && p.room.find(FIND_MY_SPAWNS).some((s) => s.pos.isNearTo(at.x, at.y))) {
-    const road = p.room.lookForAt(LOOK_STRUCTURES, at.x, at.y).find((s) => s.structureType === STRUCTURE_ROAD);
-    if (road) {
-      road.destroy();
-      log.info("construction", `${p.room.name}: removing road at ${at.x},${at.y} for a ${type}`);
-      return false;
-    }
-  }
+  if (!clearTile(p, type, at)) return false;
   const res = p.room.createConstructionSite(at.x, at.y, type);
   if (res === OK) {
     p.budget--;
@@ -301,6 +298,36 @@ function place(p: Placer, type: BuildableStructureConstant, at: Point): boolean 
     return true;
   }
   if (res !== ERR_RCL_NOT_ENOUGH) log.warn("construction", `${p.room.name}: ${type} at ${at.x},${at.y} -> ${res}`);
+  return false;
+}
+
+/**
+ * Clears a planned tile for a `type` site: other players' structures and ownerless leftovers in the way are
+ * destroyed (after their energy was taken; the ruin keeps the rest), and so is a road where a building is due.
+ * True when the site can go there now; after a removal the site follows on a later run.
+ */
+function clearTile(p: Placer, type: BuildableStructureConstant, at: Point): boolean {
+  const here = p.room.lookForAt(LOOK_STRUCTURES, at.x, at.y);
+  const k = key(at.x, at.y);
+  const verdicts = here.map((s) => {
+    const t: TileStructure = {
+      type: s.structureType,
+      my: "my" in s ? (s as OwnedStructure).my : undefined,
+      energy: "store" in s ? ((s as AnyStoreStructure).store.getUsedCapacity(RESOURCE_ENERGY) ?? 0) : 0,
+    };
+    return clearFor(type, t, p.roadPlan.has(k));
+  });
+  if (verdicts.includes("own")) return false;
+  if (!verdicts.some((v) => v === "remove" || v === "wait")) return true;
+  if (p.room.find(FIND_HOSTILE_CREEPS).length > 0) return false; // destroy() is refused then
+  here.forEach((s, i) => {
+    if (verdicts[i] === "wait") {
+      log.debug("construction", `${p.room.name}: ${s.structureType} at ${at.x},${at.y} holds energy, removed once emptied`);
+    } else if (verdicts[i] === "remove") {
+      const res = s.destroy();
+      log.info("construction", `${p.room.name}: removing ${s.structureType} at ${at.x},${at.y} for a ${type} -> ${res}`);
+    }
+  });
   return false;
 }
 
@@ -352,10 +379,15 @@ function planRoom(room: Room): void {
 
   const occupied = new Set<string>();
   const counts: Placer["counts"] = {};
+  const containerSpots = new Set(
+    [...plan.sourceContainers, ...(plan.controllerContainer ? [plan.controllerContainer] : [])].map((c) => key(c.x, c.y)),
+  );
   for (const s of room.find(FIND_STRUCTURES)) {
-    if (s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_RAMPART) {
-      occupied.add(key(s.pos.x, s.pos.y));
-    }
+    // Other players' structures and leftover containers off the container spots are cleared when their tile is due.
+    if (isForeign(s)) continue;
+    const k = key(s.pos.x, s.pos.y);
+    const leftover = s.structureType === STRUCTURE_CONTAINER && !containerSpots.has(k);
+    if (s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_RAMPART && !leftover) occupied.add(k);
     const t = s.structureType as BuildableStructureConstant;
     counts[t] = (counts[t] ?? 0) + 1;
   }
@@ -379,6 +411,7 @@ function planRoom(room: Room): void {
     counts,
     budget: Math.min(MAX_ROOM_SITES - sites.length, accountRoom),
     why: "",
+    roadPlan: new Set([...spawnRing(room, plan.anchor), ...(plan.roads ?? [])].map((r) => key(r.x, r.y))),
   };
   const rcl = ctrl.level;
 
@@ -392,6 +425,7 @@ function planRoom(room: Room): void {
     planned(room.name, "defense", plan.defense ? "barrier line" : "no barrier line found", Game.cpu.getUsed() - cpu);
     dirty = true;
   }
+  for (const r of plan.defense?.exitRoads ?? []) p.roadPlan.add(key(r.x, r.y));
   const towerSpots = plan.defense?.towers ?? [];
   const towerKeys = new Set(towerSpots.map((t) => key(t.x, t.y)));
   const freeSlots = plan.slots.filter((s) => !towerKeys.has(key(s.x, s.y)));
@@ -423,6 +457,7 @@ function planRoom(room: Room): void {
       plan.roads = planRoads(room, plan);
       planned(room.name, "roads", "containers done", Game.cpu.getUsed() - cpu);
       dirty = true;
+      for (const r of plan.roads) p.roadPlan.add(key(r.x, r.y));
     }
     p.why = "roads";
     const roadKeys = new Set(
@@ -461,6 +496,7 @@ function planRoom(room: Room): void {
       plan.roads = planRoads(room, plan);
       planned(room.name, "roads", "links", Game.cpu.getUsed() - cpu);
       dirty = true;
+      for (const r of plan.roads) p.roadPlan.add(key(r.x, r.y));
     }
     // Recompute once storage exists, so the hub link gets a spot.
     if (!plan.links || (room.storage && plan.links.length <= plan.sourceContainers.length + 1)) {
@@ -494,6 +530,10 @@ const CORE: StructureConstant[] = ["spawn", "tower", "storage", "terminal"];
 function placeRampart(p: Placer, at: Point): void {
   if (p.budget <= 0) return;
   const here = p.room.lookAt(at.x, at.y);
+  if (here.some((l) => l.structure && isForeign(l.structure))) {
+    clearTile(p, STRUCTURE_RAMPART, at);
+    return;
+  }
   if (here.some((l) => l.structure?.structureType === STRUCTURE_RAMPART || l.constructionSite)) return;
   const res = p.room.createConstructionSite(at.x, at.y, STRUCTURE_RAMPART);
   if (res === OK) {
@@ -513,6 +553,10 @@ function placeRingWall(p: Placer, at: Point): void {
   if (p.budget <= 0) return;
   const here = p.room.lookAt(at.x, at.y);
   if (here.some((l) => l.constructionSite || l.creep?.my === false)) return;
+  if (here.some((l) => l.structure && isForeign(l.structure))) {
+    clearTile(p, STRUCTURE_WALL, at);
+    return;
+  }
   const structs = here.filter((l) => l.structure).map((l) => l.structure!.structureType);
   if (structs.includes(STRUCTURE_WALL) || structs.includes(STRUCTURE_RAMPART)) return;
   if (structs.length > 0) {

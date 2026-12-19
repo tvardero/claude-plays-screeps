@@ -15,6 +15,7 @@
  * 4. Controller ring: walls on the free tiles next to the controller, so no claimer or attacker reaches it.
  * 5. Tower spots near the spawn that give the strongest combined fire on the weakest barrier tile.
  */
+import { isForeign } from "./clear";
 import { log } from "../core/log";
 import { key, type Point } from "./layout";
 import { canHoldBarrier, minCut } from "./mincut";
@@ -160,6 +161,7 @@ export function planDefense(
   const terrain = room.getTerrain();
   const closed = new Set<string>();
   for (const s of room.find(FIND_STRUCTURES)) {
+    if (isForeign(s)) continue; // other players' ramparts are removed when their tile is needed
     if (s.structureType === STRUCTURE_WALL || s.structureType === STRUCTURE_RAMPART) closed.add(key(s.pos.x, s.pos.y));
   }
   const isClosed = (x: number, y: number) => terrain.get(x, y) === TERRAIN_MASK_WALL || closed.has(key(x, y));
@@ -231,6 +233,7 @@ export function planDefense(
   // Exit roads: existing roads cheap, obstacles and reserved slots blocked, the cut tiles passable.
   const matrix = new PathFinder.CostMatrix();
   for (const s of room.find(FIND_STRUCTURES)) {
+    if (isForeign(s)) continue;
     if (s.structureType === STRUCTURE_ROAD) matrix.set(s.pos.x, s.pos.y, 1);
     else if (s.structureType !== STRUCTURE_CONTAINER && s.structureType !== STRUCTURE_RAMPART) matrix.set(s.pos.x, s.pos.y, 255);
   }
@@ -269,7 +272,7 @@ export function planDefense(
 
   const existing = room.find(FIND_MY_STRUCTURES, { filter: (s) => s.structureType === STRUCTURE_TOWER }).map((s) => toPoint(s.pos));
   const used = new Set<string>();
-  for (const s of room.find(FIND_STRUCTURES)) if (s.structureType !== STRUCTURE_ROAD) used.add(key(s.pos.x, s.pos.y));
+  for (const s of room.find(FIND_STRUCTURES)) if (s.structureType !== STRUCTURE_ROAD && !isForeign(s)) used.add(key(s.pos.x, s.pos.y));
   for (const s of room.find(FIND_MY_CONSTRUCTION_SITES)) if (s.structureType !== STRUCTURE_TOWER) used.add(key(s.pos.x, s.pos.y));
   const candidates = slots.filter((s) => range(s, anchor) <= TOWER_RANGE && !used.has(key(s.x, s.y)));
   const targets = [...cut, anchor];

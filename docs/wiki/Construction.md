@@ -44,7 +44,13 @@ which features a level-up enabled. Turn a feature off from the console with
 - Roads follow paths from the spawn to each container and never cross
   the first 66 slots (kept for RCL 8 extensions and towers). A road diamond fills the 4 orthogonal tiles next to the
   spawn and is placed before the paths. The spawn's 4 diagonal corners are the first slots (checkerboard parity);
-  a road already on a corner is removed when a structure is due there.
+  a road on a slot is removed when a building is due there.
+- Clearing (`src/construction/clear.ts`): planning treats other players' structures as free tiles. When a site is due
+  on a tile, other players' structures there and ownerless leftovers in the way (containers off the container spots,
+  roads off the road plan where a building goes) are removed with `destroy()`, never with hostiles in the room. One
+  holding energy waits until creeps have taken it (workers loot them, see [Creep roles](Creep-roles)); the ruin keeps
+  any other resources. Own structures, constructed walls (the defense plan handles those) and controllers, portals
+  and the like are never removed. Ruins never block a site. The site follows on the next run.
 - At most 10 open sites per room and 90 per account.
 - Access check: before placing a non-walkable structure (anything but roads, containers, ramparts), an 8-way
   flood fill from the spawn (creeps move diagonally and pass between diagonal structures) must still reach
