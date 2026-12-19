@@ -3,8 +3,11 @@
  * and one cached CostMatrix per room shared by every creep.
  */
 const PATH_STYLE: PolyStyle = { stroke: "#ffffff", opacity: 0.25, lineStyle: "dashed" };
-/** Ticks without moving (and no fatigue) before a creep repaths around other creeps. */
-const STUCK_TICKS = 2;
+/**
+ * Ticks without moving (and no fatigue) before a creep searches once around other creeps. Normal paths ignore creeps
+ * (cost 0): a creep in the way usually moves on, so the blocked creep waits this long first (person, 2026-12-19).
+ */
+const STUCK_TICKS = 5;
 /** Matrix rebuilt after this many ticks, or when the room's structure count changes. */
 const MATRIX_TTL = 500;
 /**
