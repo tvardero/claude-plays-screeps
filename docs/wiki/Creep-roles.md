@@ -124,7 +124,10 @@ Energy other creeps are already heading for is subtracted.
 - Movement goes through `go()` (`src/core/move.ts`): PathFinder paths cached per creep in the global
   heap (not in Memory), one cost matrix per room (structures plus our own obstacle construction sites, which block our
   creeps) cached for 500 ticks or until the structure or site count changes, `moveByPath` to follow. Repaths when the target changes, the creep leaves its path, or it is
-  stuck for 2 ticks (then around creeps). Set `Memory.visualizePaths = true` to draw paths
+  stuck for 2 ticks. A stuck repath counts creeps as costly tiles (cost 15, about 5 to 10 ticks of walking), not walls: the creep takes a short
+  detour around a jam or waits behind it, and a jam never makes the goal look unreachable. An incomplete search result
+  (goal not reached) is walked for at most 5 ticks before searching again, so a creep never follows a partial path to a
+  dead end. Set `Memory.visualizePaths = true` to draw paths
   (dashed white lines, costs CPU, off by default).
 - A creep shows an emoji speech bubble only when its task changes: harvest/infinite_mine ⛏️, deliver 🚚, haul 📥,
   build 🔨, repair 🔧, upgrade_controller ⚡, emergency_deliver 🚨 ("🚨 urgent"), stockpile 📦, pickup 🫳, take 🔋, idle 💤, recycle_self ♻, shown as emoji plus word (for example "⛏ harvest"; long names are shortened: "⚡ upgrade", "⛏ mine", "♻ recycle"). Bubbles are private unless `Memory.publicSay = true`; `Memory.sayEveryTick = true` shows them every tick.

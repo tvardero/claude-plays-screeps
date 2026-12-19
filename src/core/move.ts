@@ -7,6 +7,14 @@ const PATH_STYLE: PolyStyle = { stroke: "#ffffff", opacity: 0.25, lineStyle: "da
 const STUCK_TICKS = 2;
 /** Matrix rebuilt after this many ticks, or when the room's structure count changes. */
 const MATRIX_TTL = 500;
+/**
+ * Cost of a tile holding a creep on a stuck repath: worth about 5 to 10 ticks of walking (plain 2, road 1), so a
+ * shorter detour wins and a longer one loses and the creep waits behind the jam (person, 2026-12-19). Creeps are not walls there: they move, and walls could make the goal
+ * look unreachable (PathFinder then returns a partial path to some dead end).
+ */
+export const CREEP_COST = 15;
+/** Ticks an incomplete path (goal not reached by the search) is walked before searching again. */
+export const INCOMPLETE_RETRY = 5;
 
 interface Traffic {
   x: number;
@@ -14,6 +22,8 @@ interface Traffic {
   stuck: number;
   dest?: string;
   path?: RoomPosition[];
+  /** Set for an incomplete path: the tick to search again. */
+  retry?: number;
 }
 
 const traffic: Record<string, Traffic> = {};
@@ -60,6 +70,26 @@ export function withCreeps(roomName: string): CostMatrix | boolean {
   return m;
 }
 
+/** Tile cost with a creep standing on it: at least CREEP_COST, walls stay walls. Pure. */
+export function creepTileCost(cost: number): number {
+  return Math.max(cost, CREEP_COST);
+}
+
+/** Room matrix (structures, sites, roads) with creeps as costly tiles, for routing around a jam. */
+export function aroundCreeps(roomName: string): CostMatrix | undefined {
+  const base = roomMatrix(roomName);
+  if (!base) return undefined;
+  const m = base.clone();
+  const room = Game.rooms[roomName];
+  for (const c of [...room.find(FIND_CREEPS), ...room.find(FIND_POWER_CREEPS)]) m.set(c.pos.x, c.pos.y, creepTileCost(m.get(c.pos.x, c.pos.y)));
+  return m;
+}
+
+/** When to search again after a search: never for a complete path, soon for an incomplete one. Pure. */
+export function retryAt(incomplete: boolean, time: number): number | undefined {
+  return incomplete ? time + INCOMPLETE_RETRY : undefined;
+}
+
 /** True for a source keeper room (sector tiles 4..6 on both axes, not the center 5,5). Pure. */
 export function isKeeperRoom(name: string): boolean {
   const m = /^[WE](\d+)[NS](\d+)$/.exec(name);
@@ -81,7 +111,7 @@ function allowedRooms(from: string, to: string): Set<string> {
   return rooms;
 }
 
-function search(creep: Creep, goal: RoomPosition, range: number, avoidCreeps: boolean): RoomPosition[] {
+function search(creep: Creep, goal: RoomPosition, range: number, avoidCreeps: boolean): PathFinderPath {
   const allowed = allowedRooms(creep.pos.roomName, goal.roomName);
   const res = PathFinder.search(
     creep.pos,
@@ -94,11 +124,11 @@ function search(creep: Creep, goal: RoomPosition, range: number, avoidCreeps: bo
       // checked (keeper rooms). Unseen rooms are searched by terrain alone.
       roomCallback: (name) => {
         if (!allowed.has(name)) return false;
-        return (avoidCreeps ? withCreeps(name) : roomMatrix(name)) || new PathFinder.CostMatrix();
+        return (avoidCreeps ? aroundCreeps(name) : roomMatrix(name)) ?? new PathFinder.CostMatrix();
       },
     },
   );
-  return res.path;
+  return res;
 }
 
 export interface GoOpts {
@@ -106,7 +136,10 @@ export interface GoOpts {
   range?: number;
 }
 
-/** Moves toward `target` along a heap-cached path; repaths when the target changes or the creep is stuck. */
+/**
+ * Moves toward `target` along a heap-cached path; repaths when the target changes, the creep is stuck (then around
+ * creeps), or the cached path was incomplete and its retry tick came.
+ */
 export function go(creep: Creep, target: RoomPosition | { pos: RoomPosition }, opts: GoOpts = {}): void {
   const goal = target instanceof RoomPosition ? target : target.pos;
   const range = opts.range ?? 1;
@@ -121,13 +154,18 @@ export function go(creep: Creep, target: RoomPosition | { pos: RoomPosition }, o
 
   const dest = `${goal.roomName}:${goal.x},${goal.y}:${range}`;
   const stuck = t.stuck >= STUCK_TICKS;
-  if (!t.path || t.dest !== dest || stuck) {
-    t.path = search(creep, goal, range, stuck);
+  const plan = (avoidCreeps: boolean): RoomPosition[] => {
+    const res = search(creep, goal, range, avoidCreeps);
+    t.retry = retryAt(res.incomplete, Game.time);
+    return res.path;
+  };
+  if (!t.path || t.dest !== dest || stuck || (t.retry !== undefined && Game.time >= t.retry)) {
+    t.path = plan(stuck);
     t.dest = dest;
     if (stuck) t.stuck = 0;
   }
   if (creep.moveByPath(t.path) === ERR_NOT_FOUND) {
-    t.path = search(creep, goal, range, false);
+    t.path = plan(false);
     creep.moveByPath(t.path);
   }
   if (Memory.visualizePaths && t.path.length > 0) {
