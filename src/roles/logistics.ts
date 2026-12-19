@@ -90,3 +90,8 @@ export function sourceLink(source: Source): StructureLink | null {
 export function controllerLink(room: Room): StructureLink | null {
   return byId(roomLandmarks(room).controllerLink);
 }
+
+/** Link next to storage (RCL 6+), if built (cached id). */
+export function hubLink(room: Room): StructureLink | null {
+  return byId(roomLandmarks(room).hubLink);
+}

@@ -35,7 +35,9 @@ Workers repair roads and containers below 60% (to full) when there is nothing to
 ## Links (RCL 5)
 
 Source links with 400+ energy send to the controller link, or to the hub link by storage when the
-controller link is full. The hub link tops up the controller link.
+controller link is full. The hub link tops up the controller link. While the controller link has no room
+for a send (under 400 free), haulers clear the hub link into storage. Links come in this order: controller (RCL 5),
+farthest source (RCL 5), other source (RCL 6), hub by storage (RCL 6+). A linked source needs no haulers.
 
 ## Traffic
 

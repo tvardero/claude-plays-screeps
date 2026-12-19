@@ -6,7 +6,8 @@ import { isCriticalRoom, mayRun, noteShed, roomsByImportance } from "./core/budg
 import { roomIndex, structures } from "./core/cache";
 import { isEnabled } from "./core/features";
 import { log } from "./core/log";
-import { BACKLOG, controllerContainer, sourceContainer } from "./roles/logistics";
+import { STORAGE_RESERVE } from "./barriers";
+import { BACKLOG, controllerContainer, sourceContainer, sourceLink } from "./roles/logistics";
 import { upgradeStandTiles } from "./tasks";
 
 export type Role = "worker" | "miner" | "hauler" | "upgrader" | "defender";
@@ -22,6 +23,8 @@ export interface SourceInfo {
   miners: number;
   /** Energy waiting in the source container (0 without one). */
   stored: number;
+  /** A source link next to the container: the miner sends energy by link, haulers only clear a backlog. */
+  link?: boolean;
 }
 
 export interface RoomCensus {
@@ -86,6 +89,7 @@ export function haulersWanted(c: RoomCensus, s: SourceInfo): number {
   const perHauler = Math.min(16, Math.floor(c.capacity / 100));
   // Distance is from the spawn, but haulers also feed the controller container: a backlog adds a hauler.
   const backlog = s.stored >= BACKLOG ? 1 : 0;
+  if (s.link) return backlog;
   return Math.min(3, Math.ceil(carryNeeded(s.distance) / Math.max(1, perHauler)) + backlog);
 }
 
@@ -114,9 +118,19 @@ function upgraderCap(c: RoomCensus): number {
  * container still backs up (below RCL 8): one, and one more while every mined source container also backs up. Pure.
  */
 export function surplusUpgradeWorkers(c: RoomCensus): number {
-  if (c.rcl >= 8 || c.controllerStored < BACKLOG || c.upgraders < upgraderCap(c)) return 0;
+  if (c.rcl >= 8) return 0;
+  const fromStorage = storageUpgradeWorkers(c.storedEnergy);
+  if (c.controllerStored < BACKLOG || c.upgraders < upgraderCap(c)) return fromStorage;
   const mined = c.sources.filter((s) => s.miners > 0);
-  return mined.length > 0 && mined.every((s) => s.stored >= BACKLOG) ? 2 : 1;
+  return (mined.length > 0 && mined.every((s) => s.stored >= BACKLOG) ? 2 : 1) + fromStorage;
+}
+
+/**
+ * Workers that spend storage surplus on upgrading (they gather from storage, upgrade is their last spend rule):
+ * one from `STORAGE_RESERVE` (barriers grow past their lean target only above it), one more per 50k, at most 3. Pure.
+ */
+export function storageUpgradeWorkers(stored: number): number {
+  return Math.max(0, Math.min(3, Math.floor((stored - STORAGE_RESERVE) / 50_000) + 1));
 }
 
 /**
@@ -151,8 +165,7 @@ export function workerTarget(c: RoomCensus): number {
   // Dedicated upgraders take over upgrading: workers only harvest, build and repair (at least 1 stays).
   if (dedicatedUpgrading(c)) return Math.max(1, harvest + build) + surplusUpgradeWorkers(c);
   let upgrade = c.rcl < 2 ? 2 : work >= 4 ? 2 : 3;
-  if (c.storedEnergy > 50000) upgrade++;
-  if (c.storedEnergy > 200000) upgrade++;
+  upgrade += storageUpgradeWorkers(c.storedEnergy);
   if (c.controllerStored >= BACKLOG) upgrade++;
   return harvest + upgrade + build;
 }
@@ -275,6 +288,7 @@ function census(room: Room, spawn: StructureSpawn, creeps: Creep[]): RoomCensus 
       distance: s.distance,
       container: !!src && !!sourceContainer(src),
       stored: (src && sourceContainer(src)?.store[RESOURCE_ENERGY]) || 0,
+      link: !!src && !!sourceLink(src),
       miners: freshCreeps.filter(
         (c) =>
           c.memory.role === "miner" &&

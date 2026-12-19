@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseRecycle, surplusUpgradeWorkers, upgraderNeeded, haulersWanted, isOutdated, minerLead, nextSpawn, type RoomCensus, type SourceInfo, workerTarget } from "../src/spawning";
+import { chooseRecycle, storageUpgradeWorkers, surplusUpgradeWorkers, upgraderNeeded, haulersWanted, isOutdated, minerLead, nextSpawn, type RoomCensus, type SourceInfo, workerTarget } from "../src/spawning";
 
 const src = (over: Partial<SourceInfo> = {}): SourceInfo => ({
   id: "s1",
@@ -49,7 +49,7 @@ describe("workerTarget", () => {
     expect(workerTarget(census({ buildRemaining: 15000 }))).toBe(13);
     expect(workerTarget(census({ buildRemaining: 1000 }))).toBe(12);
     expect(workerTarget(census({ repairNeeded: true }))).toBe(12);
-    expect(workerTarget(census({ capacity: 800, storedEnergy: 300000, sources: [] }))).toBe(2 + 4);
+    expect(workerTarget(census({ capacity: 800, storedEnergy: 300000, sources: [] }))).toBe(2 + 5);
   });
 });
 
@@ -90,6 +90,11 @@ describe("nextSpawn", () => {
     expect(haulersWanted(census({ capacity: 800 }), src({ distance: 10, stored: 1480 }))).toBe(2);
     expect(haulersWanted(census({ capacity: 800 }), src({ distance: 10, stored: 999 }))).toBe(1);
     expect(haulersWanted(census({ capacity: 300 }), src({ distance: 30, stored: 2000 }))).toBe(3);
+  });
+
+  it("wants no hauler for a linked source unless its container backs up", () => {
+    expect(haulersWanted(census({ capacity: 1800 }), src({ distance: 30, link: true }))).toBe(0);
+    expect(haulersWanted(census({ capacity: 1800 }), src({ distance: 30, link: true, stored: 1500 }))).toBe(1);
   });
 
   it("adds an upgrader while the controller container holds a backlog", () => {
@@ -165,6 +170,18 @@ describe("dedicated upgraders", () => {
     expect(surplusUpgradeWorkers(census(full))).toBe(1);
     expect(surplusUpgradeWorkers(census({ ...full, sources: mined.map((s) => ({ ...s, stored: 2000 })) }))).toBe(2);
     expect(workerTarget(census(full))).toBe(2);
+  });
+  it("add workers that upgrade storage surplus above the reserve", () => {
+    expect(storageUpgradeWorkers(0)).toBe(0);
+    expect(storageUpgradeWorkers(49_999)).toBe(0);
+    expect(storageUpgradeWorkers(50_000)).toBe(1);
+    expect(storageUpgradeWorkers(120_000)).toBe(2);
+    expect(storageUpgradeWorkers(900_000)).toBe(3);
+    const mined = [src({ container: true, miners: 1 })];
+    const base = { ...on, upgradeSlots: 2, upgraders: 2, sources: mined, storedEnergy: 120_000 };
+    expect(surplusUpgradeWorkers(census(base))).toBe(2);
+    expect(surplusUpgradeWorkers(census({ ...base, controllerStored: 1500 }))).toBe(3);
+    expect(surplusUpgradeWorkers(census({ ...base, rcl: 8 }))).toBe(0);
   });
 });
 

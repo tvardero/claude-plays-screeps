@@ -9,7 +9,7 @@ import { roomIndex, structures } from "./core/cache";
 import { go, withCreeps } from "./core/move";
 import { bubble } from "./roles/common";
 import { defend } from "./combat";
-import { BACKLOG, claimFillTarget, controllerContainer, controllerLink, needsEnergy, sourceContainer, sourceLink } from "./roles/logistics";
+import { BACKLOG, claimFillTarget, controllerContainer, controllerLink, hubLink, needsEnergy, sourceContainer, sourceLink } from "./roles/logistics";
 
 export type TaskType =
   | "harvest"
@@ -714,10 +714,11 @@ export function findStore(creep: Creep): StructureStorage | StructureContainer |
 export const HAUL_MIN_SHARE = 0.25;
 
 /**
- * Closest container or storage (never the controller container) a hauler can fill a quarter load from, net of
- * haulers already heading there. Storage only while something needs energy, so haulers don't carry it in circles.
+ * Closest container, storage or hub link (never the controller container) a hauler can fill a quarter load from, net of
+ * haulers already heading there. Storage only while something needs energy, so haulers don't carry it in circles;
+ * the hub link only while the controller link has no room for its next send.
  */
-export function findHaulSource(creep: Creep): StructureContainer | StructureStorage | null {
+export function findHaulSource(creep: Creep): StructureContainer | StructureStorage | StructureLink | null {
   const room = creep.room;
   const cap = creep.store.getCapacity(RESOURCE_ENERGY);
   const ctrlBox = controllerContainer(room);
@@ -725,10 +726,14 @@ export function findHaulSource(creep: Creep): StructureContainer | StructureStor
     room.energyAvailable < room.energyCapacityAvailable ||
     structures<StructureTower>(room, STRUCTURE_TOWER).some((t) => t.store[RESOURCE_ENERGY] < t.store.getCapacity(RESOURCE_ENERGY) * 0.8) ||
     ((room.controller?.level ?? 0) < 8 && !!ctrlBox && ctrlBox.store.getFreeCapacity(RESOURCE_ENERGY) >= cap);
-  const stores: (StructureContainer | StructureStorage)[] = structures<StructureContainer>(room, STRUCTURE_CONTAINER).filter(
+  const stores: (StructureContainer | StructureStorage | StructureLink)[] = structures<StructureContainer>(room, STRUCTURE_CONTAINER).filter(
     (s) => s.id !== ctrlBox?.id,
   );
   if (demand && room.storage?.my) stores.push(room.storage);
+  // The hub link gets source-link overflow once the controller link is full: haulers clear it into storage.
+  const hub = hubLink(room);
+  const ctrlLink = controllerLink(room);
+  if (hub && (!ctrlLink || ctrlLink.store.getFreeCapacity(RESOURCE_ENERGY) < 400)) stores.push(hub);
   const ok = stores.filter((s) => s.store[RESOURCE_ENERGY] - targeting(s.id) * cap >= cap * HAUL_MIN_SHARE);
   return creep.pos.findClosestByRange(ok);
 }
