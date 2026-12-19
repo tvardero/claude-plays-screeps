@@ -24,6 +24,9 @@ export function reserver(creep: Creep): void {
   runTask(creep);
 }
 
+/** With no energy left to take in its remote room, a hauler heads home once it holds this share of its capacity. */
+export const REMOTE_HOME_SHARE = 0.25;
+
 /**
  * Least energy a remote pickup must hold (net of haulers already going) for a hauler with `carried` energy: an
  * empty hauler waits for a quarter load, one already carrying some tops up from any energy. Pure.
@@ -76,7 +79,7 @@ function deliverHome(creep: Creep, home: Room | undefined, spawn: StructureSpawn
 
 /**
  * Remote hauler: gathers in its remote room (loose energy, then ruins and loot, mined energy in containers last) until full; once the room has no
- * energy left to take, it carries home what it has. At home it spends like a home hauler (spawn, extensions, towers,
+ * energy left to take, it carries home what it has if that is at least a quarter load (else waits). At home it spends like a home hauler (spawn, extensions, towers,
  * controller container, storage); a partial load with nothing to fill goes back to top up. Near the end of its life
  * it recycles at home once empty. Goes home while its remote is unsafe.
  */
@@ -123,8 +126,8 @@ export function remoteHauler(creep: Creep): void {
     runTask(creep);
     return;
   }
-  // Nothing left to take: carry home what it has, else wait for the containers to fill.
-  if (energy > 0) {
+  // Nothing left to take: carry home a load of at least a quarter, else wait for the containers to fill.
+  if (energy >= creep.store.getCapacity(RESOURCE_ENERGY) * REMOTE_HOME_SHARE) {
     deliverHome(creep, home, spawn);
     return;
   }
