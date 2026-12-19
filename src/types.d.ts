@@ -42,6 +42,8 @@ interface Memory {
   allies?: string[];
   /** Barrier lines per room, outer included (default 2); a change replans defense. */
   barrierLines?: number;
+  /** Room that creeps of role `scout` walk to and watch (src/roles/scout.ts). */
+  scoutRoom?: string;
   /** Show task bubbles to other players too. */
   publicSay?: boolean;
   /** Remote mining: home room -> neighbor rooms to mine (src/remote.ts). Unset: no remote mining. */

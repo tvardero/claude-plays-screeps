@@ -13,6 +13,7 @@ All are optional; leaving one unset gives the default. Changes apply on the next
 | `Memory.remoteRooms` | object | unset | Remote mining: home room -> neighbor rooms to mine, needs RCL 4 (`Memory.remoteRooms = { E6S27: ["E7S27"] }`). See [Economy](Economy#remote-mining) |
 | `Memory.publicSay` | boolean | `false` | Task speech bubbles are visible to other players too |
 | `Memory.sayEveryTick` | boolean | `false` | Creeps show their task bubble every tick, not only when the task changes (`Memory.sayEveryTick = true`) |
+| `Memory.scoutRoom` | string | unset | Creeps of role `scout` walk there and stand near the center; arrival and damage go to the WARN log (`Memory.scoutRoom = "E7S28"`, then `Game.spawns.Spawn1.spawnCreep([MOVE], "scout1", { memory: { role: "scout", homeRoom: "E6S27" } })`) |
 | `Memory.creeps[name].currentTask` = `{ type: "recycle_self", since: Game.time }` | task | unset | That creep walks to the nearest spawn and is recycled |
 
 ## Log level

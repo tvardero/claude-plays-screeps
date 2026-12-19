@@ -12,6 +12,7 @@ Creep memory is just `{ role, homeRoom, currentTask?, nextTask? }`.
 | remote_miner | Never-ending `remote_mine` task in a remote room, set at spawn (see [Economy](Economy#remote-mining)) |
 | remote_hauler | Gathers in its remote room (loose energy, containers, loot) until 75% full, then spends at home through the hauler conditions |
 | reserver | Never-ending `reserve` task: 2 CLAIM on the remote controller |
+| scout | Spawned by hand only (1 MOVE). Walks to `Memory.scoutRoom` and stands near its center for vision; logs arrival and each hit taken as WARN |
 | hauler | Own pool: free empty haulers are sent to pickups (closest first), free carrying haulers spend |
 
 ## Tasks
