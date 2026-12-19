@@ -72,5 +72,5 @@ the home spawn), controller, our reservation, loot left, `unsafeUntil`.
 ## Traffic
 
 `go()` in `src/core/move.ts` follows heap-cached paths that ignore creeps (cost 0). A creep that has not moved for
-5 ticks without fatigue repaths at once, with creeps as costly tiles (about 5 to 10 ticks of walking each), not
+5 ticks without fatigue repaths at once, with the creeps next to it (only those) as costly tiles (about 5 to 10 ticks of walking each), not
 walls: a short detour wins, otherwise it waits behind the jam. An incomplete path is searched again after 5 ticks.

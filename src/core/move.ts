@@ -4,7 +4,7 @@
  */
 const PATH_STYLE: PolyStyle = { stroke: "#ffffff", opacity: 0.25, lineStyle: "dashed" };
 /**
- * Ticks without moving (and no fatigue) before a creep searches once around other creeps. Normal paths ignore creeps
+ * Ticks without moving (and no fatigue) before a creep searches once around the creeps next to it. Paths ignore creeps
  * (cost 0): a creep in the way usually moves on, so the blocked creep waits this long first (person, 2026-12-19).
  */
 const STUCK_TICKS = 5;
@@ -78,13 +78,19 @@ export function creepTileCost(cost: number): number {
   return Math.max(cost, CREEP_COST);
 }
 
-/** Room matrix (structures, sites, roads) with creeps as costly tiles, for routing around a jam. */
-export function aroundCreeps(roomName: string): CostMatrix | undefined {
+/**
+ * Room matrix (structures, sites, roads) with the creeps next to `at` as costly tiles: only those block the stuck
+ * creep. Creeps farther away cost nothing, since they will have moved by the time it gets there.
+ */
+export function aroundCreeps(roomName: string, at: RoomPosition): CostMatrix | undefined {
   const base = roomMatrix(roomName);
   if (!base) return undefined;
+  if (at.roomName !== roomName) return base;
   const m = base.clone();
   const room = Game.rooms[roomName];
-  for (const c of [...room.find(FIND_CREEPS), ...room.find(FIND_POWER_CREEPS)]) m.set(c.pos.x, c.pos.y, creepTileCost(m.get(c.pos.x, c.pos.y)));
+  for (const c of [...room.find(FIND_CREEPS), ...room.find(FIND_POWER_CREEPS)]) {
+    if (at.getRangeTo(c.pos) === 1) m.set(c.pos.x, c.pos.y, creepTileCost(m.get(c.pos.x, c.pos.y)));
+  }
   return m;
 }
 
@@ -127,7 +133,7 @@ function search(creep: Creep, goal: RoomPosition, range: number, avoidCreeps: bo
       // checked (keeper rooms). Unseen rooms are searched by terrain alone.
       roomCallback: (name) => {
         if (!allowed.has(name)) return false;
-        return (avoidCreeps ? aroundCreeps(name) : roomMatrix(name)) ?? new PathFinder.CostMatrix();
+        return (avoidCreeps ? aroundCreeps(name, creep.pos) : roomMatrix(name)) ?? new PathFinder.CostMatrix();
       },
     },
   );
