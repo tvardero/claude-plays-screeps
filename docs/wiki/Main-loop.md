@@ -50,7 +50,7 @@ Registered in `src/processes.ts`, in run order:
 | 30 | `creeps.defenders` | Runs defenders |
 | 31 | `creeps.workers` | Runs miners, workers and upgraders |
 | 32 | `creeps.haulers` | Runs haulers |
-| 33 | `creeps.offender` | Runs scouts and raiders (not critical) |
+| 33 | `creeps.offender` | Runs raiders (not critical) |
 | 34 | `creeps.remote` | Runs remote miners, remote haulers and reservers (not critical) |
 | 40 | `construction` | Places construction sites ([Construction](Construction)); every 100 ticks (tick % 100 = 50) destroys leftover walls in no barrier line, unless hostiles are in the room. `minBucket` 1000 |
 | 85 | `market` | Every 100 ticks (tick % 100 = 37), sells owned pixels by dealing against the best buy order, only at or above `average + stdDev / 2` of the pixel price history (last ~14 days, lowest, highest and noisiest day dropped, volume-weighted; cached in the heap 5000 ticks). Pixels no bid takes go on one standing sell order: 1% under the lowest other ask, capped at `average + 2 * stdDev`, never under that floor; repriced when the target moves over 2%, extended for new pixels, cancelled once filled. The 5% order fee is paid in credits (skipped if credits fall short). No terminal needed. Sales and order changes logged at INFO. `minBucket` 1000. Off with `Memory.disablePixelSales = true` |

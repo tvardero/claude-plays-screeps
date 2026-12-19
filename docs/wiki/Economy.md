@@ -6,7 +6,7 @@ Gated by `staticMining` (RCL 2) and by the source having a built container.
 
 - **Miner:** up to 5 WORK and 1 MOVE (550 energy saturates a source), plus a CARRY when affordable.
   It spawns with a never-ending `infinite_mine` task whose `target` is its source. It parks on the container and harvests; energy drops into the container. With a CARRY and a link
-  next to it, it fills the link. It repairs its container below 80% when it carries energy.
+  next to it, it fills the link. It repairs its container or link (within range 3) below 80% when it carries energy, instead of harvesting that tick.
   A replacement is spawned ahead of time, when the old miner has fewer than `3 × body parts + distance + 50`
   ticks to live (spawn time, walk, margin for waiting on full energy). The old miner no longer counts, so only one
   replacement spawns. The new miner waits 1-2 tiles from the container on a free tile (no road, structure or

@@ -12,7 +12,6 @@ Creep memory is just `{ role, homeRoom, currentTask?, nextTask? }`.
 | remote_miner | Never-ending `remote_mine` task in a remote room, set at spawn (see [Economy](Economy#remote-mining)) |
 | remote_hauler | Gathers in its remote room (loose energy, containers, loot) until 75% full, then spends at home through the hauler conditions |
 | reserver | Never-ending `reserve` task: 2 CLAIM on the remote controller |
-| scout | Spawned by hand only (1 MOVE). Walks to `Memory.scoutRoom` and stands near its center for vision; logs arrival and each hit taken as WARN |
 | raider | Spawned from `Memory.raid` (see Memory-toggles): [ATTACK, MOVE] pairs. Gathers in the rally room, enters the target with the squad, attacks armed creeps, spawns and invader cores, towers, other creeps, extensions, the rest, then storage and terminal; skips anything under a rampart and all walls. Retreats while towers there have energy or a safe mode is on or still possible (`src/raid.ts`) |
 | hauler | Own pool: free empty haulers are sent to pickups (closest first), free carrying haulers spend |
 
@@ -37,8 +36,8 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | `build` | creep empty or site finished |
 | `repair` | creep empty or target reached `until` (full for non-decaying structures) |
 | `upgrade_controller` | creep empty and the controller link/container empty too (an empty upgrader refills there and stays). Only the first 2 upgraders by name keep refilling while construction sites wait; the rest stop topping up, run empty, end and get build tasks from the pool. Once the room has dedicated upgraders, workers never refill there, run empty and leave the stand tiles to them. Out of range, it walks to a free tile next to the controller container that is in range 3 |
-| `infinite_mine` (miners) | never |
-| `infinite_upgrade` (upgraders) | only when the controller is lost. Reserves a free stand tile `x`/`y` next to the controller container in range 3 of the controller, stays there, upgrades and withdraws from the adjacent container or link every tick it has room |
+| `infinite_mine` (miners) | never. Repairs its source container or link below 80% (within range 3) instead of harvesting that tick |
+| `infinite_upgrade` (upgraders) | only when the controller is lost. Reserves a free stand tile `x`/`y` next to the controller container in range 3 of the controller, stays there, upgrades and withdraws from the adjacent container or link every tick it has room. Repairs that container or link below 80% (within range 3) instead of upgrading that tick |
 | `recycle_self` (target: spawn) | never: the creep is recycled. Drops energy into a spawn or extension it passes |
 
 ## Pools and conditions

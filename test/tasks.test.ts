@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pays, projectedEnergy, TASKS, type Task, upgraderRefills } from "../src/tasks";
+import { ownStoreToRepair, pays, projectedEnergy, TASKS, type Task, upgraderRefills } from "../src/tasks";
 
 const creep = (energy: number, free: number, near = false) =>
   ({ store: { energy, getFreeCapacity: () => free }, room: {}, pos: { isNearTo: () => near } }) as unknown as Creep;
@@ -84,5 +84,18 @@ describe("upgraderRefills", () => {
   it("sends extra upgraders to build while sites wait", () => {
     expect(upgraderRefills(2, 1)).toBe(false);
     expect(upgraderRefills(2, 0)).toBe(true);
+  });
+});
+
+describe("ownStoreToRepair", () => {
+  const box = { hits: 150_000, hitsMax: 250_000 };
+  const link = { hits: 500, hitsMax: 1000 };
+  it("picks the most worn store below 80% in repair range", () => {
+    expect(ownStoreToRepair(50, [{ s: box, range: 0 }, { s: link, range: 1 }])).toBe(link);
+    expect(ownStoreToRepair(50, [{ s: box, range: 0 }, { s: link, range: 4 }])).toBe(box);
+  });
+  it("skips stores at or above 80% and creeps without energy", () => {
+    expect(ownStoreToRepair(50, [{ s: { hits: 800, hitsMax: 1000 }, range: 1 }])).toBeNull();
+    expect(ownStoreToRepair(0, [{ s: link, range: 1 }])).toBeNull();
   });
 });

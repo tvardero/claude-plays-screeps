@@ -52,6 +52,37 @@ function controllerStores(room: Room): (StructureLink | StructureContainer)[] {
   );
 }
 
+/** A miner or dedicated upgrader repairs its own container or link below this share of hits. */
+export const OWN_STORE_REPAIR_BELOW = 0.8;
+
+/**
+ * The store a static creep should repair this tick: the most damaged (by share) of `stores` below
+ * `OWN_STORE_REPAIR_BELOW` of its hits and within repair range. Null when the creep has no energy. Pure.
+ */
+export function ownStoreToRepair<T extends { hits: number; hitsMax: number }>(
+  carried: number,
+  stores: { s: T; range: number }[],
+): T | null {
+  if (carried <= 0) return null;
+  let best: T | null = null;
+  for (const { s, range } of stores) {
+    if (range > 3 || s.hits >= s.hitsMax * OWN_STORE_REPAIR_BELOW) continue;
+    if (!best || s.hits / s.hitsMax < best.hits / best.hitsMax) best = s;
+  }
+  return best;
+}
+
+/** Repairs the creep's own worn container or link (see `ownStoreToRepair`); true when it did. */
+function maintainOwn(c: Creep, stores: (Structure | null)[]): boolean {
+  const s = ownStoreToRepair(
+    energy(c),
+    stores.filter((x): x is Structure => !!x).map((x) => ({ s: x, range: c.pos.getRangeTo(x) })),
+  );
+  if (!s) return false;
+  c.repair(s);
+  return true;
+}
+
 /** Upgraders that keep refilling at the controller however much other work waits (the pool's upgrader cap). */
 export const DEDICATED_UPGRADERS = 2;
 
@@ -202,7 +233,8 @@ export const TASKS: Record<TaskType, TaskDef> = {
   /**
    * Dedicated upgrader: takes a free stand tile next to the controller container (in range 3 of the
    * controller), stays there and upgrades forever, withdrawing from the container or link next to it every
-   * tick it has room. Ends only when the controller is lost.
+   * tick it has room. Repairs that container or link instead of upgrading while it is worn. Ends only when
+   * the controller is lost.
    */
   infinite_upgrade: {
     ended: (_c, t) => !t || !(t as StructureController).my,
@@ -218,7 +250,8 @@ export const TASKS: Record<TaskType, TaskDef> = {
       if (task.x !== undefined && task.y !== undefined && (c.pos.x !== task.x || c.pos.y !== task.y)) {
         go(c, new RoomPosition(task.x, task.y, ctrl.room.name), { range: 0 });
       } else if (!c.pos.inRangeTo(ctrl, 3)) go(c, ctrl, { range: 3 });
-      if (energy(c) > 0) c.upgradeController(ctrl);
+      // Repair and upgrade both spend energy seen at tick start: one or the other.
+      if (!maintainOwn(c, [controllerContainer(ctrl.room), controllerLink(ctrl.room)]) && energy(c) > 0) c.upgradeController(ctrl);
       if (c.store.getFreeCapacity(RESOURCE_ENERGY) > 0) {
         const near = controllerStores(c.room).find((s) => c.pos.isNearTo(s));
         if (near) c.withdraw(near, RESOURCE_ENERGY);
@@ -227,7 +260,8 @@ export const TASKS: Record<TaskType, TaskDef> = {
   },
   /**
    * Static miner: parks on the source's container and harvests forever (never ends); energy drops into
-   * the container. With a CARRY part and a link next to it, it fills the link; it repairs its container.
+   * the container. With a CARRY part: repairs its worn container or link instead of harvesting, else fills the
+   * link next to it.
    */
   infinite_mine: {
     ended: () => false,
@@ -243,11 +277,8 @@ export const TASKS: Record<TaskType, TaskDef> = {
       if (c.pos.getRangeTo(spot) > range) return go(c, spot, { range });
       if (c.store.getCapacity() > 0) {
         const link = sourceLink(source);
+        if (maintainOwn(c, [box, link])) return;
         if (link && c.pos.isNearTo(link) && full(c)) c.transfer(link, RESOURCE_ENERGY);
-        else if (box && box.hits < box.hitsMax * 0.8 && energy(c) > 0) {
-          c.repair(box);
-          return;
-        }
       }
       c.harvest(source);
     },
