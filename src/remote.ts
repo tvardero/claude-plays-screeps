@@ -10,6 +10,7 @@ import { byId, roomLandmarks } from "./core/cache";
 import { isEnabled } from "./core/features";
 import { log } from "./core/log";
 import { roomMatrix } from "./core/move";
+import { checkVersion, CURRENT_VERSION, takeReplan } from "./construction/version";
 
 export type RemoteRole = "remote_miner" | "remote_hauler" | "reserver";
 
@@ -78,13 +79,29 @@ export interface RemoteSpawn {
   task?: CreepTask;
 }
 
-/** Remote haulers wanted: enough CARRY for every mined source (10/tick reserved, 5 unreserved), +1 while loot waits. Pure. */
+/** Most extra haulers for loot on top of the mining haulers. */
+export const LOOT_HAULERS_MAX = 4;
+
+/**
+ * Extra haulers for loot: enough to carry `loot` home within half a hauler life over the room's mean source distance,
+ * at most `LOOT_HAULERS_MAX`; none under 1000 loot. Pure.
+ */
+export function lootHaulers(r: RemoteInfo, carryPerHauler: number): number {
+  if (r.loot < 1000 || carryPerHauler <= 0) return 0;
+  const d = r.sources.length > 0 ? r.sources.reduce((sum, s) => sum + s.d, 0) / r.sources.length : 50;
+  const trips = Math.max(1, Math.floor((CREEP_LIFE_TIME / 2 - d) / (2 * d + 10)));
+  return Math.min(LOOT_HAULERS_MAX, Math.max(1, Math.ceil(r.loot / (trips * carryPerHauler * CARRY_CAPACITY))));
+}
+
+/**
+ * Remote haulers wanted: enough CARRY for every mined source (10/tick reserved, 5 unreserved; at most 2 per source + 1),
+ * plus `lootHaulers` while loot waits. Pure.
+ */
 export function remoteHaulersWanted(r: RemoteInfo, carryPerHauler: number): number {
   const rate = r.reserved > 0 ? 10 : 5;
   const carry = r.sources.filter((s) => s.miners > 0).reduce((sum, s) => sum + remoteCarry(s.d, rate), 0);
-  const loot = r.loot >= 1000 ? 1 : 0;
   const cap = 2 * Math.max(1, r.sources.length) + 1;
-  return Math.min(cap, Math.ceil(carry / Math.max(1, carryPerHauler)) + loot);
+  return Math.min(cap, Math.ceil(carry / Math.max(1, carryPerHauler))) + lootHaulers(r, carryPerHauler);
 }
 
 /**
@@ -242,7 +259,9 @@ function observe(room: Room, home: Room): void {
   mem.seen = Game.time;
   if (scanDue(lastScan[room.name], Game.time)) {
     lastScan[room.name] = Game.time;
-    mem.loot = lootTargets(room).reduce((sum, s) => sum + lootableEnergy(s as { store?: unknown }, false), 0);
+    mem.loot =
+      lootTargets(room).reduce((sum, s) => sum + lootableEnergy(s as { store?: unknown }, false), 0) +
+      room.find(FIND_RUINS).reduce((sum, r) => sum + r.store[RESOURCE_ENERGY], 0);
     coreSeen[room.name] = room.find(FIND_HOSTILE_STRUCTURES).some((s) => s.structureType === STRUCTURE_INVADER_CORE);
   }
   const core = coreSeen[room.name] ?? false;
@@ -306,6 +325,35 @@ function planRoads(remote: Room, home: Room): void {
   }
 }
 
+/** Remote rooms on an incompatible planner version already warned about since the last global reset. */
+const versionWarned = new Set<string>();
+
+/**
+ * Remote room planner version (`Memory.remotes[room].ver`, set when first seen): brings it to the current minor and
+ * says whether road planning may run there. A replan by hand (`Memory.replanRooms`) takes the current version.
+ */
+function remoteVersionOk(room: string): boolean {
+  const mem = ((Memory.remotes ??= {})[room] ??= {});
+  if (takeReplan(room) || !mem.ver) {
+    if (mem.ver) log.info("remote", `${room}: replanning by hand (was ${mem.ver})`);
+    mem.ver = CURRENT_VERSION;
+    roadsPlanned.delete(room);
+  }
+  const check = checkVersion(mem.ver);
+  if (check.kind === "current") return true;
+  if (check.kind === "incompatible") {
+    if (!versionWarned.has(room)) {
+      versionWarned.add(room);
+      log.warn("remote", `${room}: planned with ${mem.ver}, planner is ${CURRENT_VERSION} (incompatible): no road sites; Memory.replanRooms = ["${room}"] to replan`);
+    }
+    return false;
+  }
+  log.info("remote", `${room}: plan ${mem.ver} -> ${CURRENT_VERSION}`);
+  if (check.redo.includes("remoteRoads")) roadsPlanned.delete(room);
+  mem.ver = CURRENT_VERSION;
+  return true;
+}
+
 /** Remote process: refreshes the state of every visible remote room; drops state of rooms no longer listed. */
 export function runRemotes(): void {
   const listed = new Set<string>();
@@ -316,7 +364,7 @@ export function runRemotes(): void {
       const room = Game.rooms[r];
       if (room && homeRoom) {
         observe(room, homeRoom);
-        if ((Game.time % ROAD_PLAN_EVERY === 13 || !roadsPlanned.has(r)) && !remoteUnsafe(r)) {
+        if (remoteVersionOk(r) && (Game.time % ROAD_PLAN_EVERY === 13 || !roadsPlanned.has(r)) && !remoteUnsafe(r)) {
           roadsPlanned.add(r);
           planRoads(room, homeRoom);
         }

@@ -24,6 +24,19 @@ which features a level-up enabled. Turn a feature off from the console with
 | `coreRamparts` | 3 | 2 | Ramparts over spawn, towers, storage and terminal |
 | `towerTargeting` | 3 | 3 | Informational: tower focus fire, hold fire and barrier upkeep (towers exist from RCL 3) |
 
+## Planner versions
+
+Each planned room stores the building planner version it was planned with, `vMAJOR.MINOR` (`src/construction/version.ts`):
+owned rooms in their plan in segment 91, remote rooms in `Memory.remotes[room].ver`. A room keeps its version.
+
+- Minor: a compatible change. A room on an older minor of the same major is upgraded in place: the plan parts that
+  `MINOR_REDO` lists for every minor in between (layout, roads, links, defense, remote roads) are dropped and planned
+  again; the rest stays.
+- Major: a completely different layout, not compatible with other majors. A room on another major keeps its plan
+  (repairs still use it), gets no new sites, and logs one WARN per global reset. `Memory.replanRooms = ["E6S27"]` replans
+  it from scratch at the current version.
+- New rooms get the current version. Plans made before versioning are `v1.0`. Current: `v1.0`.
+
 ## Planner
 
 - Runs every 100 ticks, right after an RCL change, and after a global reset. Skipped when the CPU bucket is below 1000.

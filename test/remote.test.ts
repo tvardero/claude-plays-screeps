@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lootableEnergy, remoteCarry, remoteHaulerBody, remoteRoadTiles, remoteHaulersWanted, remoteMinerBody, remoteRequest, reserverBody, scanDue, SCAN_INTERVAL, type RemoteInfo } from "../src/remote";
+import { lootableEnergy, remoteCarry, remoteHaulerBody, remoteRoadTiles, remoteHaulersWanted, lootHaulers, remoteMinerBody, remoteRequest, reserverBody, scanDue, SCAN_INTERVAL, type RemoteInfo } from "../src/remote";
 
 const info = (over: Partial<RemoteInfo> = {}): RemoteInfo => ({
   room: "E7S27",
@@ -33,18 +33,28 @@ describe("remote bodies", () => {
 });
 
 describe("remoteHaulersWanted", () => {
-  it("counts only mined sources, doubles with a reservation, +1 for loot", () => {
+  it("counts only mined sources, doubles with a reservation, adds loot haulers", () => {
     expect(remoteHaulersWanted(info(), 13)).toBe(0);
     const mined = info({ sources: [{ id: "a", d: 40, miners: 1 }, { id: "b", d: 60, miners: 1 }] });
     expect(remoteCarry(40, 5)).toBe(9);
     expect(remoteHaulersWanted(mined, 13)).toBe(Math.ceil((9 + 13) / 13));
     expect(remoteHaulersWanted({ ...mined, reserved: 3000 }, 13)).toBe(Math.ceil((18 + 26) / 13));
-    expect(remoteHaulersWanted({ ...mined, loot: 5000 }, 13)).toBe(3);
+    expect(remoteHaulersWanted({ ...mined, loot: 5000 }, 13)).toBe(2 + 2);
   });
 
-  it("caps at 2 per source + 1", () => {
+  it("caps mining haulers at 2 per source + 1, loot haulers on top", () => {
     const far = info({ sources: [{ id: "a", d: 200, miners: 1 }], reserved: 1 });
     expect(remoteHaulersWanted(far, 1)).toBe(3);
+    expect(remoteHaulersWanted({ ...far, loot: 1000 }, 1)).toBe(3 + lootHaulers({ ...far, loot: 1000 }, 1));
+  });
+
+  it("loot haulers scale with loot and distance, capped", () => {
+    // E7S27 2026-12-19: sources at 73 and 53, 11 CARRY haulers, 9220 loot -> 5 trips in half a life -> 2750 each.
+    const e7 = info({ sources: [{ id: "a", d: 73, miners: 1 }, { id: "b", d: 53, miners: 1 }], loot: 9220 });
+    expect(lootHaulers(e7, 11)).toBe(4);
+    expect(lootHaulers({ ...e7, loot: 999 }, 11)).toBe(0);
+    expect(lootHaulers({ ...e7, loot: 1500 }, 11)).toBe(1);
+    expect(lootHaulers({ ...e7, loot: 100000 }, 11)).toBe(4);
   });
 });
 
