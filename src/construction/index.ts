@@ -23,6 +23,10 @@ interface RoomPlan {
   sourceContainers: Point[];
   controllerContainer: Point | null;
   roads?: Point[];
+  /** "x,y" of the hubs `roads` were planned from (spawn, then storage); roads are replanned when a hub is added. */
+  roadHubs?: string[];
+  /** Side of storage kept free of roads for the hub link (planned with the storage roads). */
+  hubLink?: Point;
   links?: Point[];
   /** Barrier walls and ramparts, exit roads and tower spots; null when no barrier line exists. */
   defense?: DefensePlan | null;
@@ -186,6 +190,25 @@ function addCornerSlots(room: Room, plan: RoomPlan): void {
   dirty = true;
 }
 
+const dist2 = (a: Point, b: Point): number => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+
+/**
+ * Hubs roads start from: the spawn, and storage once built (most hauling starts or ends there). Each hub gets a
+ * path to every container spot and to the hubs before it.
+ */
+function roadHubs(room: Room, plan: RoomPlan): Point[] {
+  const hubs = [plan.anchor];
+  if (room.storage?.my) hubs.push(toPoint(room.storage.pos));
+  return hubs;
+}
+
+/** True when a hub was added since the roads were planned (plans from before hubs count the spawn only). */
+function roadsStale(room: Room, plan: RoomPlan): boolean {
+  if (!plan.roads) return true;
+  const have = new Set(plan.roadHubs ?? [key(plan.anchor.x, plan.anchor.y)]);
+  return roadHubs(room, plan).some((h) => !have.has(key(h.x, h.y)));
+}
+
 function planRoads(room: Room, plan: RoomPlan): Point[] {
   const reserved = new Set(plan.slots.slice(0, RESERVED_SLOTS).map((p) => key(p.x, p.y)));
   const matrix = new PathFinder.CostMatrix();
@@ -200,22 +223,37 @@ function planRoads(room: Room, plan: RoomPlan): Point[] {
     const [x, y] = k.split(",").map(Number);
     matrix.set(x, y, 255);
   });
-
-  const origin = new RoomPosition(plan.anchor.x, plan.anchor.y, room.name);
   const goals = [...plan.sourceContainers, ...(plan.controllerContainer ? [plan.controllerContainer] : [])];
+  for (const r of spawnRing(room, plan.anchor)) matrix.set(r.x, r.y, 1);
+
+  const hubs = roadHubs(room, plan);
   const roads = new Map<string, Point>();
-  for (const g of goals) {
-    const res = PathFinder.search(
-      origin,
-      { pos: new RoomPosition(g.x, g.y, room.name), range: 1 },
-      { maxRooms: 1, plainCost: 2, swampCost: 10, roomCallback: () => matrix },
-    );
-    if (res.incomplete) continue;
-    for (const p of res.path) {
-      roads.set(key(p.x, p.y), toPoint(p));
-      matrix.set(p.x, p.y, 1); // later paths reuse roads already planned
+  hubs.forEach((hub, i) => {
+    const origin = new RoomPosition(hub.x, hub.y, room.name);
+    for (const g of [...hubs.slice(0, i), ...goals]) {
+      const res = PathFinder.search(
+        origin,
+        { pos: new RoomPosition(g.x, g.y, room.name), range: 1 },
+        { maxRooms: 1, plainCost: 2, swampCost: 10, roomCallback: () => matrix },
+      );
+      if (res.incomplete) continue;
+      for (const p of res.path) {
+        roads.set(key(p.x, p.y), toPoint(p));
+        matrix.set(p.x, p.y, 1); // later paths reuse roads already planned
+      }
     }
+  });
+  // Storage gets a road ring like the spawn's diamond: every free orthogonal side, except the side farthest from the
+  // spawn that no path uses, which is kept for the hub link.
+  plan.hubLink = undefined;
+  if (hubs.length > 1) {
+    const sides = offsets(room, hubs[1], ORTHOGONAL)
+      .filter((t) => matrix.get(t.x, t.y) < 255)
+      .sort((a, b) => dist2(b, plan.anchor) - dist2(a, plan.anchor));
+    plan.hubLink = sides.find((t) => !roads.has(key(t.x, t.y)));
+    for (const t of sides) if (t !== plan.hubLink) roads.set(key(t.x, t.y), t);
   }
+  plan.roadHubs = hubs.map((h) => key(h.x, h.y));
   return [...roads.values()];
 }
 
@@ -251,7 +289,9 @@ function planLinks(room: Room, plan: RoomPlan): Point[] {
     const src = sources.find((s) => s.pos.getRangeTo(c.x, c.y) <= 1);
     add(besideFree(room, c, src ? toPoint(src.pos) : c, skip));
   }
-  if (room.storage) add(besideFree(room, toPoint(room.storage.pos), plan.anchor, skip));
+  // The storage roads keep a side free for the hub link; plans from before that pick a free tile next to storage.
+  const hub = plan.hubLink && !skip.has(key(plan.hubLink.x, plan.hubLink.y)) ? plan.hubLink : null;
+  if (room.storage) add(hub ?? besideFree(room, toPoint(room.storage.pos), plan.anchor, skip));
   return links;
 }
 
@@ -467,10 +507,11 @@ function planRoom(room: Room): void {
   const containerSites = sites.filter((s) => s.structureType === STRUCTURE_CONTAINER).length;
   const containersDone = extensionsDone && containerSites === 0 && p.budget === budgetBefore && p.budget > 0;
   if (containersDone && isEnabled(room, "roads")) {
-    if (!plan.roads) {
+    if (roadsStale(room, plan)) {
+      const why = plan.roads ? "storage built" : "containers done";
       const cpu = Game.cpu.getUsed();
       plan.roads = planRoads(room, plan);
-      planned(room.name, "roads", "containers done", Game.cpu.getUsed() - cpu);
+      planned(room.name, "roads", why, Game.cpu.getUsed() - cpu);
       dirty = true;
       for (const r of plan.roads) p.roadPlan.add(key(r.x, r.y));
     }
@@ -481,7 +522,7 @@ function planRoom(room: Room): void {
         .map((s) => key(s.pos.x, s.pos.y)),
     );
     // The ring around the spawn first (busiest tiles; range 1 is never a slot), then the planned paths.
-    for (const r of [...spawnRing(room, plan.anchor), ...plan.roads]) {
+    for (const r of [...spawnRing(room, plan.anchor), ...(plan.roads ?? [])]) {
       if (p.budget <= 0) break;
       if (roadKeys.has(key(r.x, r.y)) || p.occupied.has(key(r.x, r.y))) continue;
       if (r.x === plan.anchor.x && r.y === plan.anchor.y) continue;
