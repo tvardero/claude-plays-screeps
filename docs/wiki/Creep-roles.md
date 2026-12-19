@@ -13,6 +13,7 @@ Creep memory is just `{ role, homeRoom, currentTask?, nextTask? }`.
 | remote_hauler | Gathers in its remote room (loose energy, containers, loot) until 75% full, then spends at home through the hauler conditions |
 | reserver | Never-ending `reserve` task: 2 CLAIM on the remote controller |
 | scout | Spawned by hand only (1 MOVE). Walks to `Memory.scoutRoom` and stands near its center for vision; logs arrival and each hit taken as WARN |
+| raider | Spawned from `Memory.raid` (see Memory-toggles): [ATTACK, MOVE] pairs. Gathers in the rally room, enters the target with the squad, attacks armed creeps, spawns and invader cores, towers, other creeps, extensions, the rest, then storage and terminal; skips anything under a rampart and all walls. Retreats while towers there have energy or a safe mode is on or still possible (`src/raid.ts`) |
 | hauler | Own pool: free empty haulers are sent to pickups (closest first), free carrying haulers spend |
 
 ## Tasks

@@ -79,11 +79,12 @@ Read this before designing a system. Numbers are game constants unless marked as
 
 ## Controller and survival
 
-- Downgrade timer refills on any upgrade. Timers: RCL1 20k ticks, RCL2 5k ... RCL8 150k. At 0 the room is
+- Downgrade timer refills on any upgrade (+100 a tick, capped at the full timer). Timers (CONTROLLER_DOWNGRADE): RCL1 20k, RCL2 10k, RCL3 20k, RCL4 40k, RCL5 80k, RCL6 120k, RCL7 150k, RCL8 200k. A downgrade sets the timer to half the new level's and zeroes `safeModeAvailable`. At 0 the room is
   lost. Always keep at least one upgrader, even in a crisis.
 - Safe mode: 20,000 ticks, one room per shard at a time, cooldown 50,000 ticks, one activation gained per
   RCL level, more via `generateSafeMode` (1000 ghodium). Cannot activate while `upgradeBlocked`, or when
-  `ticksToDowngrade` is below half the level's downgrade timer minus 5000: keep the controller topped up.
+  `ticksToDowngrade` is below half the level's downgrade timer minus 5000 (engine `activateSafeMode.js`; at RCL 8: below
+  95000): keep the controller topped up. Offense: a neglected room past that line cannot safe mode at all.
   It is the last resort: trigger only when hostiles that towers cannot beat are hitting spawn/storage/towers.
 - `attackController` blocks upgrades for 1000 ticks.
 - Respawn keeps GCL. If the colony dies, respawn quickly into a 2-source room.
@@ -186,3 +187,12 @@ Read this before designing a system. Numbers are game constants unless marked as
   Those facing the outside are kept in the outer barrier line and repaired to the RCL target (person, 2026-12-17).
 - `creep.say` is an intent (~0.2 CPU); only call it on a task change. `visualizePathStyle` makes `moveTo`
   draw a RoomVisual every tick, so keep it behind a flag.
+
+## Offense
+
+- Hostile ramparts cover what is under them: attack and withdraw both fail until the rampart is gone. Abandoned RCL 8
+  bases sit behind 70M+ hit ramparts and 80M walls, far beyond an early bot. Check which edges actually reach the core
+  (BFS over terrain plus non-walkable structures) before planning a raid.
+- A tower shot costs 10 energy: towers under 10 energy cannot fire. Six full towers still do ~900/tick at range 20+.
+- Neighbouring rooms of the same owner count: the approach may only lead through their defended rooms.
+- A destroyed storage or terminal leaves a ruin with its store, which can be looted.

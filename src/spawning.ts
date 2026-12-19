@@ -10,6 +10,7 @@ import { STORAGE_RESERVE } from "./barriers";
 import { BACKLOG, controllerContainer, sourceContainer, sourceLink } from "./roles/logistics";
 import { upgradeStandTiles } from "./tasks";
 import { nextRemoteSpawn, type RemoteRole } from "./remote";
+import { raidSpawn } from "./raid";
 
 export type Role = "worker" | "miner" | "hauler" | "upgrader" | "defender";
 
@@ -74,7 +75,7 @@ export function isOutdated(cost: number, fullCost: number): boolean {
 }
 
 export interface SpawnRequest {
-  role: Role | RemoteRole;
+  role: Role | RemoteRole | "raider";
   /** The creep's first task (remote roles). */
   task?: CreepTask;
   /** Miners: source for their never-ending mine task. */
@@ -361,13 +362,18 @@ export function runSpawning(): void {
       const remote = nextRemoteSpawn(room.name, creeps, room.energyCapacityAvailable);
       if (remote) req = { ...remote, emergency: false };
     }
+    // Raiders (manual Memory.raid) only when the home room and its remotes have what they need.
+    if ((!req || req.role === "upgrader") && !info.threat) {
+      const raid = raidSpawn(room.name, room.energyCapacityAvailable);
+      if (raid) req = { ...raid, emergency: false };
+    }
     if (!req || req.body.length === 0) continue;
     const cost = bodyCost(req.body);
     if (room.energyAvailable < cost) continue;
     // Normal spawns wait until the spawn and every extension are full; emergencies use what is there.
     if (!req.emergency && room.energyAvailable < room.energyCapacityAvailable) continue;
 
-    const prefix: Record<string, string> = { remote_miner: "rm", remote_hauler: "rh", reserver: "rv" };
+    const prefix: Record<string, string> = { remote_miner: "rm", remote_hauler: "rh", reserver: "rv", raider: "x" };
     const name = `${prefix[req.role] ?? req.role[0]}${Game.time.toString(36)}`;
     const memory: CreepMemory = { role: req.role, homeRoom: room.name };
     if (req.role === "miner" && req.sourceId) memory.currentTask = { type: "infinite_mine", target: req.sourceId, since: Game.time, reason: "spawn" };

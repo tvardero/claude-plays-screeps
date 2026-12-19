@@ -46,6 +46,8 @@ interface Memory {
   replanRooms?: string[];
   /** Room that creeps of role `scout` walk to and watch (src/roles/scout.ts). */
   scoutRoom?: string;
+  /** Raid squad (src/raid.ts): melee raiders from `home` attack `room`. Delete it to call them home for recycling. */
+  raid?: RaidMemory;
   /** Show task bubbles to other players too. */
   publicSay?: boolean;
   /** Remote mining: home room -> neighbor rooms to mine (src/remote.ts). Unset: no remote mining. */
@@ -99,4 +101,24 @@ interface RemoteMemory {
   ver?: string;
   /** Remote creeps stay home and none are spawned until this tick (invaders or another player's attackers seen). */
   unsafeUntil?: number;
+}
+
+/** A manual raid (src/raid.ts). Set by hand: room, home, and optionally size, rally, notBefore. */
+interface RaidMemory {
+  /** Room to attack. */
+  room: string;
+  /** Owned room that spawns the raiders. */
+  home: string;
+  /** Raiders to gather before launching (default 2). */
+  size?: number;
+  /** Room to gather in and fall back to (default: home). */
+  rally?: string;
+  /** Do not launch before this tick (e.g. when the target's safe mode locks). */
+  notBefore?: number;
+  /** Set by the bot: tick the squad left the rally room. No more raiders are spawned. */
+  launched?: number;
+  /** Set by the bot: the squad waits in the rally room until this tick (after a retreat). */
+  holdUntil?: number;
+  /** Set by the bot: tick nothing was left to hit; raiders go home to be recycled. */
+  done?: number;
 }
