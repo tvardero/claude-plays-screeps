@@ -1,5 +1,5 @@
 import { assignFrom, HAULER_CONDITIONS } from "../pools";
-import { remoteRoadTiles, remoteFor, remoteGoal, remotesOf, remoteUnsafe, sourceDistance } from "../remote";
+import { lootTargets, remoteRoadTiles, remoteFor, remoteGoal, remotesOf, remoteUnsafe, sourceDistance } from "../remote";
 import { clearTask, findLoose, findLoot, runTask, setTask, targeting, HAUL_MIN_SHARE } from "../tasks";
 import { structures } from "../core/cache";
 import { go } from "./common";
@@ -36,13 +36,17 @@ export function remotePickupMin(carried: number, cap: number): number {
 }
 
 /**
- * Ruins and abandoned hostile structures with energy first; mined energy last: remote containers holding
- * `remotePickupMin` net of haulers going.
+ * Abandoned storage first, then ruins and other abandoned hostile structures with energy; mined energy last:
+ * remote containers holding `remotePickupMin` net of haulers going.
  */
 function remotePickup(creep: Creep): StructureContainer | AnyStructure | Ruin | null {
+  const cap = creep.store.getCapacity(RESOURCE_ENERGY);
+  const storage = lootTargets(creep.room).find(
+    (s) => s.structureType === STRUCTURE_STORAGE && s.store[RESOURCE_ENERGY] - targeting(s.id) * cap > 0,
+  );
+  if (storage) return storage;
   const loot = findLoot(creep);
   if (loot) return loot;
-  const cap = creep.store.getCapacity(RESOURCE_ENERGY);
   const min = remotePickupMin(creep.store[RESOURCE_ENERGY], cap);
   const boxes = structures<StructureContainer>(creep.room, STRUCTURE_CONTAINER).filter(
     (s) => s.store[RESOURCE_ENERGY] - targeting(s.id) * cap >= min,
@@ -78,7 +82,7 @@ function deliverHome(creep: Creep, home: Room | undefined, spawn: StructureSpawn
 }
 
 /**
- * Remote hauler: gathers in its remote room (loose energy, then ruins and loot, mined energy in containers last) until full; once the room has no
+ * Remote hauler: gathers in its remote room (loose energy, then abandoned storage, then ruins and other loot, mined energy in containers last) until full; once the room has no
  * energy left to take, it carries home what it has if that is at least a quarter load (else waits). At home it spends like a home hauler (spawn, extensions, towers,
  * controller container, storage); a partial load with nothing to fill goes back to top up. Near the end of its life
  * it recycles at home once empty. Goes home while its remote is unsafe.
