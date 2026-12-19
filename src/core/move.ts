@@ -60,7 +60,29 @@ export function withCreeps(roomName: string): CostMatrix | boolean {
   return m;
 }
 
+/** True for a source keeper room (sector tiles 4..6 on both axes, not the center 5,5). Pure. */
+export function isKeeperRoom(name: string): boolean {
+  const m = /^[WE](\d+)[NS](\d+)$/.exec(name);
+  if (!m) return false;
+  const x = Number(m[1]) % 10;
+  const y = Number(m[2]) % 10;
+  return x >= 4 && x <= 6 && y >= 4 && y <= 6 && !(x === 5 && y === 5);
+}
+
+/**
+ * Rooms a path may cross: the creep's and the goal's, plus, when they are not neighbors, the rooms on a
+ * room-level route between them that avoids keeper rooms.
+ */
+function allowedRooms(from: string, to: string): Set<string> {
+  const rooms = new Set([from, to]);
+  if (from === to || Object.values(Game.map.describeExits(from) ?? {}).includes(to)) return rooms;
+  const route = Game.map.findRoute(from, to, { routeCallback: (name) => (isKeeperRoom(name) && name !== to ? Infinity : 1) });
+  if (route !== ERR_NO_PATH) for (const step of route) rooms.add(step.room);
+  return rooms;
+}
+
 function search(creep: Creep, goal: RoomPosition, range: number, avoidCreeps: boolean): RoomPosition[] {
+  const allowed = allowedRooms(creep.pos.roomName, goal.roomName);
   const res = PathFinder.search(
     creep.pos,
     { pos: goal, range },
@@ -68,10 +90,10 @@ function search(creep: Creep, goal: RoomPosition, range: number, avoidCreeps: bo
       plainCost: 2,
       swampCost: 10,
       maxOps: 4000,
-      // Only the creep's room and the goal's room: no detours through rooms nobody checked (keeper rooms).
-      // Unseen rooms are searched by terrain alone.
+      // Only the creep's room, the goal's room and the route between them: no detours through rooms nobody
+      // checked (keeper rooms). Unseen rooms are searched by terrain alone.
       roomCallback: (name) => {
-        if (name !== creep.pos.roomName && name !== goal.roomName) return false;
+        if (!allowed.has(name)) return false;
         return (avoidCreeps ? withCreeps(name) : roomMatrix(name)) || new PathFinder.CostMatrix();
       },
     },
