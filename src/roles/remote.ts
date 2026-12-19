@@ -57,17 +57,17 @@ export function remoteHauler(creep: Creep): void {
 
   const heading = energy >= cap * REMOTE_FULL_SHARE || !remote || creep.room.name !== remote || ttl < d * 1.5 + 20;
   if (energy > 0 && heading) {
-    // Spend some of the load on the remote road: build a road site in reach (stands still until it is done or the
-    // creep is empty), repair the road underfoot while walking.
+    // Spend a little of the load on the remote road in passing: build a road site in reach, else repair the road
+    // underfoot, and keep walking. Standing still to build starved home (1 WORK builds 5/tick; full remote
+    // containers overflowed while every hauler sat on a site).
     const onRoute = creep.room.name !== creep.memory.homeRoom || remoteRoadTiles([creep.pos], creep.memory.homeRoom).length > 0;
     if (onRoute && creep.getActiveBodyparts(WORK) > 0) {
       const site = creep.pos.findInRange(FIND_MY_CONSTRUCTION_SITES, 3).find((s) => s.structureType === STRUCTURE_ROAD);
-      if (site) {
-        creep.build(site);
-        return;
+      if (site) creep.build(site);
+      else {
+        const road = creep.pos.lookFor(LOOK_STRUCTURES).find((s) => s.structureType === STRUCTURE_ROAD && s.hits < s.hitsMax * 0.6);
+        if (road) creep.repair(road);
       }
-      const road = creep.pos.lookFor(LOOK_STRUCTURES).find((s) => s.structureType === STRUCTURE_ROAD && s.hits < s.hitsMax * 0.6);
-      if (road) creep.repair(road);
     }
     if (creep.room.name !== creep.memory.homeRoom) {
       const dest = home?.storage ?? spawn;
