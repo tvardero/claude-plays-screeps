@@ -158,8 +158,9 @@ function goHomeAndRecycle(creep: Creep, reason: string): void {
 /** Why the squad must not stay in the target room now, or null. */
 function dangerIn(room: Room): string | null {
   const ctrl = room.controller;
-  if (ctrl?.owner && !ctrl.my && safeModePossible({ ...ctrl, safeModeAvailable: ctrl.safeModeAvailable ?? 0 })) {
-    return ctrl.safeMode ? "safe mode on" : "safe mode still possible";
+  if (ctrl?.owner && !ctrl.my) {
+    if (ctrl.safeMode) return "safe mode on";
+    if (!Memory.raid?.ignoreSafeMode && safeModePossible({ ...ctrl, safeModeAvailable: ctrl.safeModeAvailable ?? 0 })) return "safe mode still possible";
   }
   const towers = room
     .find(FIND_HOSTILE_STRUCTURES)

@@ -115,6 +115,8 @@ interface RaidMemory {
   rally?: string;
   /** Do not launch before this tick (e.g. when the target's safe mode locks). */
   notBefore?: number;
+  /** Attack even while the owner can still start a safe mode (a safe mode that is on still makes the squad pull back). */
+  ignoreSafeMode?: boolean;
   /** Set by the bot: tick the squad left the rally room. No more raiders are spawned. */
   launched?: number;
   /** Set by the bot: the squad waits in the rally room until this tick (after a retreat). */
