@@ -22,6 +22,7 @@ const servicedTypes = (): ReadonlySet<StructureConstant> =>
     STRUCTURE_FACTORY,
     STRUCTURE_POWER_SPAWN,
     STRUCTURE_NUKER,
+    STRUCTURE_ROAD,
   ]));
 
 /** The 8 neighbor offsets. */
