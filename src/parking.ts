@@ -1,4 +1,4 @@
-import { blocksMovement } from "./core/move";
+import { blocksMovement, go } from "./core/move";
 
 /** Parking spots are searched this far (range) from the home spawn. */
 export const PARK_RADIUS = 8;
@@ -170,10 +170,10 @@ export function roomParkSpots(spawn: StructureSpawn): { x: number; y: number }[]
 }
 
 /**
- * Nearest quiet tile within `range` of `target` that no other creep holds, for a creep that works from range (build,
- * repair). Null when there is none (the caller then just walks into range).
+ * Nearest quiet tile within `range` of `target` that no other creep holds. Null when there is none or the room is
+ * not visible.
  */
-export function workSpot(creep: Creep, target: RoomPosition, range: number): RoomPosition | null {
+export function quietSpotNear(creep: Creep, target: RoomPosition, range: number): RoomPosition | null {
   const room = Game.rooms[target.roomName];
   if (!room) return null;
   const { quiet } = roomCache(room);
@@ -191,4 +191,41 @@ export function workSpot(creep: Creep, target: RoomPosition, range: number): Roo
     }
   }
   return best;
+}
+
+/**
+ * Waits (or works from range) near `target`: stays on a quiet tile within `range` of it, else walks to the nearest
+ * free one, else just walks into range. Every creep that stands somewhere for a while goes through this or `park`,
+ * so none stops on a road, rampart, choke or next to busy structures.
+ */
+export function standNear(creep: Creep, target: RoomPosition, range: number): void {
+  const inRange = creep.pos.roomName === target.roomName && creep.pos.inRangeTo(target, range);
+  if (inRange && isQuietTile(creep.room, creep.pos.x, creep.pos.y)) return;
+  const spot = quietSpotNear(creep, target, range);
+  if (spot) go(creep, spot, { range: 0 });
+  else if (!inRange) go(creep, target, { range });
+}
+
+/**
+ * Creep with nothing to do: parks on the nearest free parking spot around its home spawn (quiet tiles within
+ * PARK_RADIUS). Stays put while its tile is still a spot.
+ */
+export function park(creep: Creep): void {
+  const spawn = Game.rooms[creep.memory.homeRoom]?.find(FIND_MY_SPAWNS)[0];
+  if (!spawn) return;
+  const room = spawn.room;
+  const spots = roomParkSpots(spawn);
+  const home = creep.room.name === room.name;
+  if (home && spots.some((s) => s.x === creep.pos.x && s.y === creep.pos.y)) return;
+  let best: RoomPosition | null = null;
+  let bestD = Infinity;
+  for (const s of spots) {
+    const d = home ? creep.pos.getRangeTo(s.x, s.y) : Math.max(Math.abs(s.x - spawn.pos.x), Math.abs(s.y - spawn.pos.y));
+    if (d >= bestD) continue;
+    if (room.lookForAt(LOOK_CREEPS, s.x, s.y).length > 0) continue;
+    best = new RoomPosition(s.x, s.y, room.name);
+    bestD = d;
+  }
+  if (best) go(creep, best, { range: 0 });
+  else if (!creep.pos.inRangeTo(spawn, 4)) go(creep, spawn, { range: 4 });
 }

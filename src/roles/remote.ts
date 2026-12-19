@@ -3,6 +3,7 @@ import { lootTargets, remoteRoadTiles, remoteFor, remoteGoal, remotesOf, remoteU
 import { clearTask, findLoose, findLoot, runTask, setTask, targeting, HAUL_MIN_SHARE } from "../tasks";
 import { structures } from "../core/cache";
 import { go } from "./common";
+import { park, standNear } from "../parking";
 
 /** Remote miner: its never-ending `remote_mine` task (set at spawn; a miner without one takes its home's first remote). */
 export function remoteMiner(creep: Creep): void {
@@ -110,7 +111,7 @@ export function remoteHauler(creep: Creep): void {
     return;
   }
   if (!remote) {
-    if (spawn) go(creep, spawn, { range: 5 });
+    park(creep);
     return;
   }
   if (creep.room.name !== remote) {
@@ -136,5 +137,5 @@ export function remoteHauler(creep: Creep): void {
     return;
   }
   const g = remoteGoal(remote);
-  go(creep, g.pos, { range: 3 });
+  standNear(creep, g.pos, 3);
 }

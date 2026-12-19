@@ -1,6 +1,6 @@
 import { isCriticalRoom, mayRun, noteShed, orderCreeps, roomRank } from "../core/budget";
 import { describeError, log } from "../core/log";
-import { bubble, go } from "./common";
+import { bubble } from "./common";
 import { noteCreepTick } from "../history";
 import { cleanTraffic } from "../core/move";
 import { assignFree, promoteNext } from "../pools";
@@ -9,33 +9,9 @@ import { inDefense, roomThreat } from "../defense";
 import { remoteHauler, remoteMiner, reserver } from "./remote";
 import { scout } from "./scout";
 import { raider } from "../raid";
-import { roomParkSpots } from "../parking";
+import { park } from "../parking";
 
 type Role = (creep: Creep) => void;
-
-/**
- * Free creep with nothing to do: parks on the nearest free parking spot around its home spawn (bare tile, not next
- * to anything creeps work at, not a choke; see `src/parking.ts`). Stays put while its tile is still a spot.
- */
-function park(creep: Creep): void {
-  const spawn = Game.rooms[creep.memory.homeRoom]?.find(FIND_MY_SPAWNS)[0];
-  if (!spawn) return;
-  const room = spawn.room;
-  const spots = roomParkSpots(spawn);
-  const home = creep.room.name === room.name;
-  if (home && spots.some((s) => s.x === creep.pos.x && s.y === creep.pos.y)) return;
-  let best: RoomPosition | null = null;
-  let bestD = Infinity;
-  for (const s of spots) {
-    const d = home ? creep.pos.getRangeTo(s.x, s.y) : Math.max(Math.abs(s.x - spawn.pos.x), Math.abs(s.y - spawn.pos.y));
-    if (d >= bestD) continue;
-    if (room.lookForAt(LOOK_CREEPS, s.x, s.y).length > 0) continue;
-    best = new RoomPosition(s.x, s.y, room.name);
-    bestD = d;
-  }
-  if (best) go(creep, best, { range: 0 });
-  else if (!creep.pos.inRangeTo(spawn, 4)) go(creep, spawn, { range: 4 });
-}
 
 /**
  * Worker or hauler: runs its current task. When it ends this tick, the predicted nextTask is promoted if it

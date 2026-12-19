@@ -61,7 +61,7 @@ the home spawn), controller, our reservation, loot left, `danger`, `core`, `unsa
   `Memory.remotes[room].danger` until the longest-lived one would die or the room is seen clear. Defense is the summed
   force of remote defenders standing in the room. Defense holds when it kills the enemy no slower than the enemy kills
   it (each side's damage net of the other's healing). The room is **unsafe** while defense does not hold: remote miners,
-  haulers and reservers go home (wait 5 tiles from the spawn), none are spawned, and they return once defenders hold.
+  haulers and reservers go home (park on a parking spot), none are spawned, and they return once defenders hold.
   A foreign owner or player reservation makes it unsafe for 5000 ticks, defenders included. WARN/INFO lines mark changes.
 - **Remote defenders** (defender unit `[ATTACK, ATTACK, RANGED_ATTACK, MOVE x3]` repeated, plus HEAL+MOVE; 1300 energy:
   2 units + heal) spawn first for the room: the fewest (at most 2, counting ones on the way) whose force holds against

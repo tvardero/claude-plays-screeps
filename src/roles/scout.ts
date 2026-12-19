@@ -1,5 +1,5 @@
 import { log } from "../core/log";
-import { go } from "../core/move";
+import { standNear } from "../parking";
 
 /** Hits seen last tick, per scout name (heap; a reset only skips one damage report). */
 const lastHits: Record<string, number> = {};
@@ -26,5 +26,5 @@ export function scout(creep: Creep): void {
       log.warn("scout", `${creep.name} entered ${room} (owner ${owner})`);
     }
   }
-  go(creep, new RoomPosition(25, 25, room), { range: 5 });
+  standNear(creep, new RoomPosition(25, 25, room), 5);
 }

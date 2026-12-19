@@ -8,6 +8,7 @@ import { buildBody } from "./body";
 import { log } from "./core/log";
 import { go } from "./core/move";
 import { runTask, setTask } from "./tasks";
+import { standNear } from "./parking";
 
 /** Pause after a retreat before the squad tries the target room again. */
 export const RETREAT_TICKS = 300;
@@ -188,7 +189,7 @@ export function raider(creep: Creep): void {
       go(creep, center(rally), { range: 20 });
       return;
     }
-    go(creep, center(rally), { range: 3 });
+    standNear(creep, center(rally), 3);
     const squad = raiders(raid);
     const ready = squad.length >= (raid.size ?? 2) && squad.every((c) => !c.spawning && c.room.name === rally);
     if (ready && Game.time >= (raid.notBefore ?? 0)) {
@@ -200,7 +201,7 @@ export function raider(creep: Creep): void {
 
   // Launched: hold back at the rally room after a retreat.
   if ((raid.holdUntil ?? 0) > Game.time) {
-    go(creep, center(rally), { range: 3 });
+    standNear(creep, center(rally), 3);
     return;
   }
   if (creep.room.name !== raid.room) {

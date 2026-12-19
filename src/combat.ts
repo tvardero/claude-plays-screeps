@@ -7,6 +7,7 @@ import { go } from "./core/move";
 import { roomThreat } from "./defense";
 import { forceOf, range } from "./threat";
 import type { Point } from "./construction/layout";
+import { park } from "./parking";
 
 /** A rampart this close to the target is worth standing on instead of chasing (ranged reach). */
 export const HUG_RANGE = 3;
@@ -65,10 +66,9 @@ export function defend(creep: Creep): void {
     .map((id) => Game.getObjectById(id as Id<Creep>))
     .filter((e): e is Creep => !!e && e.room.name === home.name);
   if (enemies.length === 0) {
-    // Wait near the spawn (stays on a rampart it already holds).
-    const spawn = home.find(FIND_MY_SPAWNS)[0];
+    // Park near the spawn (stays on a rampart it already holds).
     const onRampart = rampartSpots(home).some((s) => s.x === creep.pos.x && s.y === creep.pos.y);
-    if (spawn && !onRampart) go(creep, spawn, { range: 3 });
+    if (!onRampart) park(creep);
     return;
   }
   const target = enemies.find((e) => e.id === threat?.focus) ?? creep.pos.findClosestByRange(enemies) ?? enemies[0];

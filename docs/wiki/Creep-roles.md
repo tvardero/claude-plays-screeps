@@ -53,6 +53,10 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 - Build and repair use the same quiet tiles: the creep stays on one within range 3 of its target, else walks to the
   nearest free one (working on the way when already in range), else walks into range as before. So it never parks on a
   road, a rampart, a choke or next to storage, spawn or extensions while it works.
+- Every creep that waits uses the same rule (`park` or `standNear` in `src/parking.ts`): idle pooled creeps, remote
+  creeps sent home from an unsafe remote, remote haulers with no safe remote, idle defenders (unless already on a
+  rampart) park at home; a remote hauler with nothing to take waits on a quiet tile within 3 of its source; the scout
+  stands on one within 5 of the room center; raiders wait on one within 3 of the rally center.
 - A task that ends during the creeps process asks the pool for the next one at once, so no tick is lost.
 - Conditions see the creep (position, cargo) and the room (`PoolCtx`): how many workers hold each task
   type.
