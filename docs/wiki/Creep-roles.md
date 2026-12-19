@@ -63,6 +63,7 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | 6 | Carrying, spawns plus extensions under 300 (target: closest spawn or extension), or a tower under 500 | emergency_deliver |
 | 7 | Carrying, a dangerous hostile in the room and a tower not full | deliver (towers only, filled to the brim) |
 | 8 | Carrying, an own rampart under 5k hits (or under the RCL target if lower; ramparts decay, walls do not) | repair (to the RCL target) |
+| 8b | Carrying, a road or container below 25% (about to be lost) | repair (to full, or until the creep is empty) |
 | 9 | Carrying, fewer than 2 creeps with an upgrade_controller task (current or planned next) | upgrade_controller |
 | 10 | Carrying, a spawn or extension not full, or a tower below 80% | deliver (closest; towers filled to full) |
 | 11 | Carrying, a construction site | build (most urgent type, then closest) |

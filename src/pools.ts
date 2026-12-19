@@ -14,6 +14,8 @@ import {
   findBarrierRepair,
   findCriticalRepair,
   findDecayRepair,
+  DECAY_CRITICAL_BELOW,
+  DECAY_REPAIR_BELOW,
   findEmergencyDeliver,
   findHarvestSpot,
   harvestFields,
@@ -111,6 +113,10 @@ const barrierRepair = (critical: boolean) => (x: PoolCtx): Pick | null => {
   const r = findBarrierRepair(x.room, critical);
   return r ? { type: "repair", target: r.target, fields: { until: r.until } } : null;
 };
+const decayRepair = (below: number) => (x: PoolCtx): Pick | null => {
+  const r = findDecayRepair(seen(x), below);
+  return r ? { type: "repair", target: r.target, fields: { until: r.until } } : null;
+};
 const toControllerContainer = to("deliver", (_x, c) => findControllerContainer(c));
 const stockpile = to("stockpile", (_x, c) => findStorage(c));
 const emergencyDeliver = to("emergency_deliver", (_x, c) => findEmergencyDeliver(c));
@@ -166,6 +172,7 @@ export const WORKER_CONDITIONS: Condition[] = [
   { name: "spawn or tower below minimum", when: (x) => x.carrying, find: emergencyDeliver },
   { name: "tower not full during an attack", when: (x) => x.carrying && inDefense(x.room), find: fillTower },
   { name: "barrier about to be lost", when: (x) => x.carrying, find: barrierRepair(true) },
+  { name: "road or container about to be lost", when: (x) => x.carrying, find: decayRepair(DECAY_CRITICAL_BELOW) },
   // Counts every creep with an upgrade_controller task, current or planned next (`planned` holds the next ones).
   // Off once the room has dedicated upgraders (role "upgrader").
   {
@@ -186,10 +193,7 @@ export const WORKER_CONDITIONS: Condition[] = [
   {
     name: "worn road or container",
     when: (x) => x.carrying,
-    find: (x) => {
-      const r = findDecayRepair(seen(x));
-      return r ? { type: "repair", target: r.target, fields: { until: r.until } } : null;
-    },
+    find: decayRepair(DECAY_REPAIR_BELOW),
   },
   // Always upgrade, also at RCL 8. No stockpile rule: a worker would take from storage and put it back.
   { name: "upgrade", when: (x) => x.carrying, find: upgrade },

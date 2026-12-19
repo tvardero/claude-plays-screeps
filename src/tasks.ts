@@ -845,6 +845,8 @@ export function findCriticalRepair(room: Room): StructureTower | StructureSpawn 
 const DECAYING = new Set<string>([STRUCTURE_ROAD, STRUCTURE_CONTAINER, STRUCTURE_RAMPART]);
 /** Roads and containers are picked below this share of hits (ramparts: see `findBarrierRepair`). */
 export const DECAY_REPAIR_BELOW = 0.6;
+/** Below this share a road or container is about to be lost: repaired before building and barrier top-ups. */
+export const DECAY_CRITICAL_BELOW = 0.25;
 
 /** Closest damaged non-decaying structure (extensions, storage, links, ...) nobody is repairing yet. */
 export function findRepair(creep: Creep): Structure | null {
@@ -854,14 +856,14 @@ export function findRepair(creep: Creep): Structure | null {
   return creep.pos.findClosestByRange(damaged);
 }
 
-/** Closest road or container below its threshold, nobody repairing it yet; repaired to full (or until the creep is empty). */
-export function findDecayRepair(creep: Creep): { target: Structure; until: number } | null {
+/** Closest road or container below `below` of its hits, nobody repairing it yet; repaired to full (or until the creep is empty). */
+export function findDecayRepair(creep: Creep, below = DECAY_REPAIR_BELOW): { target: Structure; until: number } | null {
   const damaged = roomStructures(creep.room).filter(
     (s) =>
       DECAYING.has(s.structureType) &&
       s.structureType !== STRUCTURE_RAMPART &&
       targeting(s.id) === 0 &&
-      s.hits < s.hitsMax * DECAY_REPAIR_BELOW,
+      s.hits < s.hitsMax * below,
   );
   const target = creep.pos.findClosestByRange(damaged);
   if (!target) return null;

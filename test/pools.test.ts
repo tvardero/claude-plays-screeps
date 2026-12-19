@@ -41,6 +41,7 @@ describe("WORKER_CONDITIONS", () => {
       "damaged tower or spawn",
       "spawn or tower below minimum",
       "barrier about to be lost",
+      "road or container about to be lost",
       "fewer than 2 upgraders",
       "spawn, tower or extension not full (towers at least 80%)",
       "construction site",
