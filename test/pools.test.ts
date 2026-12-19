@@ -22,7 +22,8 @@ describe("WORKER_CONDITIONS", () => {
   it("an empty creep only gathers: dropped, remains, harvest, then stores", () => {
     expect(passing(0, 100)).toEqual([
       "empty and near end of life",
-      "closest dropped energy, tombstone or ruin",
+      "closest dropped energy or tombstone",
+      "closest ruin or unclaimed structure with energy",
       "harvesters below free tiles + 1",
       "closest storage or container with energy",
     ]);
@@ -30,7 +31,8 @@ describe("WORKER_CONDITIONS", () => {
 
   it("lookahead never predicts drops, tombstones or ruins", () => {
     const names = passing(0, 100, {}, 2, true);
-    expect(names).not.toContain("closest dropped energy, tombstone or ruin");
+    expect(names).not.toContain("closest dropped energy or tombstone");
+    expect(names).not.toContain("closest ruin or unclaimed structure with energy");
     expect(names).toContain("harvesters below free tiles + 1");
   });
 

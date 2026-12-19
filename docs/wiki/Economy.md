@@ -48,10 +48,10 @@ the home spawn), controller, our reservation, loot left, `unsafeUntil`.
 
 - **Remote miner** (6 WORK, 1 CARRY, 4 MOVE), one per source. Before the room was seen, one miner goes as a scout.
   Without a container it places a container site on the first tile of the path home and builds it from its own
-  harvest (5000 energy), then sits on it like a home miner and repairs it.
+  harvest (5000 energy), taking energy from drops, ruins and abandoned structures within range 3 of the site first, then sits on it like a home miner and repairs it.
 - **Remote haulers** (CARRY+MOVE pairs) sized by `rate * (2 * distance + 10) / 50` CARRY over mined sources,
-  rate 10 when reserved, 5 otherwise; +1 while 1000+ loot is left; at most 2 per source + 1. They gather loose
-  energy, then containers with a quarter load, then **loot**: energy in hostile structures without a hostile
+  rate 10 when reserved, 5 otherwise; +1 while 1000+ loot is left; at most 2 per source + 1. They gather dropped energy and
+  tombstones, then containers with a quarter load, then ruins and **loot**: energy in hostile structures without a hostile
   rampart, while no other player owns or reserves the controller. Back home they spend like haulers.
 - **Reserver** (2 CLAIM, 2 MOVE, 1300) when no reserver lives and our reservation is under 4000 ticks.
 - **Danger**: attackers (ATTACK or RANGED_ATTACK, not allies) make the room unsafe until the last one would die;

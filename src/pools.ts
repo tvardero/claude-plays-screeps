@@ -22,6 +22,7 @@ import {
   targeting,
   TASKS,
   findLoose,
+  findLoot,
   findRepair,
   findSite,
   findControllerContainer,
@@ -96,11 +97,12 @@ const to = (type: TaskType, find: (x: PoolCtx, c: Creep) => Target | null) =>
     return target ? { type, target } : null;
   };
 
-/** Dropped energy is picked up; tombstones and ruins are withdrawn from. */
-const loose = (x: PoolCtx): Pick | null => {
-  const t = findLoose(seen(x));
+/** Workers: dropped energy and tombstones only (ruins come with unclaimed structures, next). */
+const looseNoRuins = (x: PoolCtx): Pick | null => {
+  const t = findLoose(seen(x), false);
   return t ? { type: "amount" in t ? "pickup" : "take", target: t } : null;
 };
+
 
 const fill = to("deliver", (x, c) => claimFillTarget(c, undefined, x.virtual));
 const isTower = (s: { structureType: string }) => s.structureType === STRUCTURE_TOWER;
@@ -154,7 +156,8 @@ export const WORKER_CONDITIONS: Condition[] = [
     },
   },
   // Gather.
-  { name: "closest dropped energy, tombstone or ruin", when: (x) => x.low && !x.virtual, find: loose },
+  { name: "closest dropped energy or tombstone", when: (x) => x.low && !x.virtual, find: looseNoRuins },
+  { name: "closest ruin or unclaimed structure with energy", when: (x) => x.low && !x.virtual, find: to("take", (_x, c) => findLoot(c)) },
   { name: "harvesters below free tiles + 1", when: (x) => x.low, find: harvestPick },
   // Dismantling needs no energy and yields some: a gather task.
   { name: "closest storage or container with energy", when: (x) => x.low, find: to("take", (_x, c) => findStore(c)) },

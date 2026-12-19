@@ -9,7 +9,7 @@ import { roomIndex, structures } from "./core/cache";
 import { go, withCreeps } from "./core/move";
 import { bubble } from "./roles/common";
 import { defend } from "./combat";
-import { pathBetween, remoteGoal, remoteUnsafe } from "./remote";
+import { lootTargets, pathBetween, remoteGoal, remoteUnsafe } from "./remote";
 import { BACKLOG, claimFillTarget, controllerContainer, controllerLink, hubLink, needsEnergy, sourceContainer, sourceLink } from "./roles/logistics";
 
 export type TaskType =
@@ -285,11 +285,23 @@ export const TASKS: Record<TaskType, TaskDef> = {
         const spot = spawn ? pathBetween(source.pos, spawn.pos, 1).path[0] : undefined;
         if (spot && spot.roomName === room) c.room.createConstructionSite(spot.x, spot.y, STRUCTURE_CONTAINER);
       }
-      if (site && !c.pos.isEqualTo(site.pos)) go(c, site.pos, { range: 0 });
-      else if (!site && !c.pos.isNearTo(source)) go(c, source);
-      if (!c.pos.isNearTo(source)) return;
-      if (site && energy(c) >= c.getActiveBodyparts(WORK) * BUILD_POWER) c.build(site);
-      else c.harvest(source);
+      if (site) {
+        // Build from loot, ruins and drops in reach of the site first (faster than harvesting), else from the source.
+        const perTick = c.getActiveBodyparts(WORK) * BUILD_POWER;
+        if (energy(c) >= perTick) {
+          if (c.build(site) === ERR_NOT_IN_RANGE) go(c, site.pos, { range: 0 });
+          return;
+        }
+        const drop = site.pos.findInRange(FIND_DROPPED_RESOURCES, 3).find((r) => r.resourceType === RESOURCE_ENERGY);
+        const loot = drop ?? findLoot(c, site.pos);
+        if (loot) {
+          const res = "amount" in loot ? c.pickup(loot) : c.withdraw(loot as StructureContainer, RESOURCE_ENERGY);
+          if (res === ERR_NOT_IN_RANGE) go(c, loot);
+          return;
+        }
+        if (!c.pos.isEqualTo(site.pos)) go(c, site.pos, { range: 0 });
+      } else if (!c.pos.isNearTo(source)) go(c, source);
+      if (c.pos.isNearTo(source)) c.harvest(source);
     },
   },
   /** Reserver: walks to the controller of `task.room` and reserves it until it dies. Goes home while the room is unsafe. */
@@ -718,14 +730,29 @@ export function runTask(creep: Creep): boolean {
 
 /** Closest dropped energy pile worth picking up that no other creep is already after. */
 /** Closest dropped energy, tombstone or ruin still worth the trip when the creep gets there. */
-export function findLoose(creep: Creep): Resource | Tombstone | Ruin | null {
+export function findLoose(creep: Creep, ruins = true): Resource | Tombstone | Ruin | null {
   const room = creep.room;
   const drops = room.find(FIND_DROPPED_RESOURCES, {
     filter: (r) => r.resourceType === RESOURCE_ENERGY && worthGoing(creep, r),
   });
   const ok = (r: Tombstone | Ruin) => worthGoing(creep, r);
-  const all: (Resource | Tombstone | Ruin)[] = [...drops, ...room.find(FIND_TOMBSTONES, { filter: ok }), ...room.find(FIND_RUINS, { filter: ok })];
+  const all: (Resource | Tombstone | Ruin)[] = [...drops, ...room.find(FIND_TOMBSTONES, { filter: ok })];
+  if (ruins) all.push(...room.find(FIND_RUINS, { filter: ok }));
   return creep.pos.findClosestByRange(all);
+}
+
+/**
+ * Closest ruin worth the trip, or unclaimed (abandoned hostile) structure with energy left after other creeps'
+ * claims and no hostile rampart on it (`lootTargets`). `near`: only within range 3 of that position.
+ */
+export function findLoot(creep: Creep, near?: RoomPosition): Ruin | AnyStructure | null {
+  const cap = creep.store.getCapacity(RESOURCE_ENERGY);
+  const inReach = (p: RoomPosition) => !near || p.inRangeTo(near, 3);
+  const ruins = creep.room.find(FIND_RUINS, { filter: (r) => inReach(r.pos) && worthGoing(creep, r) });
+  const loot = lootTargets(creep.room).filter(
+    (s) => inReach(s.pos) && ((s as AnyStoreStructure).store[RESOURCE_ENERGY] ?? 0) - targeting(s.id) * cap > 0,
+  );
+  return creep.pos.findClosestByRange([...ruins, ...loot]);
 }
 
 // ---- decaying energy ----

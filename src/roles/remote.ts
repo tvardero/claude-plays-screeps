@@ -1,6 +1,6 @@
 import { assignFrom, HAULER_CONDITIONS } from "../pools";
-import { lootTargets, remoteFor, remoteGoal, remotesOf, remoteUnsafe, sourceDistance } from "../remote";
-import { clearTask, findLoose, runTask, setTask, targeting, HAUL_MIN_SHARE } from "../tasks";
+import { remoteFor, remoteGoal, remotesOf, remoteUnsafe, sourceDistance } from "../remote";
+import { clearTask, findLoose, findLoot, runTask, setTask, targeting, HAUL_MIN_SHARE } from "../tasks";
 import { structures } from "../core/cache";
 import { go } from "./common";
 
@@ -28,18 +28,14 @@ export function reserver(creep: Creep): void {
 }
 
 /** Remote containers with a quarter load net of haulers going, else abandoned hostile structures with energy. */
-function remotePickup(creep: Creep): StructureContainer | AnyStructure | null {
+function remotePickup(creep: Creep): StructureContainer | AnyStructure | Ruin | null {
   const cap = creep.store.getCapacity(RESOURCE_ENERGY);
   const boxes = structures<StructureContainer>(creep.room, STRUCTURE_CONTAINER).filter(
     (s) => s.store[RESOURCE_ENERGY] - targeting(s.id) * cap >= cap * HAUL_MIN_SHARE,
   );
   const box = creep.pos.findClosestByRange(boxes);
   if (box) return box;
-  const loot = lootTargets(creep.room).filter((s) => {
-    const e = (s as AnyStoreStructure).store[RESOURCE_ENERGY] ?? 0;
-    return e - targeting(s.id) * cap > 0;
-  });
-  return creep.pos.findClosestByRange(loot);
+  return findLoot(creep);
 }
 
 /**
@@ -86,7 +82,7 @@ export function remoteHauler(creep: Creep): void {
     go(creep, g.pos, { range: g.range });
     return;
   }
-  const loose = findLoose(creep);
+  const loose = findLoose(creep, false);
   if (loose) {
     setTask(creep, "amount" in loose ? "pickup" : "take", loose, { reason: "remote loose energy" });
     runTask(creep);
@@ -94,7 +90,7 @@ export function remoteHauler(creep: Creep): void {
   }
   const box = remotePickup(creep);
   if (box) {
-    setTask(creep, "take", box as StructureContainer, { reason: box.structureType === STRUCTURE_CONTAINER ? "remote container" : "loot" });
+    setTask(creep, "take", box as StructureContainer, { reason: "structureType" in box && box.structureType === STRUCTURE_CONTAINER ? "remote container" : "loot" });
     runTask(creep);
     return;
   }

@@ -54,7 +54,8 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | # | Condition | Task |
 | --- | --- | --- |
 | 0 | Empty, ticks to live under 75 (200 or 5% of 1500, whichever is lower) | recycle_self (even if another creep is already recycling) |
-| 1 | Low, the closest dropped energy, tombstone or ruin worth the trip | pickup (drop) or take (tombstone, ruin) |
+| 1 | Low, the closest dropped energy or tombstone worth the trip | pickup (drop) or take (tombstone) |
+| 1b | Low, the closest ruin worth the trip, or unclaimed (abandoned hostile) structure with energy and no hostile rampart | take |
 | 2 | Low, a non-exhausted, not statically mined source has fewer harvesters than free tiles + 1 | harvest |
 | 4 | Low, otherwise | take from the closest storage or container with energy |
 | 5 | Carrying, damaged tower or spawn | repair (to full) |
