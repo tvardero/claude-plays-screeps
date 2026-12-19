@@ -104,35 +104,30 @@ export function parkSpots(
   return spots.sort((a, b) => a.d - b.d).map(({ x, y }) => ({ x, y }));
 }
 
-const cache: Record<
-  string,
-  { count: number; spots: { x: number; y: number }[] }
-> = {};
+const cache: Record<string, { count: number; quiet: Uint8Array; spots?: { x: number; y: number }[] }> = {};
 
-/** Parking spots around a room's spawn (heap cache, rebuilt when structures or sites change). */
-export function roomParkSpots(
-  spawn: StructureSpawn,
-): { x: number; y: number }[] {
-  const room = spawn.room;
+/**
+ * Quiet tiles of a room (1 = a creep may stand there without getting in the way: the `parkSpots` rule over the whole
+ * room). Heap cache, rebuilt when structures or sites change.
+ */
+function roomCache(room: Room): { count: number; quiet: Uint8Array; spots?: { x: number; y: number }[] } {
   const structures = room.find(FIND_STRUCTURES);
   const sites = room.find(FIND_CONSTRUCTION_SITES);
   const count = structures.length * 1000 + sites.length;
   const hit = cache[room.name];
-  if (hit && hit.count === count) return hit.spots;
+  if (hit && hit.count === count) return hit;
 
   const terrain = room.getTerrain();
   const blocked = new Set<number>();
   const occupied = new Set<number>();
   const near = new Set<number>();
   const mark = (x: number, y: number) => {
-    for (let dx = -1; dx <= 1; dx++)
-      for (let dy = -1; dy <= 1; dy++) near.add((x + dx) * 50 + y + dy);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) near.add((x + dx) * 50 + y + dy);
   };
   for (const s of structures) {
     const k = s.pos.x * 50 + s.pos.y;
     occupied.add(k);
-    if (blocksMovement(s.structureType, (s as StructureRampart).my))
-      blocked.add(k);
+    if (blocksMovement(s.structureType, (s as StructureRampart).my)) blocked.add(k);
     if (servicedTypes().has(s.structureType)) mark(s.pos.x, s.pos.y);
   }
   for (const s of sites) {
@@ -143,17 +138,56 @@ export function roomParkSpots(
   for (const s of room.find(FIND_SOURCES)) mark(s.pos.x, s.pos.y);
   for (const m of room.find(FIND_MINERALS)) mark(m.pos.x, m.pos.y);
 
-  const spots = parkSpots(spawn.pos.x, spawn.pos.y, PARK_RADIUS, {
-    passable: (x, y) =>
-      x >= 0 &&
-      y >= 0 &&
-      x <= 49 &&
-      y <= 49 &&
-      terrain.get(x, y) !== TERRAIN_MASK_WALL &&
-      !blocked.has(x * 50 + y),
+  const quiet = new Uint8Array(2500);
+  for (const { x, y } of parkSpots(25, 25, 25, {
+    passable: (x, y) => x >= 0 && y >= 0 && x <= 49 && y <= 49 && terrain.get(x, y) !== TERRAIN_MASK_WALL && !blocked.has(x * 50 + y),
     bare: (x, y) => !occupied.has(x * 50 + y),
     serviced: (x, y) => near.has(x * 50 + y),
-  });
-  cache[room.name] = { count, spots };
-  return spots;
+  })) {
+    quiet[x * 50 + y] = 1;
+  }
+  return (cache[room.name] = { count, quiet });
+}
+
+/** True when a creep may stand on (x, y) without getting in the way (see `parkSpots`). */
+export function isQuietTile(room: Room, x: number, y: number): boolean {
+  return roomCache(room).quiet[x * 50 + y] === 1;
+}
+
+/** Parking spots around a room's spawn, nearest first (from the room's cached quiet tiles). */
+export function roomParkSpots(spawn: StructureSpawn): { x: number; y: number }[] {
+  const c = roomCache(spawn.room);
+  if (c.spots) return c.spots;
+  const { x: cx, y: cy } = spawn.pos;
+  const spots: { x: number; y: number; d: number }[] = [];
+  for (let x = Math.max(1, cx - PARK_RADIUS); x <= Math.min(48, cx + PARK_RADIUS); x++) {
+    for (let y = Math.max(1, cy - PARK_RADIUS); y <= Math.min(48, cy + PARK_RADIUS); y++) {
+      if (c.quiet[x * 50 + y]) spots.push({ x, y, d: Math.max(Math.abs(x - cx), Math.abs(y - cy)) });
+    }
+  }
+  return (c.spots = spots.sort((a, b) => a.d - b.d).map(({ x, y }) => ({ x, y })));
+}
+
+/**
+ * Nearest quiet tile within `range` of `target` that no other creep holds, for a creep that works from range (build,
+ * repair). Null when there is none (the caller then just walks into range).
+ */
+export function workSpot(creep: Creep, target: RoomPosition, range: number): RoomPosition | null {
+  const room = Game.rooms[target.roomName];
+  if (!room) return null;
+  const { quiet } = roomCache(room);
+  let best: RoomPosition | null = null;
+  let bestD = Infinity;
+  const here = creep.pos.roomName === target.roomName;
+  for (let x = Math.max(1, target.x - range); x <= Math.min(48, target.x + range); x++) {
+    for (let y = Math.max(1, target.y - range); y <= Math.min(48, target.y + range); y++) {
+      if (!quiet[x * 50 + y]) continue;
+      const d = here ? creep.pos.getRangeTo(x, y) : Math.max(Math.abs(x - target.x), Math.abs(y - target.y));
+      if (d >= bestD) continue;
+      if (room.lookForAt(LOOK_CREEPS, x, y).some((o) => o.name !== creep.name)) continue;
+      best = new RoomPosition(x, y, room.name);
+      bestD = d;
+    }
+  }
+  return best;
 }

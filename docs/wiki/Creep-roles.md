@@ -34,8 +34,8 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 | `deliver` (spawn, extension, tower, or the controller container) | creep empty, or target needs nothing more (after other carriers' claims; towers are filled to 80%, or full while a dangerous hostile is in the room) or container full |
 | `stockpile` (storage; terminal later) | creep empty or storage full |
 | `emergency_deliver` (closest spawn or extension while spawns plus extensions hold under 300; tower below its minimum) | creep empty, target full, or the minimum is met: spawns plus extensions hold 300 (spawn, extension), tower holds 500 |
-| `build` | creep empty or site finished |
-| `repair` | creep empty or target reached `until` (full for non-decaying structures) |
+| `build` | creep empty or site finished. Works from a quiet tile in range 3 (see below) |
+| `repair` | creep empty or target reached `until` (full for non-decaying structures). Works from a quiet tile in range 3 (see below) |
 | `upgrade_controller` | creep empty and the controller link/container empty too (an empty upgrader refills there and stays). Only the first 2 upgraders by name keep refilling while construction sites wait; the rest stop topping up, run empty, end and get build tasks from the pool. Once the room has dedicated upgraders, workers never refill there, run empty and leave the stand tiles to them. Out of range, it walks to a free tile next to the controller container that is in range 3 |
 | `infinite_mine` (miners) | never. Repairs its source container or link below 80% (within range 3) instead of harvesting that tick |
 | `infinite_upgrade` (upgraders) | only when the controller is lost. Reserves a free stand tile `x`/`y` next to the controller container in range 3 of the controller, stays there, upgrades and withdraws from the adjacent container or link every tick it has room. Repairs that container or link below 80% (within range 3) instead of upgrading that tick |
@@ -49,6 +49,9 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
   structure or site), not next to a road or anything creeps work at (spawn, extensions, storage, towers, links, containers,
   terminal, labs, controller, sources, mineral), and not a choke (a tile whose passable neighbors only connect through it).
   Spots are cached in the heap per room until structures or sites change (`src/parking.ts`).
+- Build and repair use the same quiet tiles: the creep stays on one within range 3 of its target, else walks to the
+  nearest free one (working on the way when already in range), else walks into range as before. So it never parks on a
+  road, a rampart, a choke or next to storage, spawn or extensions while it works.
 - A task that ends during the creeps process asks the pool for the next one at once, so no tick is lost.
 - Conditions see the creep (position, cargo) and the room (`PoolCtx`): how many workers hold each task
   type.

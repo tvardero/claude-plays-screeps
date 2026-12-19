@@ -7,6 +7,7 @@ import { taskDone, taskReplaced } from "./history";
 import { BARRIER_CRITICAL, BARRIER_TOPUP_BELOW, weakestBarrier } from "./barriers";
 import { roomIndex, structures } from "./core/cache";
 import { go, withCreeps } from "./core/move";
+import { isQuietTile, workSpot } from "./parking";
 import { bubble } from "./roles/common";
 import { defend } from "./combat";
 import { lootTargets, pathBetween, remoteGoal, remoteUnsafe } from "./remote";
@@ -190,7 +191,8 @@ export const TASKS: Record<TaskType, TaskDef> = {
     then: "gather",
     ended: (c, t) => !t || empty(c),
     run: (c, t) => {
-      if (c.build(t as ConstructionSite) === ERR_NOT_IN_RANGE) go(c, t!, { range: 3 });
+      const res = c.build(t as ConstructionSite);
+      if (res === OK || res === ERR_NOT_IN_RANGE) workFrom(c, t!);
     },
   },
 
@@ -199,7 +201,8 @@ export const TASKS: Record<TaskType, TaskDef> = {
     then: "gather",
     ended: (c, t, task) => !t || empty(c) || (t as Structure).hits >= (task.until ?? (t as Structure).hitsMax),
     run: (c, t) => {
-      if (c.repair(t as Structure) === ERR_NOT_IN_RANGE) go(c, t!, { range: 3 });
+      const res = c.repair(t as Structure);
+      if (res === OK || res === ERR_NOT_IN_RANGE) workFrom(c, t!);
     },
   },
   /**
@@ -384,6 +387,24 @@ export const TASKS: Record<TaskType, TaskDef> = {
 export function retreat(c: Creep): void {
   const spawn = Game.rooms[c.memory.homeRoom]?.find(FIND_MY_SPAWNS)[0];
   if (spawn) go(c, spawn, { range: 5 });
+}
+
+// ---- work spot (build, repair) ----
+
+/** Build and repair reach this far. */
+const WORK_RANGE = 3;
+
+/**
+ * Stands where a range-3 worker is out of the way: stays on a quiet tile in range (not a road, rampart, choke or
+ * tile next to busy structures; `src/parking.ts`), else walks to the nearest free one while it keeps working, else
+ * just walks into range.
+ */
+function workFrom(c: Creep, target: { pos: RoomPosition }): void {
+  const inRange = c.pos.inRangeTo(target.pos, WORK_RANGE) && c.pos.roomName === target.pos.roomName;
+  if (inRange && isQuietTile(c.room, c.pos.x, c.pos.y)) return;
+  const spot = workSpot(c, target.pos, WORK_RANGE);
+  if (spot) go(c, spot, { range: 0 });
+  else if (!inRange) go(c, target, { range: WORK_RANGE });
 }
 
 // ---- waiting replacement miner ----
