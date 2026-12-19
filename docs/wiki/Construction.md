@@ -14,7 +14,7 @@ which features a level-up enabled. Turn a feature off from the console with
 | `sourceContainers` | 1 | 2 | A container next to each source |
 | `controllerContainer` | 1 | 2 | A container in the controller's upgrade area (range 3, can be behind a wall), filled by haulers |
 | `towers` | 1 | 3 | Tower sites next to the spawn |
-| `roads` | 1 | 2 | A road diamond around the spawn and roads from the spawn to the containers, after extensions and containers |
+| `roads` | 1 | 2 | Road diamonds around the spawn and storage, and roads from both to the containers, after extensions and containers |
 | `staticMining` | 2 | 2 | Miners and haulers once a source has a container (see [Economy](Economy)) |
 | `storage` | 2 | 4 | Storage in the nearest free slot by the spawn |
 | `links` | 2 | 5 | Links: controller first, then sources farthest first, then next to storage |
@@ -51,13 +51,16 @@ owned rooms in their plan in segment 91, remote rooms in `Memory.remotes[room].v
 - Once containers are built: exit roads. Once extensions are built and every exit road tile has its road: core
   ramparts and the barrier lines (walls and ramparts also have the lowest build priority).
 - Links go next to the controller container, next to each source container (farthest source first),
-  then next to storage, never on a planned road.
+  then next to storage (on the side the storage roads keep free), never on a planned road.
 - Order: extensions, then containers, then roads. Containers start once all extensions for the current RCL
   are built; roads once every planned container is built (no container site open, nothing left to place).
 - Roads follow paths from the spawn to each container and never cross
   the first 66 slots (kept for RCL 8 extensions and towers). A road diamond fills the 4 orthogonal tiles next to the
   spawn and is placed before the paths. The spawn's 4 diagonal corners are the first slots (checkerboard parity);
   a road on a slot is removed when a building is due there.
+- Storage is a second road hub: once it is built the roads are planned again, with paths from storage to the spawn
+  and to each container, merging into roads already planned or built. Its free orthogonal sides get roads like the
+  spawn's diamond, except the side farthest from the spawn that no path uses, which is kept for the hub link.
 - Clearing (`src/construction/clear.ts`): planning treats other players' structures as free tiles. When a site is due
   on a tile, other players' structures there and ownerless leftovers in the way (containers off the container spots,
   roads off the road plan where a building goes) are removed with `destroy()`, never with hostiles in the room. One
