@@ -9,6 +9,7 @@ import { log } from "./core/log";
 import { STORAGE_RESERVE } from "./barriers";
 import { BACKLOG, controllerContainer, sourceContainer, sourceLink } from "./roles/logistics";
 import { upgradeStandTiles } from "./tasks";
+import { nextRemoteSpawn, type RemoteRole } from "./remote";
 
 export type Role = "worker" | "miner" | "hauler" | "upgrader" | "defender";
 
@@ -73,7 +74,9 @@ export function isOutdated(cost: number, fullCost: number): boolean {
 }
 
 export interface SpawnRequest {
-  role: Role;
+  role: Role | RemoteRole;
+  /** The creep's first task (remote roles). */
+  task?: CreepTask;
   /** Miners: source for their never-ending mine task. */
   sourceId?: string;
   body: BodyPartConstant[];
@@ -352,18 +355,25 @@ export function runSpawning(): void {
         log.info("spawn", `${room.name}: recycling outdated ${victim}`);
       }
     }
-    const req = nextSpawn(info);
+    let req: SpawnRequest | null = nextSpawn(info);
+    // Remote creeps come after everything the home room needs, before extra dedicated upgraders.
+    if ((!req || req.role === "upgrader") && !info.threat?.dangerous) {
+      const remote = nextRemoteSpawn(room.name, creeps, room.energyCapacityAvailable);
+      if (remote) req = { ...remote, emergency: false };
+    }
     if (!req || req.body.length === 0) continue;
     const cost = bodyCost(req.body);
     if (room.energyAvailable < cost) continue;
     // Normal spawns wait until the spawn and every extension are full; emergencies use what is there.
     if (!req.emergency && room.energyAvailable < room.energyCapacityAvailable) continue;
 
-    const name = `${req.role[0]}${Game.time.toString(36)}`;
+    const prefix: Record<string, string> = { remote_miner: "rm", remote_hauler: "rh", reserver: "rv" };
+    const name = `${prefix[req.role] ?? req.role[0]}${Game.time.toString(36)}`;
     const memory: CreepMemory = { role: req.role, homeRoom: room.name };
     if (req.role === "miner" && req.sourceId) memory.currentTask = { type: "infinite_mine", target: req.sourceId, since: Game.time, reason: "spawn" };
     if (req.role === "defender" && room.controller) memory.currentTask = { type: "defend", target: room.controller.id, since: Game.time, reason: "spawn" };
     if (req.role === "upgrader" && room.controller) memory.currentTask = { type: "infinite_upgrade", target: room.controller.id, since: Game.time, reason: "spawn" };
+    if (req.task) memory.currentTask = req.task;
     const result = spawn.spawnCreep(req.body, name, { memory });
     if (result === OK) {
       log.info("spawn", `${room.name}: ${name} (${req.role}, ${req.body.length} parts, ${cost}${req.emergency ? ", emergency" : ""})`);

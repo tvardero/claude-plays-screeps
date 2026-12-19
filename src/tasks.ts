@@ -9,6 +9,7 @@ import { roomIndex, structures } from "./core/cache";
 import { go, withCreeps } from "./core/move";
 import { bubble } from "./roles/common";
 import { defend } from "./combat";
+import { pathBetween, remoteGoal, remoteUnsafe } from "./remote";
 import { BACKLOG, claimFillTarget, controllerContainer, controllerLink, hubLink, needsEnergy, sourceContainer, sourceLink } from "./roles/logistics";
 
 export type TaskType =
@@ -24,6 +25,8 @@ export type TaskType =
   | "infinite_mine"
   | "infinite_upgrade"
   | "defend"
+  | "remote_mine"
+  | "reserve"
   | "recycle_self";
 
 export type Task = CreepTask;
@@ -251,6 +254,62 @@ export const TASKS: Record<TaskType, TaskDef> = {
   },
 
   /**
+   * Remote miner in `task.room`: walks there (to its source, or the room center before the room was seen), takes
+   * the source in `target` or the one fewest miners hold, and then mines like `infinite_mine` once the source has a
+   * container. Before that it places a container site on the first tile of the path home and builds it from what it
+   * harvests. Goes home while the room is unsafe. Never ends.
+   */
+  remote_mine: {
+    ended: () => false,
+    run: (c, t, task) => {
+      const room = task.room;
+      if (!room) return;
+      if (remoteUnsafe(room)) return retreat(c);
+      if (c.room.name !== room) {
+        const g = remoteGoal(room, task.target);
+        return go(c, g.pos, { range: g.range });
+      }
+      let source = t as Source | null;
+      if (!source) {
+        const all = c.room.find(FIND_SOURCES);
+        source = all.sort((a, b) => targeting(a.id) - targeting(b.id) || c.pos.getRangeTo(a) - c.pos.getRangeTo(b))[0] ?? null;
+        if (!source) return;
+        task.target = source.id;
+      }
+      if (sourceContainer(source)) return TASKS.infinite_mine.run(c, source, task);
+      const site = source.pos
+        .findInRange(FIND_MY_CONSTRUCTION_SITES, 1)
+        .find((s) => s.structureType === STRUCTURE_CONTAINER);
+      if (!site) {
+        const spawn = Game.rooms[c.memory.homeRoom]?.find(FIND_MY_SPAWNS)[0];
+        const spot = spawn ? pathBetween(source.pos, spawn.pos, 1).path[0] : undefined;
+        if (spot && spot.roomName === room) c.room.createConstructionSite(spot.x, spot.y, STRUCTURE_CONTAINER);
+      }
+      if (site && !c.pos.isEqualTo(site.pos)) go(c, site.pos, { range: 0 });
+      else if (!site && !c.pos.isNearTo(source)) go(c, source);
+      if (!c.pos.isNearTo(source)) return;
+      if (site && energy(c) >= c.getActiveBodyparts(WORK) * BUILD_POWER) c.build(site);
+      else c.harvest(source);
+    },
+  },
+  /** Reserver: walks to the controller of `task.room` and reserves it until it dies. Goes home while the room is unsafe. */
+  reserve: {
+    ended: () => false,
+    run: (c, _t, task) => {
+      const room = task.room;
+      if (!room) return;
+      if (remoteUnsafe(room)) return retreat(c);
+      const ctrl = c.room.name === room ? c.room.controller : undefined;
+      if (!ctrl) {
+        const m = Memory.remotes?.[room]?.ctrl;
+        return go(c, m ? new RoomPosition(m.x, m.y, room) : new RoomPosition(25, 25, room), { range: m ? 1 : 20 });
+      }
+      if (!task.target) task.target = ctrl.id;
+      if (c.reserveController(ctrl) === ERR_NOT_IN_RANGE) go(c, ctrl);
+    },
+  },
+
+  /**
    * Walk to the spawn in `target`, drop energy into a spawn or extension passed on the way, and get
    * recycled. Never ends: the creep dies. Set without a target (by hand), the closest own spawn is used.
    */
@@ -277,6 +336,12 @@ export const TASKS: Record<TaskType, TaskDef> = {
     },
   },
 };
+
+/** Remote creep leaves an unsafe room: waits 5 tiles from its home spawn. */
+export function retreat(c: Creep): void {
+  const spawn = Game.rooms[c.memory.homeRoom]?.find(FIND_MY_SPAWNS)[0];
+  if (spawn) go(c, spawn, { range: 5 });
+}
 
 // ---- waiting replacement miner ----
 

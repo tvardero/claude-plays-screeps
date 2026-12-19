@@ -50,6 +50,9 @@ Read this before designing a system. Numbers are game constants unless marked as
   4->5 405k, 5->6 1.215M, 6->7 3.645M, 7->8 10.935M.
 - Dropped energy decays (ceil(amount/1000) per tick). Containers lose 5000 HP / 100 ticks in unowned rooms,
   / 500 ticks in owned rooms. Roads lose 100 HP / 1000 ticks (x5 on swamp, x150 on walls) and wear from use.
+- Creeps can `withdraw` from hostile structures (storage, extensions, towers, links...) unless a hostile rampart
+  covers them; abandoned bases in neutral rooms are free loot. Towers in a room without an owner do not fire.
+- A container site costs 5000 energy to build (remote miners build theirs from their own harvest).
 - Reserving a neutral controller restores its sources to 3000. Reserve max 5000 ticks; each CLAIM part adds 1/tick.
 - Storage holds 1M, container 2000, link 800 (3% loss per send, cooldown = distance), terminal 300k.
 

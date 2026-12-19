@@ -9,6 +9,9 @@ Creep memory is just `{ role, homeRoom, currentTask?, nextTask? }`.
 | miner | Never-ending `infinite_mine` task, set at spawn (source in the task, see [Economy](Economy)) |
 | upgrader | Never-ending `infinite_upgrade` task, set at spawn. Spawned once the controller container exists and haulers run (see [Spawning](Spawning)) |
 | defender | Never-ending `defend` task, set at spawn; recycled once its room is back in PEACE (see [Defense](Defense-and-survival#defenders)) |
+| remote_miner | Never-ending `remote_mine` task in a remote room, set at spawn (see [Economy](Economy#remote-mining)) |
+| remote_hauler | Gathers in its remote room (loose energy, containers, loot) until 75% full, then spends at home through the hauler conditions |
+| reserver | Never-ending `reserve` task: 2 CLAIM on the remote controller |
 | hauler | Own pool: free empty haulers are sent to pickups (closest first), free carrying haulers spend |
 
 ## Tasks

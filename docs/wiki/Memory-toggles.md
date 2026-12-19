@@ -10,6 +10,7 @@ All are optional; leaving one unset gives the default. Changes apply on the next
 | `Memory.disablePixels` | boolean | `false` | Stops turning a full CPU bucket into a pixel (`Memory.disablePixels = true`) |
 | `Memory.disablePixelSales` | boolean | `false` | Stops selling pixels to market buy orders, so they pile up (`Memory.disablePixelSales = true`) |
 | `Memory.barrierLines` | number 1+ | `2` | Barrier lines per room, outer included; a change replans defense (`Memory.barrierLines = 3`) |
+| `Memory.remoteRooms` | object | unset | Remote mining: home room -> neighbor rooms to mine, needs RCL 4 (`Memory.remoteRooms = { E6S27: ["E7S27"] }`). See [Economy](Economy#remote-mining) |
 | `Memory.publicSay` | boolean | `false` | Task speech bubbles are visible to other players too |
 | `Memory.sayEveryTick` | boolean | `false` | Creeps show their task bubble every tick, not only when the task changes (`Memory.sayEveryTick = true`) |
 | `Memory.creeps[name].currentTask` = `{ type: "recycle_self", since: Game.time }` | task | unset | That creep walks to the nearest spawn and is recycled |
@@ -37,6 +38,7 @@ that already exist stay and are still used.
 | `staticMining` | 2 | 2 | Static miners and haulers; workers harvest instead |
 | `storage` | 2 | 4 | Storage site next to the spawn |
 | `links` | 2 | 5 | Link sites and link transfers |
+| `remoteMining` | 5 | 4 | Remote miners, haulers and reservers (no new spawns; living ones keep working) |
 
 ```js
 Memory.disabledFeatures = ["roads"]           // turn roads off

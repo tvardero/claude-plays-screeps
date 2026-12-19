@@ -11,6 +11,8 @@ interface CreepTask {
   /** harvest: the reserved tile next to the source (none for the +1 overflow creep). */
   x?: number;
   y?: number;
+  /** Remote tasks (remote_mine, reserve): the room they work in (the target may be out of sight). */
+  room?: string;
 }
 
 /** Creep memory is only role, home room and tasks; the tasks drive behavior. */
@@ -42,6 +44,10 @@ interface Memory {
   barrierLines?: number;
   /** Show task bubbles to other players too. */
   publicSay?: boolean;
+  /** Remote mining: home room -> neighbor rooms to mine (src/remote.ts). Unset: no remote mining. */
+  remoteRooms?: Record<string, string[]>;
+  /** Remote room state kept by src/remote.ts (sources, controller, danger), by remote room name. */
+  remotes?: Record<string, RemoteMemory>;
   /** History log index (src/core/history.ts); the lines live in raw segments 60-67 and 70-89. */
   history?: {
     creep?: HistoryIndex;
@@ -71,4 +77,20 @@ interface RoomMemory {
   nukes?: string[];
   /** Tick DEFENSE mode started (src/defense.ts); absent in PEACE mode. */
   defense?: number;
+}
+
+/** What the bot knows about a remote room (src/remote.ts). */
+interface RemoteMemory {
+  /** Sources: id, position and path length from the home spawn. */
+  sources?: { id: string; x: number; y: number; d: number }[];
+  /** Controller id and position. */
+  ctrl?: { id: string; x: number; y: number };
+  /** Our reservation ticks left, as of `seen`. */
+  reserved?: number;
+  /** Energy left to loot in abandoned hostile structures, as of `seen`. */
+  loot?: number;
+  /** Tick the room was last seen. */
+  seen?: number;
+  /** Remote creeps stay home and none are spawned until this tick (invaders or another player's attackers seen). */
+  unsafeUntil?: number;
 }

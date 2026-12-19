@@ -30,7 +30,8 @@ Workers repair roads and containers below 60% (to full) when there is nothing to
 3. A miner for a source with a container and no (long-lived) miner.
 4. Haulers, until the pool has the sum wanted for all mined sources.
 5. Workers (see [Spawning](Spawning)).
-6. Dedicated upgraders, once the controller container exists and haulers run (see [Spawning](Spawning)).
+6. Remote creeps (see [Remote mining](#remote-mining)), unless dangerous enemies are in the home room.
+7. Dedicated upgraders, once the controller container exists and haulers run (see [Spawning](Spawning)).
 
 ## Links (RCL 5)
 
@@ -38,6 +39,25 @@ Source links with 400+ energy send to the controller link, or to the hub link by
 controller link is full. The hub link tops up the controller link. While the controller link has no room
 for a send (under 400 free), haulers clear the hub link into storage. Links come in this order: controller (RCL 5),
 farthest source (RCL 5), other source (RCL 6), hub by storage (RCL 6+). A linked source needs no haulers.
+
+## Remote mining
+
+`src/remote.ts`, `src/roles/remote.ts`, feature `remoteMining` (RCL 4). Rooms come from `Memory.remoteRooms`
+(home room -> neighbor rooms). State per remote room is in `Memory.remotes`: sources (position, path length from
+the home spawn), controller, our reservation, loot left, `unsafeUntil`.
+
+- **Remote miner** (6 WORK, 1 CARRY, 4 MOVE), one per source. Before the room was seen, one miner goes as a scout.
+  Without a container it places a container site on the first tile of the path home and builds it from its own
+  harvest (5000 energy), then sits on it like a home miner and repairs it.
+- **Remote haulers** (CARRY+MOVE pairs) sized by `rate * (2 * distance + 10) / 50` CARRY over mined sources,
+  rate 10 when reserved, 5 otherwise; +1 while 1000+ loot is left; at most 2 per source + 1. They gather loose
+  energy, then containers with a quarter load, then **loot**: energy in hostile structures without a hostile
+  rampart, while no other player owns or reserves the controller. Back home they spend like haulers.
+- **Reserver** (2 CLAIM, 2 MOVE, 1300) when no reserver lives and our reservation is under 4000 ticks.
+- **Danger**: attackers (ATTACK or RANGED_ATTACK, not allies) make the room unsafe until the last one would die;
+  an invader core or a foreign owner or reservation for 5000 ticks. Remote creeps wait 5 tiles from the home spawn
+  and none are spawned meanwhile. A WARN log line marks it.
+- Paths only cross the creep's room and the goal room; unseen rooms are searched by terrain.
 
 ## Traffic
 

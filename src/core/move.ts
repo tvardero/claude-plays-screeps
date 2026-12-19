@@ -68,7 +68,12 @@ function search(creep: Creep, goal: RoomPosition, range: number, avoidCreeps: bo
       plainCost: 2,
       swampCost: 10,
       maxOps: 4000,
-      roomCallback: (name) => (avoidCreeps ? withCreeps(name) : (roomMatrix(name) ?? false)),
+      // Only the creep's room and the goal's room: no detours through rooms nobody checked (keeper rooms).
+      // Unseen rooms are searched by terrain alone.
+      roomCallback: (name) => {
+        if (name !== creep.pos.roomName && name !== goal.roomName) return false;
+        return (avoidCreeps ? withCreeps(name) : roomMatrix(name)) || new PathFinder.CostMatrix();
+      },
     },
   );
   return res.path;

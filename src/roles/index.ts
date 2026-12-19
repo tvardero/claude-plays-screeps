@@ -6,6 +6,7 @@ import { cleanTraffic } from "../core/move";
 import { assignFree, promoteNext } from "../pools";
 import { isMined, runTask, setTask, targeting } from "../tasks";
 import { inDefense, roomThreat } from "../defense";
+import { remoteHauler, remoteMiner, reserver } from "./remote";
 
 type Role = (creep: Creep) => void;
 
@@ -107,6 +108,9 @@ export const roles: Record<string, Role> = {
   miner,
   upgrader,
   hauler: pooled,
+  remote_miner: remoteMiner,
+  remote_hauler: remoteHauler,
+  reserver,
 };
 
 /** Runs every creep, isolating failures per creep. */
