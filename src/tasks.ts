@@ -332,7 +332,7 @@ export function upgradeStandTiles(room: Room): RoomPosition[] {
   return out;
 }
 
-/** Free stand tile (no other creep on it, not reserved by a dedicated upgrader), closest first. */
+/** Free stand tile (no other creep on it, not reserved by a dedicated upgrader), next to the controller link first, then closest. */
 function upgradeStand(c: Creep): RoomPosition | null {
   const reserved = new Set<string>();
   for (const o of Object.values(Game.creeps)) {
@@ -341,10 +341,12 @@ function upgradeStand(c: Creep): RoomPosition | null {
   }
   let best: RoomPosition | null = null;
   let bestD = Infinity;
+  // Tiles next to the controller link come first (RCL 5+), so upgraders refill from it too.
+  const link = controllerLink(c.room);
   for (const p of upgradeStandTiles(c.room)) {
     if (reserved.has(`${p.x},${p.y}`)) continue;
     if (p.lookFor(LOOK_CREEPS).some((o) => o.name !== c.name && o.memory?.currentTask?.type === "infinite_upgrade")) continue;
-    const d = c.pos.getRangeTo(p);
+    const d = c.pos.getRangeTo(p) + (link && !p.isNearTo(link) ? 100 : 0);
     if (d < bestD) {
       best = p;
       bestD = d;
