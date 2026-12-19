@@ -58,6 +58,9 @@ the home spawn), controller, our reservation, loot left, `unsafeUntil`.
   an invader core or a foreign owner or reservation for 5000 ticks. Remote creeps wait 5 tiles from the home spawn
   and none are spawned meanwhile. A WARN log line marks it.
 - Paths only cross the creep's room and the goal room; unseen rooms are searched by terrain.
+- CPU: attackers and the reservation are read every tick; loot left and invader cores every 20 ticks (heap timer,
+  so a global reset scans at once). Loot targets come from one `find` per room per tick (heap cache), with hostile
+  rampart tiles taken from the same list instead of a `lookForAt` per structure.
 
 ## Traffic
 

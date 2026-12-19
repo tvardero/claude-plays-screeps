@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { remoteCarry, remoteHaulersWanted, remoteMinerBody, remoteRequest, reserverBody, type RemoteInfo } from "../src/remote";
+import { lootableEnergy, remoteCarry, remoteHaulersWanted, remoteMinerBody, remoteRequest, reserverBody, scanDue, SCAN_INTERVAL, type RemoteInfo } from "../src/remote";
 
 const info = (over: Partial<RemoteInfo> = {}): RemoteInfo => ({
   room: "E7S27",
@@ -68,5 +68,20 @@ describe("remoteRequest", () => {
 
   it("nothing while unsafe", () => {
     expect(remoteRequest(info({ unsafe: true }), 1300, 1)).toBeNull();
+  });
+});
+
+describe("loot scan", () => {
+  it("counts energy only for uncovered stores", () => {
+    expect(lootableEnergy({ store: { energy: 300 } }, false)).toBe(300);
+    expect(lootableEnergy({ store: { energy: 300 } }, true)).toBe(0);
+    expect(lootableEnergy({ store: {} }, false)).toBe(0);
+    expect(lootableEnergy({}, false)).toBe(0);
+  });
+
+  it("scans after a reset and then every SCAN_INTERVAL ticks", () => {
+    expect(scanDue(undefined, 100)).toBe(true);
+    expect(scanDue(100, 100 + SCAN_INTERVAL - 1)).toBe(false);
+    expect(scanDue(100, 100 + SCAN_INTERVAL)).toBe(true);
   });
 });

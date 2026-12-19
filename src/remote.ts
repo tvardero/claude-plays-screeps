@@ -161,20 +161,44 @@ export function pathBetween(from: RoomPosition, to: RoomPosition, range: number)
 
 const DANGEROUS_PARTS = new Set<string>([ATTACK, RANGED_ATTACK]);
 
-/** Energy in a hostile structure that can be withdrawn (no hostile rampart on it). */
-function lootable(s: AnyStructure, room: Room): number {
-  if (!("store" in s)) return 0;
-  const energy = (s.store as StoreDefinition)[RESOURCE_ENERGY] ?? 0;
-  if (energy <= 0) return 0;
-  const covered = room.lookForAt(LOOK_STRUCTURES, s.pos).some((o) => o.structureType === STRUCTURE_RAMPART && !(o as StructureRampart).my);
-  return covered ? 0 : energy;
+/** Energy in a store structure that can be withdrawn: 0 when empty or under a hostile rampart (`covered`). Pure. */
+export function lootableEnergy(s: { store?: unknown }, covered: boolean): number {
+  if (covered || !s.store) return 0;
+  return Math.max(0, (s.store as StoreDefinition)[RESOURCE_ENERGY] ?? 0);
 }
 
-/** Hostile structures in a remote room with energy to loot (none while another player holds the controller). */
+/** Per-tick heap cache of loot targets by room (several creeps and the remote process ask in one tick). */
+const lootCache: Record<string, { tick: number; list: AnyStructure[] }> = {};
+
+/**
+ * Hostile structures in a room with energy to loot and no hostile rampart on them (none while another player holds
+ * the controller). One `find`, rampart tiles from the same list, cached for the tick.
+ */
 export function lootTargets(room: Room): AnyStructure[] {
+  const hit = lootCache[room.name];
+  if (hit && hit.tick === Game.time) return hit.list;
   const c = room.controller;
-  if (c && ((c.owner && !c.my) || (c.reservation && c.reservation.username !== myName()))) return [];
-  return room.find(FIND_HOSTILE_STRUCTURES).filter((s) => lootable(s, room) > 0);
+  let list: AnyStructure[] = [];
+  if (!(c && ((c.owner && !c.my) || (c.reservation && c.reservation.username !== myName())))) {
+    const all = room.find(FIND_HOSTILE_STRUCTURES);
+    const ramparts = new Set<number>();
+    for (const s of all) if (s.structureType === STRUCTURE_RAMPART) ramparts.add(s.pos.x * 50 + s.pos.y);
+    list = all.filter((s) => lootableEnergy(s as { store?: unknown }, ramparts.has(s.pos.x * 50 + s.pos.y)) > 0);
+  }
+  lootCache[room.name] = { tick: Game.time, list };
+  return list;
+}
+
+/** Ticks between scans of a remote room's loot and invader core (attackers are checked every tick). */
+export const SCAN_INTERVAL = 20;
+/** Last loot/core scan per remote room (heap; a global reset just scans again). */
+const lastScan: Record<string, number> = {};
+/** Invader core seen at the last scan, per remote room (heap). */
+const coreSeen: Record<string, boolean> = {};
+
+/** A loot/core scan is due: never scanned since the last global reset, or `SCAN_INTERVAL` ticks passed. Pure. */
+export function scanDue(last: number | undefined, now: number): boolean {
+  return last === undefined || now - last >= SCAN_INTERVAL;
 }
 
 let me = "";
@@ -209,13 +233,17 @@ function observe(room: Room, home: Room): void {
   const mine = myName();
   mem.reserved = c?.reservation?.username === mine ? c.reservation.ticksToEnd : 0;
   mem.seen = Game.time;
-  mem.loot = lootTargets(room).reduce((sum, s) => sum + lootable(s, room), 0);
+  if (scanDue(lastScan[room.name], Game.time)) {
+    lastScan[room.name] = Game.time;
+    mem.loot = lootTargets(room).reduce((sum, s) => sum + lootableEnergy(s as { store?: unknown }, false), 0);
+    coreSeen[room.name] = room.find(FIND_HOSTILE_STRUCTURES).some((s) => s.structureType === STRUCTURE_INVADER_CORE);
+  }
+  const core = coreSeen[room.name] ?? false;
 
   const allies = Memory.allies ?? [];
   const attackers = room
     .find(FIND_HOSTILE_CREEPS)
     .filter((h) => !allies.includes(h.owner.username) && h.body.some((p) => DANGEROUS_PARTS.has(p.type)));
-  const core = room.find(FIND_HOSTILE_STRUCTURES).some((s) => s.structureType === STRUCTURE_INVADER_CORE);
   const foreign = !!c && ((!!c.owner && !c.my) || (!!c.reservation && c.reservation.username !== mine));
   let until = 0;
   if (attackers.length > 0) until = Game.time + Math.max(...attackers.map((h) => h.ticksToLive ?? CREEP_LIFE_TIME));
