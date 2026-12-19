@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lootableEnergy, remoteCarry, remoteHaulerBody, remoteRoadTiles, remoteHaulersWanted, lootHaulers, remoteMinerBody, remoteRequest, reserverBody, scanDue, SCAN_INTERVAL, type RemoteInfo } from "../src/remote";
+import { remotePickupMin } from "../src/roles/remote";
 
 const info = (over: Partial<RemoteInfo> = {}): RemoteInfo => ({
   room: "E7S27",
@@ -114,5 +115,12 @@ describe("remote roads", () => {
       { x: 10, y: 22, roomName: "E7S27" },
     ];
     expect(remoteRoadTiles(path, "E6S27").map((p) => `${p.roomName}:${p.x}`)).toEqual(["E6S27:45", "E7S27:10"]);
+  });
+});
+
+describe("remotePickupMin", () => {
+  it("an empty hauler waits for a quarter load; one carrying some takes any energy", () => {
+    expect(remotePickupMin(0, 800)).toBe(200);
+    expect(remotePickupMin(50, 800)).toBe(1);
   });
 });
