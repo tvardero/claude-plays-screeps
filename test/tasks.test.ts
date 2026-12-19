@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ownStoreToRepair, pays, projectedEnergy, TASKS, type Task, upgraderRefills } from "../src/tasks";
+import { ownStoreToRepair, pays, projectedEnergy, repairing, targeting, TASKS, type Task, upgraderRefills } from "../src/tasks";
+import { mockGame } from "./setup";
 
 const creep = (energy: number, free: number, near = false) =>
   ({ store: { energy, getFreeCapacity: () => free }, room: {}, pos: { isNearTo: () => near } }) as unknown as Creep;
@@ -97,5 +98,22 @@ describe("ownStoreToRepair", () => {
   it("skips stores at or above 80% and creeps without energy", () => {
     expect(ownStoreToRepair(50, [{ s: { hits: 800, hitsMax: 1000 }, range: 1 }])).toBeNull();
     expect(ownStoreToRepair(0, [{ s: link, range: 1 }])).toBeNull();
+  });
+});
+
+describe("repairing", () => {
+  it("counts only repair tasks, not deliveries or withdrawals at the same structure", () => {
+    const creep = (role: string, type: string, target: string) => ({ memory: { role, homeRoom: "W1N1", currentTask: { type, target, since: 0 } } });
+    mockGame({
+      time: 4242,
+      creeps: {
+        h1: creep("hauler", "deliver", "box"),
+        h2: creep("hauler", "take", "box"),
+        w1: creep("worker", "repair", "road"),
+      },
+    });
+    expect(targeting("box")).toBe(2);
+    expect(repairing("box")).toBe(0);
+    expect(repairing("road")).toBe(1);
   });
 });

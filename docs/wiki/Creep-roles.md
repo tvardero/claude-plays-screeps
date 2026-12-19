@@ -81,6 +81,10 @@ Each task's logic has `ended(creep, target, task)` and `run`. A task ends only b
 Barrier targets are on [Defense and survival](Defense-and-survival#barriers). Leftover walls from earlier owners
 are repaired only when they are part of the outer line.
 
+Repair rules skip a structure only while another creep holds a `repair` task on it. Haulers delivering to a
+container, or creeps taking from it, do not count (they once hid the controller container from repairers until it
+decayed away).
+
 There are no shares and no emergencies: workers take the first rule that applies.
 
 ## Lookahead (`nextTask`)

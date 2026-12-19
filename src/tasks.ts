@@ -661,6 +661,8 @@ const census = {
   time: -1,
   byType: new Map<string, number>(),
   byTarget: new Map<string, number>(),
+  /** Creeps with a `repair` task per target: deliveries and withdrawals at a structure do not count as repairing it. */
+  repairing: new Map<string, number>(),
   mined: new Set<string>(),
   planned: new Map<string, number>(),
   upgraders: new Map<string, number>(),
@@ -670,6 +672,7 @@ function refresh(): void {
   census.time = Game.time;
   census.byType.clear();
   census.byTarget.clear();
+  census.repairing.clear();
   census.mined.clear();
   census.planned.clear();
   census.upgraders.clear();
@@ -704,6 +707,7 @@ function count(c: Creep, t: Task | undefined, k: number): void {
   const key = `${c.memory.homeRoom}:${t.type}`;
   census.byType.set(key, (census.byType.get(key) ?? 0) + k);
   if (t.target) census.byTarget.set(t.target, (census.byTarget.get(t.target) ?? 0) + k);
+  if (t.target && t.type === "repair") census.repairing.set(t.target, (census.repairing.get(t.target) ?? 0) + k);
   if (t.type === "infinite_mine" && t.target) census.mined.add(t.target);
 }
 
@@ -723,6 +727,15 @@ export function holding(room: string, type: TaskType): number {
 export function targeting(id: string): number {
   refresh();
   return census.byTarget.get(id) ?? 0;
+}
+
+/**
+ * Creeps repairing this structure now. Repair finders use this, not `targeting`: a hauler delivering to the
+ * controller container must not hide that container from repairers (it decayed away that way, 2026-12-19).
+ */
+export function repairing(id: string): number {
+  refresh();
+  return census.repairing.get(id) ?? 0;
 }
 
 /** A source with a container and a miner on it (static mining). */
@@ -889,7 +902,7 @@ export function findCriticalRepair(room: Room): StructureTower | StructureSpawn 
   const damaged = [
     ...structures<StructureTower>(room, STRUCTURE_TOWER),
     ...structures<StructureSpawn>(room, STRUCTURE_SPAWN),
-  ].filter((s) => s.my && s.hits < s.hitsMax && targeting(s.id) === 0);
+  ].filter((s) => s.my && s.hits < s.hitsMax && repairing(s.id) === 0);
   return damaged.length ? damaged.reduce((a, b) => (a.hits / a.hitsMax <= b.hits / b.hitsMax ? a : b)) : null;
 }
 
@@ -903,7 +916,7 @@ export const DECAY_CRITICAL_BELOW = 0.25;
 /** Closest damaged non-decaying structure (extensions, storage, links, ...) nobody is repairing yet. */
 export function findRepair(creep: Creep): Structure | null {
   const damaged = roomStructures(creep.room).filter(
-    (s) => !DECAYING.has(s.structureType) && s.structureType !== STRUCTURE_WALL && s.hits < s.hitsMax && targeting(s.id) === 0,
+    (s) => !DECAYING.has(s.structureType) && s.structureType !== STRUCTURE_WALL && s.hits < s.hitsMax && repairing(s.id) === 0,
   );
   return creep.pos.findClosestByRange(damaged);
 }
@@ -914,7 +927,7 @@ export function findDecayRepair(creep: Creep, below = DECAY_REPAIR_BELOW): { tar
     (s) =>
       DECAYING.has(s.structureType) &&
       s.structureType !== STRUCTURE_RAMPART &&
-      targeting(s.id) === 0 &&
+      repairing(s.id) === 0 &&
       s.hits < s.hitsMax * below,
   );
   const target = creep.pos.findClosestByRange(damaged);
@@ -929,7 +942,7 @@ export function findDecayRepair(creep: Creep, below = DECAY_REPAIR_BELOW): { tar
 export function findBarrierRepair(room: Room, critical: boolean): { target: Structure; until: number } | null {
   const limit = critical ? (goal: number) => Math.min(BARRIER_CRITICAL, goal) : (goal: number) => goal * BARRIER_TOPUP_BELOW;
   // Only ramparts decay, so only they are urgent; walls wait for the top-up rule.
-  const b = weakestBarrier(room, limit, (s) => targeting(s.id) > 0, critical);
+  const b = weakestBarrier(room, limit, (s) => repairing(s.id) > 0, critical);
   return b ? { target: b.target, until: b.goal } : null;
 }
 
