@@ -1,7 +1,7 @@
 import { creepDied } from "../history";
 import { log } from "./log";
 
-export const MEMORY_VERSION = 14;
+export const MEMORY_VERSION = 13;
 
 /** Creep memory fields from earlier layouts, for migration only. */
 interface LegacyCreepMemory {
@@ -74,11 +74,10 @@ export function migrateCreep(m: LegacyCreepMemory, now: number): CreepMemory {
 export function cleanMemory(): void {
   if (Memory.version !== MEMORY_VERSION) {
     log.info("memory", `migrating ${Memory.version ?? "none"} -> ${MEMORY_VERSION}`);
-    // v14: scout role removed (Memory.scoutRoom). v13: task -> currentTask. v12: stock -> deliver. v11: wait task removed (-> harvest). v10: task renames, recycle flag -> recycle_self task. v9: task.id renamed to task.target. v8: flat tasks (no task.state); idle is no task. v7 dropped room, working, sourceId, job, jobSince.
+    // v13: task -> currentTask. v12: stock -> deliver. v11: wait task removed (-> harvest). v10: task renames, recycle flag -> recycle_self task. v9: task.id renamed to task.target. v8: flat tasks (no task.state); idle is no task. v7 dropped room, working, sourceId, job, jobSince.
     for (const name in Memory.creeps) {
       Memory.creeps[name] = migrateCreep(Memory.creeps[name] as LegacyCreepMemory, Game.time);
     }
-    delete (Memory as { scoutRoom?: string }).scoutRoom;
     Memory.version = MEMORY_VERSION;
   }
   for (const name in Memory.creeps) {

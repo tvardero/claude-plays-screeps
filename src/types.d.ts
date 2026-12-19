@@ -44,6 +44,8 @@ interface Memory {
   barrierLines?: number;
   /** Rooms (owned or remote) to replan from scratch at the current planner version; each is removed once done. */
   replanRooms?: string[];
+  /** Room that creeps of role `scout` walk to and watch (src/roles/scout.ts). */
+  scoutRoom?: string;
   /** Raid squad (src/raid.ts): melee raiders from `home` attack `room`. Delete it to call them home for recycling. */
   raid?: RaidMemory;
   /** Show task bubbles to other players too. */
