@@ -78,13 +78,29 @@ export interface RemoteSpawn {
   task?: CreepTask;
 }
 
-/** Remote haulers wanted: enough CARRY for every mined source (10/tick reserved, 5 unreserved), +1 while loot waits. Pure. */
+/** Most extra haulers for loot on top of the mining haulers. */
+export const LOOT_HAULERS_MAX = 4;
+
+/**
+ * Extra haulers for loot: enough to carry `loot` home within half a hauler life over the room's mean source distance,
+ * at most `LOOT_HAULERS_MAX`; none under 1000 loot. Pure.
+ */
+export function lootHaulers(r: RemoteInfo, carryPerHauler: number): number {
+  if (r.loot < 1000 || carryPerHauler <= 0) return 0;
+  const d = r.sources.length > 0 ? r.sources.reduce((sum, s) => sum + s.d, 0) / r.sources.length : 50;
+  const trips = Math.max(1, Math.floor((CREEP_LIFE_TIME / 2 - d) / (2 * d + 10)));
+  return Math.min(LOOT_HAULERS_MAX, Math.max(1, Math.ceil(r.loot / (trips * carryPerHauler * CARRY_CAPACITY))));
+}
+
+/**
+ * Remote haulers wanted: enough CARRY for every mined source (10/tick reserved, 5 unreserved; at most 2 per source + 1),
+ * plus `lootHaulers` while loot waits. Pure.
+ */
 export function remoteHaulersWanted(r: RemoteInfo, carryPerHauler: number): number {
   const rate = r.reserved > 0 ? 10 : 5;
   const carry = r.sources.filter((s) => s.miners > 0).reduce((sum, s) => sum + remoteCarry(s.d, rate), 0);
-  const loot = r.loot >= 1000 ? 1 : 0;
   const cap = 2 * Math.max(1, r.sources.length) + 1;
-  return Math.min(cap, Math.ceil(carry / Math.max(1, carryPerHauler)) + loot);
+  return Math.min(cap, Math.ceil(carry / Math.max(1, carryPerHauler))) + lootHaulers(r, carryPerHauler);
 }
 
 /**
@@ -242,7 +258,9 @@ function observe(room: Room, home: Room): void {
   mem.seen = Game.time;
   if (scanDue(lastScan[room.name], Game.time)) {
     lastScan[room.name] = Game.time;
-    mem.loot = lootTargets(room).reduce((sum, s) => sum + lootableEnergy(s as { store?: unknown }, false), 0);
+    mem.loot =
+      lootTargets(room).reduce((sum, s) => sum + lootableEnergy(s as { store?: unknown }, false), 0) +
+      room.find(FIND_RUINS).reduce((sum, r) => sum + r.store[RESOURCE_ENERGY], 0);
     coreSeen[room.name] = room.find(FIND_HOSTILE_STRUCTURES).some((s) => s.structureType === STRUCTURE_INVADER_CORE);
   }
   const core = coreSeen[room.name] ?? false;

@@ -50,7 +50,8 @@ the home spawn), controller, our reservation, loot left, `unsafeUntil`.
   Without a container it places a container site on the first tile of the path home and builds it from its own
   harvest (5000 energy), taking energy from drops, ruins and abandoned structures within range 3 of the site first, then sits on it like a home miner and repairs it.
 - **Remote haulers** (1 WORK + MOVE, then CARRY+MOVE pairs) sized by `rate * (2 * distance + 10) / 50` CARRY over mined sources,
-  rate 10 when reserved, 5 otherwise; +1 while 1000+ loot is left; at most 2 per source + 1. They gather dropped energy and
+  rate 10 when reserved, 5 otherwise, at most 2 per source + 1; plus loot haulers while 1000+ loot (abandoned
+  structures and ruins) is left: enough to carry it home within half a hauler life at the mean source distance, 1 to 4. They gather dropped energy and
   tombstones, then containers with a quarter load, then ruins and **loot**: energy in hostile structures without a hostile
   rampart, while no other player owns or reserves the controller. Back home they spend like haulers.
 - **Reserver** (2 CLAIM, 2 MOVE, 1300) when no reserver lives and our reservation is under 4000 ticks.
@@ -63,7 +64,7 @@ the home spawn), controller, our reservation, loot left, `unsafeUntil`.
   Remote haulers carry 1 WORK: on the way home they build a road site in range 3 in passing (they never stop for
   it), else repair the road under them below 60%.
 - Paths only cross the creep's room and the goal room; unseen rooms are searched by terrain.
-- CPU: attackers and the reservation are read every tick; loot left and invader cores every 20 ticks (heap timer,
+- CPU: attackers and the reservation are read every tick; loot left (structures and ruins) and invader cores every 20 ticks (heap timer,
   so a global reset scans at once). Loot targets come from one `find` per room per tick (heap cache), with hostile
   rampart tiles taken from the same list instead of a `lookForAt` per structure.
 
