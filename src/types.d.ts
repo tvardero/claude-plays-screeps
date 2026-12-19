@@ -42,6 +42,8 @@ interface Memory {
   allies?: string[];
   /** Barrier lines per room, outer included (default 2); a change replans defense. */
   barrierLines?: number;
+  /** Rooms (owned or remote) to replan from scratch at the current planner version; each is removed once done. */
+  replanRooms?: string[];
   /** Room that creeps of role `scout` walk to and watch (src/roles/scout.ts). */
   scoutRoom?: string;
   /** Show task bubbles to other players too. */
@@ -93,6 +95,8 @@ interface RemoteMemory {
   loot?: number;
   /** Tick the room was last seen. */
   seen?: number;
+  /** Planner version the room's remote layout (roads) was planned with, `vMAJOR.MINOR` (src/construction/version.ts). */
+  ver?: string;
   /** Remote creeps stay home and none are spawned until this tick (invaders or another player's attackers seen). */
   unsafeUntil?: number;
 }

@@ -27,8 +27,6 @@ export interface BarrierLayer {
 }
 
 export interface DefensePlan extends BarrierLayer {
-  /** Planner version (`DEFENSE_VERSION`); older plans are redone. */
-  v?: number;
   /** Barrier lines asked for (outer included) when planned; a change of `Memory.barrierLines` redoes the plan. */
   lines?: number;
   /** Lines behind the outer one (`lines` - 1), each built once the one before it stands. */
@@ -47,8 +45,6 @@ export interface DefensePlan extends BarrierLayer {
   towers: Point[];
 }
 
-/** Bump to redo every room's defense plan. 3: lines by Memory.barrierLines, gap between lines, core is spawn + slots + controller. 4: controller ring. */
-export const DEFENSE_VERSION = 4;
 /** Leftover walls above this many hits are left standing even when unneeded (dismantling is 50 hits per WORK per tick). */
 export const DISMANTLE_MAX_HITS = 20_000;
 /** Barrier lines per room (outer included) unless `Memory.barrierLines` says otherwise. */
@@ -283,5 +279,5 @@ export function planDefense(
     "construction",
     `${room.name}: defense plan: ${walls.length} walls (+${kept.length} kept, +${innerKept.length} inner kept, ${dismantle.length} to dismantle), ${ramparts.length} ramparts, inner lines ${inner.map((l) => l.walls.length + l.ramparts.length).join("+") || "none"}, ${roads.size} exit road tiles, towers at ${towers.map((t) => `${t.x},${t.y}`).join(" ")}`,
   );
-  return { v: DEFENSE_VERSION, lines, walls, ramparts, inner, kept, innerKept, dismantle, controllerRing, exitRoads: [...roads.values()], towers };
+  return { lines, walls, ramparts, inner, kept, innerKept, dismantle, controllerRing, exitRoads: [...roads.values()], towers };
 }

@@ -10,6 +10,7 @@ import { byId, roomLandmarks } from "./core/cache";
 import { isEnabled } from "./core/features";
 import { log } from "./core/log";
 import { roomMatrix } from "./core/move";
+import { checkVersion, CURRENT_VERSION, takeReplan } from "./construction/version";
 
 export type RemoteRole = "remote_miner" | "remote_hauler" | "reserver";
 
@@ -324,6 +325,35 @@ function planRoads(remote: Room, home: Room): void {
   }
 }
 
+/** Remote rooms on an incompatible planner version already warned about since the last global reset. */
+const versionWarned = new Set<string>();
+
+/**
+ * Remote room planner version (`Memory.remotes[room].ver`, set when first seen): brings it to the current minor and
+ * says whether road planning may run there. A replan by hand (`Memory.replanRooms`) takes the current version.
+ */
+function remoteVersionOk(room: string): boolean {
+  const mem = ((Memory.remotes ??= {})[room] ??= {});
+  if (takeReplan(room) || !mem.ver) {
+    if (mem.ver) log.info("remote", `${room}: replanning by hand (was ${mem.ver})`);
+    mem.ver = CURRENT_VERSION;
+    roadsPlanned.delete(room);
+  }
+  const check = checkVersion(mem.ver);
+  if (check.kind === "current") return true;
+  if (check.kind === "incompatible") {
+    if (!versionWarned.has(room)) {
+      versionWarned.add(room);
+      log.warn("remote", `${room}: planned with ${mem.ver}, planner is ${CURRENT_VERSION} (incompatible): no road sites; Memory.replanRooms = ["${room}"] to replan`);
+    }
+    return false;
+  }
+  log.info("remote", `${room}: plan ${mem.ver} -> ${CURRENT_VERSION}`);
+  if (check.redo.includes("remoteRoads")) roadsPlanned.delete(room);
+  mem.ver = CURRENT_VERSION;
+  return true;
+}
+
 /** Remote process: refreshes the state of every visible remote room; drops state of rooms no longer listed. */
 export function runRemotes(): void {
   const listed = new Set<string>();
@@ -334,7 +364,7 @@ export function runRemotes(): void {
       const room = Game.rooms[r];
       if (room && homeRoom) {
         observe(room, homeRoom);
-        if ((Game.time % ROAD_PLAN_EVERY === 13 || !roadsPlanned.has(r)) && !remoteUnsafe(r)) {
+        if (remoteVersionOk(r) && (Game.time % ROAD_PLAN_EVERY === 13 || !roadsPlanned.has(r)) && !remoteUnsafe(r)) {
           roadsPlanned.add(r);
           planRoads(room, homeRoom);
         }

@@ -2,7 +2,8 @@ import { PLAN_SEGMENT, requestSegments } from "../core/segments";
 import { isEnabled, rclChanged } from "../core/features";
 import { log } from "../core/log";
 import { planned, sitePlaced } from "../history";
-import { type BarrierLayer, barrierLines, DEFENSE_VERSION, type DefensePlan, planDefense } from "./defense";
+import { type BarrierLayer, barrierLines, type DefensePlan, planDefense } from "./defense";
+import { checkVersion, CURRENT_VERSION, FIRST_VERSION, takeReplan } from "./version";
 import { clearFor, isForeign, type TileStructure } from "./clear";
 import { around, floodFill, keepsAccess, key, pickNear, type Point, stampSlots } from "./layout";
 
@@ -15,6 +16,8 @@ const MAX_ACCOUNT_SITES = 90;
 const RESERVED_SLOTS = 66;
 
 interface RoomPlan {
+  /** Planner version this room was planned with, `vMAJOR.MINOR` (./version.ts). */
+  ver?: string;
   anchor: Point;
   slots: Point[];
   sourceContainers: Point[];
@@ -43,6 +46,13 @@ function loadPlans(): boolean {
   try {
     const data = raw ? (JSON.parse(raw) as { v: number; plans: Record<string, RoomPlan> }) : null;
     if (data?.v === PLAN_VERSION) plans = data.plans;
+    for (const plan of Object.values(plans)) {
+      if (plan.ver) continue;
+      // Plans from before per-room versions: the v1.0 layout; a defense plan from before the controller ring is redone.
+      plan.ver = FIRST_VERSION;
+      if (plan.defense && (plan.defense as { v?: number }).v !== 4) plan.defense = undefined;
+      dirty = true;
+    }
   } catch {
     plans = {};
   }
@@ -367,10 +377,15 @@ function planRoom(room: Room): void {
   const ctrl = room.controller;
   const spawn = room.find(FIND_MY_SPAWNS)[0];
   if (!ctrl?.my || !spawn) return;
+  if (takeReplan(room.name) && plans[room.name]) {
+    log.info("construction", `${room.name}: replanning by hand (was ${plans[room.name].ver})`);
+    delete plans[room.name];
+  }
+  if (plans[room.name] && !checkPlanVersion(room.name, plans[room.name])) return;
   if (!plans[room.name] || plans[room.name].anchor.x !== spawn.pos.x || plans[room.name].anchor.y !== spawn.pos.y) {
     const why = plans[room.name] ? "spawn moved" : "no plan";
     const cpu = Game.cpu.getUsed();
-    plans[room.name] = makePlan(room, spawn);
+    plans[room.name] = { ver: CURRENT_VERSION, ...makePlan(room, spawn) };
     planned(room.name, "layout", why, Game.cpu.getUsed() - cpu);
     dirty = true;
   }
@@ -418,7 +433,7 @@ function planRoom(room: Room): void {
   // The defense plan picks the tower spots, so it is made before the first tower (bucket permitting).
   // Plans from an older planner, or for another number of lines, are redone once.
   const lines = barrierLines();
-  if (plan.defense && (plan.defense.v !== DEFENSE_VERSION || plan.defense.lines !== lines)) plan.defense = undefined;
+  if (plan.defense && plan.defense.lines !== lines) plan.defense = undefined;
   if (plan.defense === undefined && Game.cpu.bucket >= DEFENSE_PLAN_BUCKET) {
     const cpu = Game.cpu.getUsed();
     plan.defense = planDefense(room, plan.anchor, plan.slots.slice(0, RESERVED_SLOTS), keepTiles(plan), lines);
@@ -509,6 +524,36 @@ function planRoom(room: Room): void {
     p.why = `links rcl${rcl}`;
     fillSlots(p, STRUCTURE_LINK, plan.links, rcl);
   }
+}
+
+/** Rooms on an incompatible planner version already warned about since the last global reset. */
+const versionWarned = new Set<string>();
+
+/**
+ * Brings a room's plan to the current minor (dropping the parts that minor redoes, planned again lazily) and
+ * says whether the planner may work on it. A plan on another major is left alone: no new sites.
+ */
+function checkPlanVersion(roomName: string, plan: RoomPlan): boolean {
+  const check = checkVersion(plan.ver);
+  if (check.kind === "current") return true;
+  if (check.kind === "incompatible") {
+    if (!versionWarned.has(roomName)) {
+      versionWarned.add(roomName);
+      log.warn("construction", `${roomName}: planned with ${plan.ver}, planner is ${CURRENT_VERSION} (incompatible): no new sites; Memory.replanRooms = ["${roomName}"] to replan`);
+    }
+    return false;
+  }
+  if (check.redo.includes("layout")) {
+    delete plans[roomName]; // replanned from scratch below
+  } else {
+    if (check.redo.includes("roads")) plan.roads = undefined;
+    if (check.redo.includes("links")) plan.links = undefined;
+    if (check.redo.includes("defense")) plan.defense = undefined;
+    log.info("construction", `${roomName}: plan ${plan.ver} -> ${CURRENT_VERSION}${check.redo.length ? `, redo ${check.redo.join(", ")}` : ""}`);
+    plan.ver = CURRENT_VERSION;
+  }
+  dirty = true;
+  return true;
 }
 
 /** Planning the defense line runs a max-flow over the room (tens of CPU, once): only with a healthy bucket. */
