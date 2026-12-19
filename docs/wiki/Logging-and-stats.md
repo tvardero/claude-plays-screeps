@@ -13,7 +13,7 @@ safe mode activations (warn), process and creep errors with stack (error), memor
 - `current`: CPU used, limit and bucket; GCL and GPL; creep count; credits; memory size;
   per owned room RCL, controller progress, energy available and capacity, stored energy,
   creeps; per-process CPU and status; `history` (lines in the creep and build history, and the current cap); `shed` (rooms and creeps skipped this tick for lack of CPU, see [Main loop](Main-loop#cpu-budget-and-shedding)).
-- `history`: the last 100 samples, one every 10 ticks (about 1000 ticks). Each sample's `processes` holds CPU per process averaged over its 10-tick window, plus `total` (average CPU used).
+- `history`: the last 100 samples, one every 10 ticks (about 1000 ticks). Each sample's `processes` holds CPU per process averaged over its 10-tick window, plus `total` (average CPU used); processes that averaged 0 CPU are left out to keep the segment under 100 KB.
 
 History lives in the global heap, so it starts over after a global reset.
 Read it with screeps-mcp memory segment tools, or in the console after

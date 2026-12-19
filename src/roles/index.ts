@@ -117,13 +117,40 @@ export const roles: Record<string, Role> = {
   raider,
 };
 
-/** Runs every creep, isolating failures per creep. */
-export function runCreeps(): void {
+/**
+ * Kernel processes that run creeps, one per role group, in this order. Critical groups run creeps of critical rooms
+ * up to the hard budget; the rest stop at the soft budget.
+ */
+export const CREEP_GROUPS: { name: string; roles: string[]; critical: boolean }[] = [
+  { name: "defenders", roles: ["defender"], critical: true },
+  { name: "workers", roles: ["miner", "worker", "upgrader"], critical: true },
+  { name: "haulers", roles: ["hauler"], critical: true },
+  { name: "offender", roles: ["scout", "raider"], critical: false },
+  { name: "remote", roles: ["remote_miner", "remote_hauler", "reserver"], critical: false },
+];
+
+/** Creeps by role group, ordered by home-room importance then role; rebuilt once per tick. */
+let grouped: { time: number; byGroup: Record<string, Creep[]> } = { time: -1, byGroup: {} };
+function groupCreeps(): Record<string, Creep[]> {
+  if (grouped.time === Game.time) return grouped.byGroup;
   cleanTraffic();
+  const groupOf: Record<string, string> = {};
+  for (const g of CREEP_GROUPS) for (const r of g.roles) groupOf[r] = g.name;
+  const byGroup: Record<string, Creep[]> = {};
   for (const creep of orderCreeps(Object.values(Game.creeps), roomRank)) {
+    const g = groupOf[creep.memory.role];
+    if (g) (byGroup[g] ??= []).push(creep);
+  }
+  grouped = { time: Game.time, byGroup };
+  return byGroup;
+}
+
+/** Runs the creeps of one role group, isolating failures per creep. */
+export function runCreepGroup(group: string, critical: boolean): void {
+  for (const creep of groupCreeps()[group] ?? []) {
     if (creep.spawning) continue;
     // Out of CPU: creeps of critical rooms run up to the hard budget, the rest stop at the soft one.
-    if (!mayRun(isCriticalRoom(creep.memory.homeRoom))) {
+    if (!mayRun(critical && isCriticalRoom(creep.memory.homeRoom))) {
       noteShed("creeps");
       continue;
     }

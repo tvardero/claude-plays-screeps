@@ -1,7 +1,6 @@
 import { safeModeTried } from "./history";
 import { structures } from "./core/cache";
 import { log } from "./core/log";
-import { wallsToDismantle } from "./construction";
 import { barrierGoal, barriers, roomBarrierTarget } from "./barriers";
 import {
   type Hostile,
@@ -91,22 +90,6 @@ function reportHostiles(room: Room, hostiles: (Creep | PowerCreep)[]): void {
   );
   log.warn("defense", `${room.name}: hostile ${lines.join("; ")}`);
 }
-
-/**
- * Removes leftover walls in no barrier line with `destroy()` (allowed for any structure in an owned room;
- * no creep time, no energy back; refused while hostiles are in the room). Every 100 ticks.
- */
-export function clearStrayWalls(): void {
-  if (Game.time % 100 !== 50) return;
-  for (const room of Object.values(Game.rooms)) {
-    if (!room.controller?.my || room.find(FIND_HOSTILE_CREEPS).length > 0) continue;
-    for (const w of wallsToDismantle(room)) {
-      const res = w.destroy();
-      log.info("defense", `${room.name}: destroyed stray wall at ${w.pos.x},${w.pos.y} -> ${res}`);
-    }
-  }
-}
-
 
 // ---------------------------------------------------------------------------------------------------------------
 // Room mode: DEFENSE while enemies are around or something was attacked, PEACE otherwise (Memory.rooms[r].defense
