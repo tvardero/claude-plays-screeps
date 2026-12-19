@@ -25,6 +25,7 @@ export const FEATURES = {
   dismantleWalls: { stage: 3, minRcl: 2, description: "destroy() cheap leftover walls that are in no barrier line (no creep time, no energy back)" },
   coreRamparts: { stage: 3, minRcl: 2, description: "ramparts over spawn, towers, storage and terminal" },
   remoteMining: { stage: 5, minRcl: 4, description: "miners, haulers (also looting abandoned structures) and a reserver in the rooms of Memory.remoteRooms" },
+  remoteRoads: { stage: 5, minRcl: 4, description: "road sites from home storage or spawn to each remote container; remote haulers build and repair them" },
   towerTargeting: { stage: 3, minRcl: 3, description: "towers focus the top threat they can out-damage, repair barriers to the RCL target" },
 } satisfies Record<string, Feature>;
 

@@ -49,7 +49,7 @@ the home spawn), controller, our reservation, loot left, `unsafeUntil`.
 - **Remote miner** (6 WORK, 1 CARRY, 4 MOVE), one per source. Before the room was seen, one miner goes as a scout.
   Without a container it places a container site on the first tile of the path home and builds it from its own
   harvest (5000 energy), taking energy from drops, ruins and abandoned structures within range 3 of the site first, then sits on it like a home miner and repairs it.
-- **Remote haulers** (CARRY+MOVE pairs) sized by `rate * (2 * distance + 10) / 50` CARRY over mined sources,
+- **Remote haulers** (1 WORK + MOVE, then CARRY+MOVE pairs) sized by `rate * (2 * distance + 10) / 50` CARRY over mined sources,
   rate 10 when reserved, 5 otherwise; +1 while 1000+ loot is left; at most 2 per source + 1. They gather dropped energy and
   tombstones, then containers with a quarter load, then ruins and **loot**: energy in hostile structures without a hostile
   rampart, while no other player owns or reserves the controller. Back home they spend like haulers.
@@ -57,6 +57,11 @@ the home spawn), controller, our reservation, loot left, `unsafeUntil`.
 - **Danger**: attackers (ATTACK or RANGED_ATTACK, not allies) make the room unsafe until the last one would die;
   an invader core or a foreign owner or reservation for 5000 ticks. Remote creeps wait 5 tiles from the home spawn
   and none are spawned meanwhile. A WARN log line marks it.
+- **Roads** (feature `remoteRoads`, every 500 ticks and after a global reset): road sites on the path from home
+  storage (or spawn) to each built remote container, border tiles included so the road runs straight across;
+  in the home room only within 5 tiles of the edge (exit roads cover the rest). At most 60 sites in total.
+  Remote haulers carry 1 WORK: on the way home they stop to build a road site in range 3 and repair the road
+  under them below 60%.
 - Paths only cross the creep's room and the goal room; unseen rooms are searched by terrain.
 - CPU: attackers and the reservation are read every tick; loot left and invader cores every 20 ticks (heap timer,
   so a global reset scans at once). Loot targets come from one `find` per room per tick (heap cache), with hostile

@@ -5,7 +5,8 @@
  * `Memory.remotes` (sources, controller, reservation, loot, danger). While attackers or an invader core are seen,
  * or another player holds the controller, the room is unsafe: its creeps stay home and none are spawned.
  */
-import { bodyCost, haulerBody } from "./body";
+import { bodyCost, buildBody } from "./body";
+import { byId, roomLandmarks } from "./core/cache";
 import { isEnabled } from "./core/features";
 import { log } from "./core/log";
 import { roomMatrix } from "./core/move";
@@ -33,6 +34,12 @@ export function remoteMinerBody(energy: number): BodyPartConstant[] {
 export function reserverBody(energy: number): BodyPartConstant[] {
   const body: BodyPartConstant[] = [CLAIM, CLAIM, MOVE, MOVE];
   return bodyCost(body) <= energy ? body : [];
+}
+
+/** Remote hauler: 1 WORK (builds and repairs the remote road on its way home) + 1 MOVE, then CARRY+MOVE pairs. Pure. */
+export function remoteHaulerBody(energy: number): BodyPartConstant[] {
+  const pairs = buildBody([CARRY, MOVE], energy - BODYPART_COST[WORK] - BODYPART_COST[MOVE], 16);
+  return pairs.length > 0 ? [WORK, ...pairs, MOVE] : [];
 }
 
 /** CARRY parts to move `rate` energy/tick over `distance` tiles (round trip plus loading). Pure. */
@@ -94,7 +101,7 @@ export function remoteRequest(r: RemoteInfo, capacity: number, now: number): Rem
   if (free && minerBody.length > 0) {
     return { role: "remote_miner", body: minerBody, task: { type: "remote_mine", target: free.id, room: r.room, since: now } };
   }
-  const hauler = haulerBody(capacity);
+  const hauler = remoteHaulerBody(capacity);
   const carry = hauler.filter((p) => p === CARRY).length;
   const wanted = remoteHaulersWanted(r, carry);
   if (r.haulers === 0 && wanted > 0) return { role: "remote_hauler", body: hauler };
@@ -259,6 +266,45 @@ function observe(room: Room, home: Room): void {
   }
 }
 
+/** Remote rooms planned since the last global reset (the first visible tick after a reset plans at once). */
+const roadsPlanned = new Set<string>();
+/** Ticks between remote road plans. */
+const ROAD_PLAN_EVERY = 500;
+/** Road sites are placed in the home room only this close to its edge (its exit roads cover the rest). */
+export const HOME_EDGE_BAND = 5;
+/** Leave this many of the 100 construction sites for everything else. */
+const SITE_LIMIT = 60;
+
+/**
+ * Tiles of a home-to-remote path that get a road: every tile in other rooms, border tiles included (roads may be
+ * built on exits, so the road runs straight across), and home tiles within `HOME_EDGE_BAND` of the edge. Pure.
+ */
+export function remoteRoadTiles<T extends { x: number; y: number; roomName: string }>(path: T[], home: string): T[] {
+  const nearEdge = (p: T) => Math.min(p.x, p.y, 49 - p.x, 49 - p.y) < HOME_EDGE_BAND;
+  return path.filter((p) => p.roomName !== home || nearEdge(p));
+}
+
+/** Road sites along the path from home storage (or spawn) to each remote source container. */
+function planRoads(remote: Room, home: Room): void {
+  const start = home.storage ?? home.find(FIND_MY_SPAWNS)[0];
+  if (!start || !isEnabled(home, "remoteRoads")) return;
+  let sites = Object.keys(Game.constructionSites).length;
+  const lm = roomLandmarks(remote);
+  for (const s of Memory.remotes?.[remote.name]?.sources ?? []) {
+    const box = byId(lm.sourceContainers[s.id]);
+    if (!box) continue;
+    const tiles = remoteRoadTiles(pathBetween(start.pos, box.pos, 1).path, home.name);
+    for (const p of tiles) {
+      if (sites >= SITE_LIMIT) return;
+      const room = Game.rooms[p.roomName];
+      if (!room) continue;
+      const taken = room.lookForAt(LOOK_STRUCTURES, p.x, p.y).some((o) => o.structureType === STRUCTURE_ROAD) || room.lookForAt(LOOK_CONSTRUCTION_SITES, p.x, p.y).length > 0;
+      if (taken) continue;
+      if (room.createConstructionSite(p.x, p.y, STRUCTURE_ROAD) === OK) sites++;
+    }
+  }
+}
+
 /** Remote process: refreshes the state of every visible remote room; drops state of rooms no longer listed. */
 export function runRemotes(): void {
   const listed = new Set<string>();
@@ -267,7 +313,13 @@ export function runRemotes(): void {
     for (const r of remotesOf(home)) {
       listed.add(r);
       const room = Game.rooms[r];
-      if (room && homeRoom) observe(room, homeRoom);
+      if (room && homeRoom) {
+        observe(room, homeRoom);
+        if ((Game.time % ROAD_PLAN_EVERY === 13 || !roadsPlanned.has(r)) && !remoteUnsafe(r)) {
+          roadsPlanned.add(r);
+          planRoads(room, homeRoom);
+        }
+      }
     }
   }
   for (const r of Object.keys(Memory.remotes ?? {})) if (!listed.has(r)) delete Memory.remotes![r];

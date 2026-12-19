@@ -1,5 +1,5 @@
 import { assignFrom, HAULER_CONDITIONS } from "../pools";
-import { remoteFor, remoteGoal, remotesOf, remoteUnsafe, sourceDistance } from "../remote";
+import { remoteRoadTiles, remoteFor, remoteGoal, remotesOf, remoteUnsafe, sourceDistance } from "../remote";
 import { clearTask, findLoose, findLoot, runTask, setTask, targeting, HAUL_MIN_SHARE } from "../tasks";
 import { structures } from "../core/cache";
 import { go } from "./common";
@@ -57,6 +57,18 @@ export function remoteHauler(creep: Creep): void {
 
   const heading = energy >= cap * REMOTE_FULL_SHARE || !remote || creep.room.name !== remote || ttl < d * 1.5 + 20;
   if (energy > 0 && heading) {
+    // Spend some of the load on the remote road: build a road site in reach (stands still until it is done or the
+    // creep is empty), repair the road underfoot while walking.
+    const onRoute = creep.room.name !== creep.memory.homeRoom || remoteRoadTiles([creep.pos], creep.memory.homeRoom).length > 0;
+    if (onRoute && creep.getActiveBodyparts(WORK) > 0) {
+      const site = creep.pos.findInRange(FIND_MY_CONSTRUCTION_SITES, 3).find((s) => s.structureType === STRUCTURE_ROAD);
+      if (site) {
+        creep.build(site);
+        return;
+      }
+      const road = creep.pos.lookFor(LOOK_STRUCTURES).find((s) => s.structureType === STRUCTURE_ROAD && s.hits < s.hitsMax * 0.6);
+      if (road) creep.repair(road);
+    }
     if (creep.room.name !== creep.memory.homeRoom) {
       const dest = home?.storage ?? spawn;
       if (dest) go(creep, dest, { range: 3 });

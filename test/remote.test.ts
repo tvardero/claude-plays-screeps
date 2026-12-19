@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lootableEnergy, remoteCarry, remoteHaulersWanted, remoteMinerBody, remoteRequest, reserverBody, scanDue, SCAN_INTERVAL, type RemoteInfo } from "../src/remote";
+import { lootableEnergy, remoteCarry, remoteHaulerBody, remoteRoadTiles, remoteHaulersWanted, remoteMinerBody, remoteRequest, reserverBody, scanDue, SCAN_INTERVAL, type RemoteInfo } from "../src/remote";
 
 const info = (over: Partial<RemoteInfo> = {}): RemoteInfo => ({
   room: "E7S27",
@@ -83,5 +83,26 @@ describe("loot scan", () => {
     expect(scanDue(undefined, 100)).toBe(true);
     expect(scanDue(100, 100 + SCAN_INTERVAL - 1)).toBe(false);
     expect(scanDue(100, 100 + SCAN_INTERVAL)).toBe(true);
+  });
+});
+
+describe("remote roads", () => {
+  it("hauler body: 1 WORK, CARRY+MOVE pairs, 1 extra MOVE", () => {
+    const b = remoteHaulerBody(1300);
+    expect(b.filter((p) => p === WORK)).toHaveLength(1);
+    expect(b.filter((p) => p === CARRY)).toHaveLength(11);
+    expect(b.filter((p) => p === MOVE)).toHaveLength(12);
+    expect(remoteHaulerBody(200)).toEqual([]);
+  });
+
+  it("road tiles: all remote tiles incl. the border, home tiles only near the edge", () => {
+    const path = [
+      { x: 40, y: 20, roomName: "E6S27" },
+      { x: 45, y: 20, roomName: "E6S27" },
+      { x: 49, y: 20, roomName: "E6S27" },
+      { x: 0, y: 20, roomName: "E7S27" },
+      { x: 10, y: 22, roomName: "E7S27" },
+    ];
+    expect(remoteRoadTiles(path, "E6S27").map((p) => `${p.roomName}:${p.x}`)).toEqual(["E6S27:45", "E6S27:49", "E7S27:0", "E7S27:10"]);
   });
 });

@@ -38,6 +38,7 @@ that already exist stay and are still used.
 | `staticMining` | 2 | 2 | Static miners and haulers; workers harvest instead |
 | `storage` | 2 | 4 | Storage site next to the spawn |
 | `links` | 2 | 5 | Link sites and link transfers |
+| `remoteRoads` | 5 | 4 | Road sites to remote containers (haulers still build and repair existing ones) |
 | `remoteMining` | 5 | 4 | Remote miners, haulers and reservers (no new spawns; living ones keep working) |
 
 ```js
