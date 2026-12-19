@@ -34,8 +34,10 @@ entries are merged back once the segment is readable). The emergency check reads
   `end|creep|role|task|target|why|how|from>to|dist|start|ticks|cpu`
   - `target`: `source@24,31`, `extension@20,30`, `drop@E6S28:3,4` (room only when not the creep's room), or `#` plus the id's tail when the target is gone.
   - `why`: the task's reason (pool condition name, `spawn`, `outdated`, ...). `how`: `done` (ended by its own logic), `replaced` (another task took over), or how the creep died:
-    `recycled` (on its `recycle_self` task, unhurt), `oldagedeath` (ticks to live ran out), `killed` (hurt or hostiles in its room
+    `oldagedeath` (ticks to live ran out, also on the way to recycling), `recycled` (on its `recycle_self` task, unhurt), `killed` (hurt or hostiles in its room
     at the last look), `unknowndeath` (no look since a global reset, or suicide). A creep that dies with no task logs task `idle`.
+    A `killed` death also logs a WARN line (scope `death`: name, role, home, last position, task, hurt, hostile owners in
+    its room), so it lands in the segment 92 ring; an `unknowndeath` logs the same as INFO.
   - `from>to`: `room:x,y` where the task started and ended (`?` when the start was lost to a global reset). `dist`: tiles moved during the task.
   - `start`, `end`, `ticks`: game ticks. `cpu`: CPU the creep used while on the task.
 - **Build history** (segments 82-89): `tick|room|kind|what|why|start|done|ticks|result`

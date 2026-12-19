@@ -1,4 +1,5 @@
 import { buildHistory, colonyHistory, creepHistory, field } from "./core/history";
+import { log } from "./core/log";
 
 /**
  * Creep task history and construction history (lines in src/core/history.ts logs).
@@ -60,7 +61,7 @@ export function creepLine(
   dist: number,
   cpu: number,
 ): string {
-  const toShort = to.split(":")[0] === from.split(":")[0] ? to.split(":")[1] : to;
+  const toShort = to.includes(":") && to.split(":")[0] === from.split(":")[0] ? to.split(":")[1] : to;
   return [end, name, role, task.type, target, task.reason, how, `${from}>${toShort}`, dist, task.since, end - task.since, cpu.toFixed(2)]
     .map(field)
     .join("|");
@@ -90,31 +91,47 @@ export function taskReplaced(creep: Creep, next: CreepTask): void {
 }
 
 /** Last look at each live creep (heap), to tell how it died. */
-interface Life {
+export interface Life {
   tick: number;
   ttl: number;
   damaged: boolean;
-  hostiles: boolean;
+  /** Owners of hostile creeps in its room at the last look. */
+  hostiles: string[];
+  /** Where it stood: "E7S27:21,25". */
+  pos: string;
 }
 const lives: Record<string, Life> = {};
 
 /**
- * Death cause from the last look at the creep: `recycled` (on its recycle_self task, unhurt), `oldagedeath`
- * (ticks to live ran out), `killed` (hurt or hostiles in its room), else `unknowndeath` (no look since a
- * global reset, suicide). Pure; exported for tests.
+ * Death cause from the last look at the creep: `oldagedeath` (ticks to live ran out, also on the way to recycling),
+ * `recycled` (on its recycle_self task, unhurt), `killed` (hurt or hostiles in its room), else `unknowndeath`
+ * (no look since a global reset, suicide). Pure; exported for tests.
  */
 export function deathCause(life: Life | undefined, taskType: string | undefined, now: number): string {
   if (!life) return taskType === "recycle_self" ? "recycled" : "unknowndeath";
-  if (taskType === "recycle_self" && !life.damaged) return "recycled";
   if (life.ttl - (now - life.tick) <= 1) return "oldagedeath";
-  if (life.damaged || life.hostiles) return "killed";
+  if (taskType === "recycle_self" && !life.damaged) return "recycled";
+  if (life.damaged || life.hostiles.length > 0) return "killed";
   return "unknowndeath";
 }
 
 /** A creep died: its open task (or idleness) ends here with the death cause. */
 export function creepDied(name: string, mem: CreepMemory): void {
-  finish(name, mem, deathCause(lives[name], mem.currentTask?.type, Game.time));
+  const life = lives[name];
+  const cause = deathCause(life, mem.currentTask?.type, Game.time);
+  finish(name, mem, cause);
   delete lives[name];
+  if (cause === "killed") log.warn("death", deathMessage(name, mem, cause, life, Game.time));
+  else if (cause === "unknowndeath") log.info("death", deathMessage(name, mem, cause, life, Game.time));
+}
+
+/** "rm1ekvhy (remote_miner, home E6S27) killed at E7S27:21,25 (seen 1 ticks ago), task remote_mine, hurt, hostiles: Invader". Pure; exported for tests. */
+export function deathMessage(name: string, mem: CreepMemory, cause: string, life: Life | undefined, now: number): string {
+  const where = life ? ` at ${life.pos} (seen ${now - life.tick} ticks ago)` : " (not seen since a global reset)";
+  const details = [`task ${mem.currentTask?.type ?? "idle"}`];
+  if (life?.damaged) details.push("hurt");
+  if (life?.hostiles.length) details.push(`hostiles: ${life.hostiles.join(", ")}`);
+  return `${name} (${mem.role}, home ${mem.homeRoom}) ${cause}${where}, ${details.join(", ")}`;
 }
 
 /**
@@ -122,17 +139,19 @@ export function creepDied(name: string, mem: CreepMemory): void {
  * Tasks set outside setTask (spawning) are picked up here; one replaced that way is logged as replaced.
  */
 export function noteCreepTick(creep: Creep, cpu: number): void {
+  const { x, y, roomName } = creep.pos;
+  const hostiles = creep.room.find(FIND_HOSTILE_CREEPS);
   lives[creep.name] = {
     tick: Game.time,
     ttl: creep.ticksToLive ?? CREEP_LIFE_TIME,
     damaged: creep.hits < creep.hitsMax,
-    hostiles: creep.room.find(FIND_HOSTILE_CREEPS).length > 0,
+    hostiles: hostiles.length ? [...new Set(hostiles.map((h) => h.owner.username))] : [],
+    pos: at(roomName, x, y),
   };
   const task = creep.memory.currentTask;
   if (!task) return;
   let t: Track | undefined = tracks[creep.name];
   if (!t || t.since !== task.since || t.type !== task.type) t = track(creep, task);
-  const { x, y, roomName } = creep.pos;
   if (roomName !== t.room) t.dist++;
   else t.dist += Math.max(Math.abs(x - t.x), Math.abs(y - t.y));
   t.room = roomName;

@@ -84,13 +84,28 @@ describe("colony lines", () => {
 describe("death cause", () => {
   it("tells recycled, old age, killed and unknown apart", async () => {
     const { deathCause } = await import("../src/history");
-    const life = { tick: 99, ttl: 500, damaged: false, hostiles: false };
+    const life = { tick: 99, ttl: 500, damaged: false, hostiles: [] as string[], pos: "E7S27:21,25" };
     expect(deathCause(life, "recycle_self", 100)).toBe("recycled");
     expect(deathCause({ ...life, ttl: 2 }, "harvest", 100)).toBe("oldagedeath");
     expect(deathCause({ ...life, damaged: true }, "harvest", 100)).toBe("killed");
-    expect(deathCause({ ...life, hostiles: true }, undefined, 100)).toBe("killed");
+    expect(deathCause({ ...life, hostiles: ["Invader"] }, undefined, 100)).toBe("killed");
     expect(deathCause({ ...life, damaged: true }, "recycle_self", 100)).toBe("killed");
     expect(deathCause(life, "harvest", 100)).toBe("unknowndeath");
     expect(deathCause(undefined, "harvest", 100)).toBe("unknowndeath");
+    expect(deathCause({ ...life, ttl: 2 }, "recycle_self", 100)).toBe("oldagedeath");
+  });
+});
+
+describe("death message", () => {
+  it("names the creep, place, task and hostile owners", async () => {
+    const { deathMessage } = await import("../src/history");
+    const mem = { role: "remote_miner", homeRoom: "E6S27", currentTask: { type: "remote_mine", since: 1 } } as unknown as CreepMemory;
+    const life = { tick: 99, ttl: 500, damaged: true, hostiles: ["Invader"], pos: "E7S27:21,25" };
+    expect(deathMessage("rm1", mem, "killed", life, 100)).toBe(
+      "rm1 (remote_miner, home E6S27) killed at E7S27:21,25 (seen 1 ticks ago), task remote_mine, hurt, hostiles: Invader",
+    );
+    expect(deathMessage("rm1", { ...mem, currentTask: undefined }, "unknowndeath", undefined, 100)).toBe(
+      "rm1 (remote_miner, home E6S27) unknowndeath (not seen since a global reset), task idle",
+    );
   });
 });
